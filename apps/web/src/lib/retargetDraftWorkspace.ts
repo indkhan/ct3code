@@ -42,7 +42,7 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
     project,
     projectFile,
   );
-  const envMode = resolveNewThreadEnvMode({
+  const resolvedEnvMode = resolveNewThreadEnvMode({
     projectSettings,
     workspaceRoot: project?.workspaceRoot ?? null,
     newProjectsRoot: serverConfig?.newProjectsRoot,
@@ -57,6 +57,7 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
         [],
       ) > 0,
   });
+  const envMode = resolvedEnvMode === "cloud" ? "local" : resolvedEnvMode;
   return {
     envMode,
     startFromOrigin: resolveNewDraftStartFromOrigin({

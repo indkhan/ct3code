@@ -9,6 +9,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   isOrchestrationV2WorkActive,
+  isProviderCloudThread,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -445,18 +446,20 @@ export const make = Effect.gen(function* () {
         retryableMessageIds.has(run.userMessageId),
       );
       // Nobody reviews a delegated, agent-sent or scheduled prompt, so it is sent again instead.
-      const unattendedRuns = continueAfterRestart
-        ? unstartedRuns.filter((run) =>
-            queuedMessages.some(
-              (message) =>
-                message.id === run.userMessageId &&
-                !retryableMessageIds.has(message.id) &&
-                message.notification === undefined &&
-                message.delegatedCompletion === undefined &&
-                (message.scheduledTaskId !== undefined || message.creationSource === "mcp"),
-            ),
-          )
-        : [];
+      // A provider-cloud thread is left for its cloud watcher to reattach instead.
+      const unattendedRuns =
+        continueAfterRestart && !isProviderCloudThread(projection.thread)
+          ? unstartedRuns.filter((run) =>
+              queuedMessages.some(
+                (message) =>
+                  message.id === run.userMessageId &&
+                  !retryableMessageIds.has(message.id) &&
+                  message.notification === undefined &&
+                  message.delegatedCompletion === undefined &&
+                  (message.scheduledTaskId !== undefined || message.creationSource === "mcp"),
+              ),
+            )
+          : [];
       const resentRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
       for (const run of unattendedRuns) {
@@ -1008,7 +1011,7 @@ export const make = Effect.gen(function* () {
         });
       }
       const continuationRun =
-        continueAfterRestart && trigger === "startup"
+        continueAfterRestart && trigger === "startup" && !isProviderCloudThread(projection.thread)
           ? restartContinuationRun(
               { ...projection, providerSessions: sessionsLiveAtStart(projection, stoppedThisPass) },
               now,
@@ -1221,6 +1224,7 @@ export const make = Effect.gen(function* () {
       (threadId) =>
         Effect.gen(function* () {
           const projection = yield* projections.getRuntimeRecoveryProjection(threadId);
+          if (isProviderCloudThread(projection.thread)) return;
           if (
             !resolveProjectSettings(enabled, projection.thread.projectId).settings
               .continueThreadsAfterServerUpdate

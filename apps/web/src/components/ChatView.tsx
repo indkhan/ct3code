@@ -2716,11 +2716,13 @@ export default function ChatView(props: ChatViewProps) {
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
   const rememberedWorktreeRepositories = useRememberedWorktreeRepositories(activeProject ?? null);
-  const sendEnvMode = resolveSendEnvMode({
+  const resolvedSendEnvMode = resolveSendEnvMode({
     requestedEnvMode: envMode,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
+  const sendEnvMode: DraftThreadEnvMode =
+    resolvedSendEnvMode === "cloud" ? "local" : resolvedSendEnvMode;
   // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
   const worktreeRepositories = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,

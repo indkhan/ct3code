@@ -894,6 +894,7 @@ export const ClaudeProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "native",
   },
+  executionLocation: "local",
 } satisfies OrchestrationV2ProviderCapabilities;
 
 const CLAUDE_CODE_PRESET_TOOLS = {

@@ -229,6 +229,7 @@ const OpenCode2ProviderCapabilities = {
     nativeRequestIds: "strong",
   },
   runtimePolicy: { enforcement: "native" },
+  executionLocation: "local",
 } satisfies OrchestrationV2ProviderCapabilities;
 
 type EventOf<T extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { readonly type: T }>;

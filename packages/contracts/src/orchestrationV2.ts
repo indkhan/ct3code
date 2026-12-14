@@ -191,12 +191,21 @@ const OrchestrationV2ThreadHandoffBundle = Schema.Struct({
  * A thread moving to a linked environment. `pending` waits for the thread's turn to end;
  * `departing` takes no new runs; `departed` continues there as `threadId` and only reads here.
  */
+export const OrchestrationV2ThreadHandoffDestination = Schema.Literals([
+  "peer-environment",
+  "provider-cloud",
+]);
+export type OrchestrationV2ThreadHandoffDestination =
+  typeof OrchestrationV2ThreadHandoffDestination.Type;
+
 export const OrchestrationV2ThreadHandoff = Schema.Union([
   Schema.Struct({
     state: Schema.Literal("pending"),
     handoffId: TrimmedNonEmptyString,
     environmentId: EnvironmentId,
     label: Schema.String,
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
     /** When the user accepted, as ISO text; a message after it keeps the thread here. */
@@ -207,6 +216,8 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     handoffId: TrimmedNonEmptyString,
     environmentId: EnvironmentId,
     label: Schema.String,
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
@@ -217,6 +228,8 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     handoffId: TrimmedNonEmptyString,
     environmentId: EnvironmentId,
     label: Schema.String,
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     threadId: ThreadId,
   }),
   Schema.Struct({
@@ -224,6 +237,8 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     handoffId: TrimmedNonEmptyString,
     environmentId: EnvironmentId,
     label: Schema.String,
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     lastError: Schema.String,
   }),
 ]);
@@ -484,6 +499,9 @@ export const OrchestrationV2IdentityCapabilities = Schema.Struct({
 });
 export type OrchestrationV2IdentityCapabilities = typeof OrchestrationV2IdentityCapabilities.Type;
 
+export const OrchestrationV2ExecutionLocation = Schema.Literals(["local", "provider-cloud"]);
+export type OrchestrationV2ExecutionLocation = typeof OrchestrationV2ExecutionLocation.Type;
+
 export const OrchestrationV2ProviderCapabilities = Schema.Struct({
   sessions: OrchestrationV2SessionCapabilities,
   threads: OrchestrationV2ThreadCapabilities,
@@ -500,6 +518,10 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
   runtimePolicy: OrchestrationV2RuntimePolicyCapabilities.pipe(
     Schema.withDecodingDefault(Effect.succeed({ enforcement: "client-boundary" as const })),
   ),
+  executionLocation: OrchestrationV2ExecutionLocation.pipe(
+    Schema.withDecodingDefault(Effect.succeed("local" as const)),
+  ),
+  parentDriver: Schema.optional(ProviderDriverKind),
 });
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;
 
@@ -579,6 +601,16 @@ export const ThreadGroup = Schema.Struct({
 });
 export type ThreadGroup = typeof ThreadGroup.Type;
 
+export const OrchestrationV2ProviderCloudState = Schema.Struct({
+  providerDriver: ProviderDriverKind,
+  branch: Schema.NullOr(Schema.String),
+  remoteUrl: Schema.NullOr(Schema.String),
+  taskId: Schema.NullOr(Schema.String),
+  envFilesDelivered: Schema.optional(Schema.Array(Schema.String)),
+  status: Schema.Literals(["starting", "running", "completed", "failed", "disconnected"]),
+});
+export type OrchestrationV2ProviderCloudState = typeof OrchestrationV2ProviderCloudState.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -601,6 +633,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
+  providerCloud: Schema.optional(OrchestrationV2ProviderCloudState),
   /** Local branches from a previous move. The original child threads stay on the source. */
   movedSubagentBranches: Schema.optional(Schema.Array(GitRefName)),
   lineage: OrchestrationV2AppThreadLineage,
@@ -676,6 +709,15 @@ export const OrchestrationV2AppThread = Schema.Struct({
   deletedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type OrchestrationV2AppThread = typeof OrchestrationV2AppThread.Type;
+
+export const isProviderCloudThread = (
+  thread: Pick<OrchestrationV2AppThread, "providerCloud">,
+): boolean => thread.providerCloud !== undefined;
+
+export const isActiveProviderCloudThread = (
+  thread: Pick<OrchestrationV2AppThread, "providerCloud">,
+): boolean =>
+  thread.providerCloud?.status === "starting" || thread.providerCloud?.status === "running";
 
 /** A visit changes read state only, so its event leaves the rest of the thread out. */
 export const OrchestrationV2ThreadVisit = Schema.Struct({
@@ -2113,12 +2155,16 @@ const OrchestrationV2HandoffRequestFields = {
   type: Schema.Literal("handoff_request"),
   environmentId: Schema.optional(EnvironmentId),
   label: Schema.optional(Schema.String),
+  destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+  providerDriver: Schema.optional(ProviderDriverKind),
   /** The project the agent named there, which holds only for the machine it suggested. */
   projectId: Schema.optional(ProjectId),
   continuationPrompt: Schema.optional(Schema.String),
   handoffStatus: OrchestrationV2HandoffRequestStatus,
   acceptedEnvironmentId: Schema.optional(EnvironmentId),
   acceptedLabel: Schema.optional(Schema.String),
+  acceptedDestination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+  acceptedProviderDriver: Schema.optional(ProviderDriverKind),
   /** The move accepting started, so its failure reaches this card. */
   acceptedHandoffId: Schema.optional(TrimmedNonEmptyString),
   /**
@@ -2691,6 +2737,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
+  providerCloud: Schema.optional(OrchestrationV2ProviderCloudState),
   latestRunId: Schema.NullOr(RunId),
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2789,6 +2836,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   delegatedFrom: OrchestrationV2ThreadShell.fields.delegatedFrom,
   workflowRun: OrchestrationV2ThreadShell.fields.workflowRun,
   handoff: OrchestrationV2ThreadShell.fields.handoff,
+  providerCloud: OrchestrationV2ThreadShell.fields.providerCloud,
   latestRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.latestRunId),
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
@@ -3519,6 +3567,8 @@ export const OrchestrationV2Command = Schema.Union([
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+    /** Only the server sets this, for a thread running on a provider's cloud. */
+    providerCloud: Schema.optional(OrchestrationV2ProviderCloudState),
     importedNativeThread: Schema.optional(
       Schema.Struct({
         ref: Schema.Struct({
@@ -3693,6 +3743,8 @@ export const OrchestrationV2Command = Schema.Union([
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+    /** Set or clear (null) a provider-cloud thread's cloud state; absent leaves it unchanged. */
+    providerCloud: Schema.optional(Schema.NullOr(OrchestrationV2ProviderCloudState)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),
@@ -4319,11 +4371,15 @@ const OrchestrationV2InternalCommand = Schema.Union([
     turnItemId: TurnItemId,
     environmentId: Schema.optional(EnvironmentId),
     label: Schema.optional(Schema.String),
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
     handoffStatus: OrchestrationV2HandoffRequestStatus,
     acceptedEnvironmentId: Schema.optional(EnvironmentId),
     acceptedLabel: Schema.optional(Schema.String),
+    acceptedDestination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    acceptedProviderDriver: Schema.optional(ProviderDriverKind),
   }),
   /**
    * Records or updates a link an agent asked the user to make. Internal so no

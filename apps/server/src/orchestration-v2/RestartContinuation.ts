@@ -57,6 +57,7 @@ function restartContinuationBlockReason(
   if (thread.settledOverride === "settled") return "settled";
   if (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
     return "snoozed";
+  if (thread.providerCloud !== undefined) return "provider-cloud";
   const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
   if (
     !settled &&

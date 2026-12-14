@@ -644,6 +644,7 @@ function makeRichCommandProjection(): OrchestrationV2ThreadProjection {
       nativeRequestIds: "weak",
     },
     runtimePolicy: { enforcement: "native" },
+    executionLocation: "local",
   };
   const providerSession: OrchestrationV2ProviderSession = {
     id: sessionId,

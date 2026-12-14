@@ -478,6 +478,7 @@ export const CodexProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "native",
   },
+  executionLocation: "local",
 } satisfies OrchestrationV2ProviderCapabilities;
 
 function toProtocolError(

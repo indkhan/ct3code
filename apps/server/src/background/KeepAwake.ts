@@ -165,8 +165,16 @@ export const hasActiveWork = Effect.gen(function* () {
   const rows = yield* sql<{ readonly active: number }>`
     SELECT (
       EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_runs
-        WHERE status IN ('preparing', 'starting', 'running')
+        SELECT 1 FROM orchestration_v2_projection_runs AS run
+        WHERE run.status IN ('preparing', 'starting', 'running')
+          -- A provider-cloud thread runs on the provider's machines, so it must not hold this one awake.
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads AS owner
+            WHERE owner.thread_id = run.thread_id
+              AND (CASE WHEN json_valid(owner.payload_json)
+                   THEN json_type(owner.payload_json, '$.providerCloud')
+                   END) = 'object'
+          )
       )
       OR EXISTS (
         SELECT 1 FROM orchestration_v2_projection_provider_threads AS provider_thread

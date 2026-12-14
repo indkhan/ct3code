@@ -147,6 +147,12 @@ export const OrchestratorMcpTarget = Schema.Struct({
         "With `environmentId`: its project to run in. Default: the one with this project's repository.",
     }),
   ),
+  location: Schema.optional(
+    Schema.Literals(["local", "cloud"]).annotate({
+      description:
+        "'cloud' runs the child on the provider's cloud instead of a machine here. Default: 'local'.",
+    }),
+  ),
 });
 export type OrchestratorMcpTarget = typeof OrchestratorMcpTarget.Type;
 
@@ -759,6 +765,7 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   /** Models left out of `models`: unlisted visible models, or matches past the cap with `search`. */
   omittedModels: Schema.optional(NonNegativeInt),
   runtimeModes: Schema.optional(Schema.Array(RuntimeMode)),
+  supportsCloud: Schema.optional(Schema.Boolean),
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
@@ -842,6 +849,17 @@ export const OrchestratorMcpThreadImportResult = Schema.Struct({
 export type OrchestratorMcpThreadImportResult = typeof OrchestratorMcpThreadImportResult.Type;
 
 export const OrchestratorMcpThreadHandoffInput = Schema.Struct({
+  destination: Schema.optional(
+    Schema.Literals(["peer-environment", "provider-cloud"]).annotate({
+      description:
+        "'provider-cloud' moves the thread to the provider's cloud. Default: 'peer-environment'.",
+    }),
+  ),
+  providerDriver: Schema.optional(
+    ProviderDriverKind.annotate({
+      description: "With destination 'provider-cloud': the cloud provider driver to run on.",
+    }),
+  ),
   environmentId: Schema.optional(
     EnvironmentId.annotate({
       description: "Suggested machine, linked or not. Omit to let the user pick.",
@@ -866,6 +884,8 @@ export const OrchestratorMcpThreadHandoffResult = Schema.Struct({
   /** The suggested environment, when one was named. */
   environmentId: Schema.NullOr(EnvironmentId),
   label: Schema.NullOr(Schema.String),
+  destination: Schema.optional(Schema.Literals(["peer-environment", "provider-cloud"])),
+  providerDriver: Schema.optional(ProviderDriverKind),
   message: Schema.String,
 });
 export type OrchestratorMcpThreadHandoffResult = typeof OrchestratorMcpThreadHandoffResult.Type;

@@ -79,6 +79,7 @@ export const layer: Layer.Layer<
       });
       const { run, rootNode, scope, providerThread, preservedCheckpointOrdinals, sideChat } =
         context;
+      if (context.thread?.providerCloud !== undefined) return;
       // Runs settle before capture; `waiting` is a run persisted before captures ran after settling.
       const settled =
         run?.status === "completed" ||

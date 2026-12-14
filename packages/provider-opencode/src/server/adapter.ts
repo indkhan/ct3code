@@ -211,6 +211,7 @@ const OpenCodeProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "native",
   },
+  executionLocation: "local",
 } satisfies OrchestrationV2ProviderCapabilities;
 
 type TerminalTurnStatus = Extract<

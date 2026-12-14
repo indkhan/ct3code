@@ -1182,6 +1182,7 @@ export const AcpProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "client-boundary",
   },
+  executionLocation: "local",
 } satisfies OrchestrationV2ProviderCapabilities;
 
 function canSwitchModelInSession(

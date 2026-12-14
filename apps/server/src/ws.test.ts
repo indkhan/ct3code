@@ -6344,6 +6344,7 @@ it.effect(
             nativeRequestIds: "none",
           },
           runtimePolicy: { enforcement: "client-boundary" },
+          executionLocation: "local",
         },
         extensionStatuses: [],
         createdAt: now,

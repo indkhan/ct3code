@@ -4,7 +4,9 @@ import {
   OrchestrationV2SearchThreadResult,
   OrchestrationV2SearchThreadsInput,
   OrchestrationV2SearchThreadsResult,
+  OrchestrationV2ThreadHandoffDestination,
 } from "./orchestrationV2.ts";
+import { ProviderDriverKind } from "./providerInstance.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
   AgentMcpServers,
@@ -1040,6 +1042,8 @@ export type ThreadHandoffProjectChoice = typeof ThreadHandoffProjectChoice.Type;
 const ThreadHandoffOption = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
+  destination: Schema.optionalKey(OrchestrationV2ThreadHandoffDestination),
+  providerDriver: Schema.optionalKey(ProviderDriverKind),
   projectId: Schema.NullOr(ProjectId),
   reason: Schema.NullOr(Schema.String),
   projectSelectionRequired: Schema.optionalKey(Schema.Boolean),
@@ -1057,6 +1061,8 @@ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
   payload: Schema.Struct({
     threadId: ThreadId,
     environmentId: EnvironmentId,
+    destination: Schema.optional(OrchestrationV2ThreadHandoffDestination),
+    providerDriver: Schema.optional(ProviderDriverKind),
     projectId: Schema.optional(ProjectId),
     /** The agent's request this accepts, when the move answers one. */
     turnItemId: Schema.optional(TurnItemId),
