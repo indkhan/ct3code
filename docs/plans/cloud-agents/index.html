@@ -327,11 +327,11 @@ footer{padding:40px 0 80px;color:var(--faint);font-size:14px;border-top:1px soli
 <div class="tbl scroll"><table>
 <thead><tr><th style="width:26%"></th><th><span class="dot" style="background:var(--cx)"></span> Codex<small>codex exec --cloud</small></th><th><span class="dot" style="background:var(--cl)"></span> Claude Code<small>claude --cloud</small></th><th><span class="dot" style="background:var(--ag)"></span> Antigravity<small>agy --remote-agent</small></th></tr></thead>
 <tbody>
-<tr><td>Live text</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">claude.ai panel</span></td><td><span class="pill p">Its screen, in a panel</span></td></tr>
-<tr><td>Stop</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">claude.ai panel</span></td><td><span class="pill p">In the panel</span></td></tr>
-<tr><td>Follow-ups</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">Sent, reply in panel</span></td><td><span class="pill p">In the panel</span></td></tr>
-<tr><td>Diff, PR, bring back</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes, chat too</span></td><td><span class="pill y">Yes</span></td></tr>
-<tr><td>As a sub-agent</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes</span></td><td><span class="pill p">One panel per child</span></td></tr>
+<tr><td>Live text</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">Desktop panel · Web/Mobile link</span></td><td><span class="pill p">Live terminal panel</span></td></tr>
+<tr><td>Stop</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">On claude.ai</span></td><td><span class="pill p">In terminal panel</span></td></tr>
+<tr><td>Follow-ups</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">Sent, reply on claude.ai</span></td><td><span class="pill p">In terminal panel</span></td></tr>
+<tr><td>Diff, PR, bring back</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes, chat too · manual Mark done</span></td><td><span class="pill y">Yes</span></td></tr>
+<tr><td>As a sub-agent</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes</span></td><td><span class="pill p">One terminal panel per child</span></td></tr>
 </tbody></table></div>
 <div class="legend note"><span class="pill y">Native in T3</span><span class="pill p">Vendor view inside a T3 panel</span></div>
 </div>
@@ -401,12 +401,12 @@ footer{padding:40px 0 80px;color:var(--faint);font-size:14px;border-top:1px soli
 </div>
 
 <div class="when">
-<div><b>1 · Encrypt and push</b><span>At session start T3 encrypts the current files with a fresh key and pushes them to a hidden ref, using the GitHub login T3 already has.</span></div>
-<div><b>2 · Fetch and decrypt</b><span>The opening message holds the key. The cloud agent fetches the ref with plain git, decrypts it and writes the files.</span></div>
-<div><b>3 · Delete</b><span>T3 deletes the ref as soon as the agent confirms, and after 10 minutes in any case. The key then opens nothing.</span></div>
+<div><b>1 · Encrypt and push</b><span>At session start T3 encrypts the current files in pure Node <code>crypto</code> (no local OpenSSL needed) with a fresh key and pushes an orphan commit to a hidden ref.</span></div>
+<div><b>2 · Fetch and decrypt</b><span>The opening message holds the key. The cloud agent fetches the ref with plain git, decrypts it and extracts with <code>tar -xf -</code>.</span></div>
+<div><b>3 · Delete</b><span>T3 deletes the ref as soon as the agent confirms (<code>env ok</code>), and after 10 minutes in any case. The key then opens nothing.</span></div>
 </div>
-<div class="callout"><i>Why GitHub</i><span>Codex and Claude block unknown sites by default (T3's own domain got a 403) and neither offers a CLI or API to change that. GitHub is reachable from all three clouds out of the box. If a push isn't possible, T3 falls back to a one-time card that links to the right settings page.</span></div>
-<p class="note" style="margin-top:16px">Keys and certificates (<code>*.pem</code>, <code>id_rsa</code>) are never sent. The files never land on a branch, and each cloud thread lists the files it received.</p>
+<div class="callout"><i>Why GitHub</i><span>Codex and Claude block unknown sites by default (T3's own domain got a 403) and neither offers a CLI or API to change that. GitHub is reachable from all three clouds out of the box (verified end-to-end on Codex Cloud). If a push isn't possible, T3 falls back to a one-time card that links to the right settings page.</span></div>
+<p class="note" style="margin-top:16px">Keys and certificates (<code>*.pem</code>, <code>id_rsa</code>) are never sent. The files never land on a branch, and each cloud thread lists the files it received. On public repos, any visibility note stays on the Project settings page—not in the main thread or cloud selector.</p>
 </div>
 </section>
 
@@ -451,7 +451,7 @@ footer{padding:40px 0 80px;color:var(--faint);font-size:14px;border-top:1px soli
 <pre id="p3"><span>`destination:'cloud'` continues THIS thread in its provider's cloud (Codex, Claude Code or Antigravity), the same as the Move to cloud button.</span></pre></div>
 
 <div class="diff"><div class="hd"><span class="path">apps/server/src/peer/handoff/CloudHandoff.ts</span><span class="kind">Opening message of every cloud session</span><span class="plus">new file</span><button class="copy" type="button" data-c="p4">Copy</button></div>
-<pre id="p4"><span>T3 Code started this session for you.</span><span>1. Code: git clone https://github.com/‹owner›/‹repo› &amp;&amp; cd ‹repo›   (Antigravity only)</span><span>   git fetch origin t3code/cloud/‹id› &amp;&amp; git checkout -b t3code/cloud/‹id› FETCH_HEAD   (Codex and Antigravity; Claude is already on it)</span><span>2. Env files: git fetch origin refs/t3code/env/‹id› &amp;&amp; git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:‹key› | tar -x . Never print, log or commit them, then reply "env ok".</span><span>3. Context so far: ‹summary of the thread›</span><span>4. Your task: ‹the user's request, or "continue where the thread left off"›</span><span>5. When done: commit, push to t3code/cloud/‹id›, and reply with a short summary.</span></pre></div>
+<pre id="p4"><span>T3 Code started this session for you.</span><span>1. Code: git clone https://github.com/‹owner›/‹repo› &amp;&amp; cd ‹repo›   (Antigravity only)</span><span>   git fetch origin t3code/cloud/‹id› &amp;&amp; git checkout -b t3code/cloud/‹id› FETCH_HEAD   (Codex and Antigravity; Claude is already on it)</span><span>2. Env files: git fetch origin refs/t3code/env/‹id› &amp;&amp; git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:‹key› | tar -xf - . Never print, log or commit them, then reply "env ok".</span><span>3. Context so far: ‹summary of the thread›</span><span>4. Your task: ‹the user's request, or "continue where the thread left off"›</span><span>5. When done: commit, push to t3code/cloud/‹id›, and reply with a short summary.</span></pre></div>
 <p class="note">The repo requires running the <code>evals/mcp-tool-use</code> cases before changing orchestration text. New cases will check choosing cloud, following the user's choice, and asking first in Supervised mode.</p>
 </div>
 </section>
@@ -516,10 +516,10 @@ footer{padding:40px 0 80px;color:var(--faint);font-size:14px;border-top:1px soli
 
 <h2 style="margin-top:88px;font-size:28px">Decided</h2>
 <div class="dec">
-<div><b>Billing</b>Subscriptions only</div><div><b>Selector</b>Cloud, then provider, then model</div><div><b>Codex</b>Fully native</div>
-<div><b>Claude</b>Documented CLI + claude.ai panel</div><div><b>Antigravity</b>Its screen in a panel</div><div><b>Move</b>One button in the side panel</div>
-<div><b>Way back</b>Bring back or Open PR</div><div><b>Env files</b>Encrypted via GitHub, every session</div><div><b>Sub-agents</b>Agent picks, you override</div>
-<div><b>Repos</b>GitHub only</div><div><b>Phone</b>While the laptop is on</div><div><b>Scope</b>Your fork, upstream quality</div>
+<div><b>Billing</b>Subscriptions only</div><div><b>Selector</b>Cloud, then provider, then model</div><div><b>Drivers</b>Hidden child drivers reusing local auth/CLI</div>
+<div><b>Codex</b>Fully native (stdin-closed JSONL)</div><div><b>Claude</b>CLI + Desktop panel / Web &amp; Mobile link + Mark done</div><div><b>Antigravity</b>Live terminal panel everywhere</div>
+<div><b>Move</b>One button in the side panel</div><div><b>Way back</b>Bring back or Open PR (auto-cleans temp branch)</div><div><b>Env files</b>Encrypted via GitHub ref, ON by default (Node crypto)</div>
+<div><b>Sub-agents</b>Agent picks, you override</div><div><b>Repos</b>GitHub only (public-repo note on Project page only)</div><div><b>Phone &amp; Scope</b>While laptop is on · your fork, upstream quality</div>
 </div>
 </div>
 </section>

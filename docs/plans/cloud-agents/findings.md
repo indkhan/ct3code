@@ -99,5 +99,11 @@ Prior art: github.com/harsipsum/t3code/pull/1 "provider cloud threads for Claude
 - No CLI/API for Codex or Claude cloud network settings (checked Codex CLI + app-server schema, Claude docs: `/remote-env` only picks an env).
 - Codex default env (tested): api.github.com, raw.githubusercontent.com, registry.npmjs.org = 200; app.t3.codes, gist.githubusercontent.com, objects.githubusercontent.com, workers.dev, ts.net = 403. GH_TOKEN present in the VM.
 - Claude: GitHub proxy serves git + API only for attached repos, so a gist API call may 403 there. Antigravity: open internet (app.t3.codes 200).
-- Design: laptop encrypts env tarball (openssl aes-256 + pbkdf2, fresh key) -> pushes to hidden ref refs/t3code/env/<id> on the fork -> key in opening message -> agent git fetch + decrypt + reply "env ok" -> T3 deletes ref (10 min max). Fallback: one-time settings card.
+- Design: laptop encrypts env tarball (pure Node `crypto` aes-256-cbc + pbkdf2-sha256, fresh key; no local `openssl.exe` needed) -> pushes orphan commit to hidden ref `refs/t3code/env/<id>` on the fork -> key in opening message -> agent `git fetch` + `openssl enc -d` + `tar -xf -` + reply "env ok" -> T3 deletes ref (10 min max). Verified end-to-end on Codex Cloud (Dec 14; `codex exec --cloud --json -` must close/pipe stdin). Fallback: one-time settings card.
+- Finalized implementation decisions (Dec 14):
+  - `.env` forwarding ON by default; public-repo note lives on Project settings page only (not in main thread or cloud selector).
+  - Cloud drivers are hidden child drivers (`parentDriver` + `executionLocation: "provider-cloud"`) reusing local CLI/auth/settings.
+  - Claude live view: embedded `claude.ai` panel on Desktop, status card + "Open on claude.ai" link on Web/Mobile; branch-push detection + manual "Refresh / Mark done" button.
+  - Antigravity live view: T3's live terminal panel (`TerminalManager` PTY) on all surfaces.
+  - Honest Stop behavior on Windows + auto-cleanup of `t3code/cloud/<id>` branches on settle/archive/bring-back.
 - Alternative if hidden refs misbehave: secret gist read via api.github.com (works on Codex; unverified on Claude).
