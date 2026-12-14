@@ -72,6 +72,7 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { codexCloudOpeningPreamble } from "./Adapters/CodexCloudAdapterV2.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 
@@ -91,7 +92,21 @@ export type ThreadLaunchWorkspaceStrategy =
       readonly branch?: string | undefined;
       readonly startFromOrigin?: boolean | undefined;
       readonly repositories?: ReadonlyArray<{ readonly path: string }> | undefined;
+    }
+  | {
+      readonly type: "provider_cloud";
+      readonly providerDriver: ProviderDriverKind;
+      readonly baseRef?: string | undefined;
+      readonly branch?: string | undefined;
     };
+
+function cloudBranchForThread(threadId: ThreadId): string {
+  const short = threadId
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(-8)
+    .toLowerCase();
+  return `t3code/cloud/${short.length > 0 ? short : "thread"}`;
+}
 
 export interface ThreadLaunchInitialMessage {
   readonly messageId?: MessageId;
@@ -803,6 +818,19 @@ const make = Effect.gen(function* () {
             ).pipe(Effect.forkIn(preparationScope))
           : null;
       if (branchName !== null) stopBranchName = Fiber.interrupt(branchName);
+      if (input.workspaceStrategy.type === "provider_cloud") {
+        const cloud = input.workspaceStrategy;
+        const destinationBranch = branch ?? cloud.branch ?? cloudBranchForThread(threadId);
+        yield* git
+          .pushRef({
+            cwd: project.workspaceRoot,
+            remoteName: "origin",
+            sourceRef: cloud.baseRef ?? "HEAD",
+            destinationBranch,
+          })
+          .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId)));
+        branch = destinationBranch;
+      }
       if (input.workspaceStrategy.type === "worktree") {
         const taskPlan = yield* taskFolders
           .plan({ projectId: project.id, repositories: input.workspaceStrategy.repositories })
@@ -1607,7 +1635,7 @@ const make = Effect.gen(function* () {
         yield* validateReusableThread(input, candidateThreadId);
       }
 
-      const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
+      const requestedWorkspaceStrategy: ThreadLaunchWorkspaceStrategy =
         input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
           ? Option.match(
               yield* managedFolders
@@ -1623,6 +1651,13 @@ const make = Effect.gen(function* () {
               },
             )
           : input.workspaceStrategy;
+      const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
+        requestedWorkspaceStrategy.type === "provider_cloud"
+          ? {
+              ...requestedWorkspaceStrategy,
+              branch: requestedWorkspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId),
+            }
+          : requestedWorkspaceStrategy;
       const initialBranch = yield* Effect.interruptible(
         launchBranch(workspaceStrategy, project.workspaceRoot),
       );
@@ -1637,7 +1672,10 @@ const make = Effect.gen(function* () {
                 (yield* ids.allocate
                   .message({ threadId: candidateThreadId, ordinal: 1 })
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
-              text: input.initialMessage.text,
+              text:
+                workspaceStrategy.type === "provider_cloud"
+                  ? `${codexCloudOpeningPreamble(workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId))}${input.initialMessage.text}`
+                  : input.initialMessage.text,
               ...(input.initialMessage.scheduledTaskId === undefined
                 ? {}
                 : { scheduledTaskId: input.initialMessage.scheduledTaskId }),
@@ -1658,6 +1696,17 @@ const make = Effect.gen(function* () {
               commandId: input.commandId,
               threadId: candidateThreadId,
               expectedEmpty: true,
+              ...(workspaceStrategy.type === "provider_cloud"
+                ? {
+                    providerCloud: {
+                      providerDriver: workspaceStrategy.providerDriver,
+                      branch: workspaceStrategy.branch ?? null,
+                      remoteUrl: null,
+                      taskId: null,
+                      status: "starting" as const,
+                    },
+                  }
+                : {}),
             })
           : threads.dispatch({
               type: "thread.create",
@@ -1679,6 +1728,17 @@ const make = Effect.gen(function* () {
               ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
               ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
               ...(input.workflowRun === undefined ? {} : { workflowRun: input.workflowRun }),
+              ...(workspaceStrategy.type === "provider_cloud"
+                ? {
+                    providerCloud: {
+                      providerDriver: workspaceStrategy.providerDriver,
+                      branch: workspaceStrategy.branch ?? null,
+                      remoteUrl: null,
+                      taskId: null,
+                      status: "starting" as const,
+                    },
+                  }
+                : {}),
               createdBy: input.createdBy,
               creationSource: input.creationSource,
               ...(initialMessage === undefined

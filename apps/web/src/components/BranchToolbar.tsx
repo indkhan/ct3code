@@ -14,7 +14,14 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m as resolveMessage } from "../i18n/messages";
-import { FolderGit2Icon, FolderGitIcon, FolderIcon, PlusIcon, ScaleIcon } from "lucide-react";
+import {
+  CloudIcon,
+  FolderGit2Icon,
+  FolderGitIcon,
+  FolderIcon,
+  PlusIcon,
+  ScaleIcon,
+} from "lucide-react";
 import {
   Fragment,
   type Ref,
@@ -236,16 +243,20 @@ const RunContextSelector = memo(function RunContextSelector({
   const WorkspaceIcon =
     effectiveEnvMode === "worktree"
       ? FolderGit2Icon
-      : activeWorktreePath && offersWorkspaceModes
-        ? FolderGitIcon
-        : FolderIcon;
+      : effectiveEnvMode === "cloud"
+        ? CloudIcon
+        : activeWorktreePath && offersWorkspaceModes
+          ? FolderGitIcon
+          : FolderIcon;
   const workspaceLabel = forceNewWorktree
     ? resolveEnvModeLabel("worktree", m)
     : envModeLocked
       ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)
       : effectiveEnvMode === "worktree"
         ? resolveEnvModeLabel("worktree", m)
-        : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
+        : effectiveEnvMode === "cloud"
+          ? resolveEnvModeLabel("cloud", m)
+          : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
   const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
   const showWorkspaceMenu =
@@ -503,6 +514,12 @@ const RunContextSelector = memo(function RunContextSelector({
                 <span className="flex min-w-0 items-center gap-1.5">
                   <FolderGit2Icon className="size-3" />
                   <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
+                </span>
+              </MenuRadioItem>
+              <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CloudIcon className="size-3" />
+                  <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
                 </span>
               </MenuRadioItem>
               {previousWorktreeLabel ? (

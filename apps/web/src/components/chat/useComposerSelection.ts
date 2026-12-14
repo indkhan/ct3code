@@ -9,6 +9,7 @@ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
   type EnvironmentId,
   type ModelSelection,
+  ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
   type ThreadId,
@@ -259,6 +260,12 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (isLocalDraftThread) {
       setDraftThreadContext(composerDraftTarget, {
         envMode: mode,
+        ...(mode === "cloud"
+          ? {
+              cloudProviderDriver:
+                draftThread?.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+            }
+          : {}),
         workspaceExplicit: true,
         startFromOrigin: resolveNewDraftStartFromOrigin({
           envMode: mode,

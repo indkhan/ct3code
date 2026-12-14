@@ -649,13 +649,22 @@ export function EnvironmentProviderSettings({
     },
   );
 
+  const cloudDriverKinds = new Set(
+    serverProviders
+      .filter(
+        (provider) =>
+          provider.executionLocation === "provider-cloud" || provider.parentDriver !== undefined,
+      )
+      .map((provider) => provider.driver),
+  );
   const visibleProviderSettings = PROVIDER_SETTINGS.filter(
     (providerSettings) =>
-      providerSettings.provider !== "cursor" ||
-      serverProviders.some(
-        (provider) =>
-          provider.instanceId === defaultInstanceIdForDriver(ProviderDriverKind.make("cursor")),
-      ),
+      !cloudDriverKinds.has(providerSettings.provider) &&
+      (providerSettings.provider !== "cursor" ||
+        serverProviders.some(
+          (provider) =>
+            provider.instanceId === defaultInstanceIdForDriver(ProviderDriverKind.make("cursor")),
+        )),
   );
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const providerHealthPreset = getBackgroundActivityPresetSettings(
@@ -806,7 +815,7 @@ export function EnvironmentProviderSettings({
     }
   }
   for (const [driver, list] of instancesByDriver) {
-    if (visibleDriverKinds.has(driver)) continue;
+    if (visibleDriverKinds.has(driver) || cloudDriverKinds.has(driver)) continue;
     for (const [id, instance] of list) {
       rows.push({
         instanceId: id,

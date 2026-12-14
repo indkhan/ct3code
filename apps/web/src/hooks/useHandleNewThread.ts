@@ -210,8 +210,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
         destinationDraftId,
       });
-    const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode => {
-      const resolved = resolveNewThreadEnvMode({
+    const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
+      resolveNewThreadEnvMode({
         projectSettings: resolveProjectSettings(
           targetServerSettings,
           project?.id ?? null,
@@ -231,8 +231,6 @@ export function createNewThreadHandler(router: AnyRouter) {
             [],
           ) > 0,
       });
-      return resolved === "cloud" ? "local" : resolved;
-    };
     const startFromOriginFor = (envMode: DraftThreadEnvMode) =>
       resolveNewDraftStartFromOrigin({
         envMode,

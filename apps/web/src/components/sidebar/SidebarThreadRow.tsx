@@ -51,6 +51,7 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  CloudIcon,
   FolderGit2Icon,
   GitBranchIcon,
   MessageCircleQuestionIcon,
@@ -1534,6 +1535,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
+  const cloudBadge =
+    thread.providerCloud !== undefined ? (
+      <SharedTooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={gt`Runs in the provider cloud`}
+            className="inline-flex shrink-0 items-center text-secondary-label"
+          />
+        }
+        side="top"
+        label={gt`Runs in the provider cloud`}
+      >
+        <CloudIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+      </SharedTooltipTrigger>
+    ) : null;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1661,8 +1678,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return issueBadge;
       case "agents":
         return (
-          <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
-            {providerIcon}
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <span
+              aria-hidden
+              className="pointer-events-none inline-flex shrink-0 items-center gap-1"
+            >
+              {providerIcon}
+            </span>
+            {cloudBadge}
           </span>
         );
       case "spacer":

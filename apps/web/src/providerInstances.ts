@@ -29,6 +29,9 @@ export const NO_PROVIDER_MODEL_SELECTION: ModelSelection = {
 export interface ProviderInstanceEntry {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
+  /** Hidden child drivers that run on a vendor cloud; absent on older snapshots. */
+  readonly executionLocation?: "local" | "provider-cloud";
+  readonly parentDriver?: ProviderDriverKind;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly acpRegistryAgentId?: string | undefined;
@@ -85,6 +88,31 @@ export function isProviderInstancePickerVisible(entry: ProviderInstanceEntry): b
   return entry.enabled;
 }
 
+export function isProviderCloudEntry(entry: ProviderInstanceEntry): boolean {
+  return entry.executionLocation === "provider-cloud" || entry.parentDriver !== undefined;
+}
+
+/**
+ * Local and worktree composers never offer cloud drivers. A cloud composer offers only the
+ * selected cloud provider's entries.
+ */
+export function filterProviderInstanceEntriesForEnvMode(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  input: {
+    readonly envMode?: string | undefined;
+    readonly cloudProviderDriver?: ProviderDriverKind | undefined;
+  },
+): ReadonlyArray<ProviderInstanceEntry> {
+  if (input.envMode === "cloud") {
+    return entries.filter(
+      (entry) =>
+        isProviderCloudEntry(entry) &&
+        (input.cloudProviderDriver === undefined || entry.driverKind === input.cloudProviderDriver),
+    );
+  }
+  return entries.filter((entry) => !isProviderCloudEntry(entry));
+}
+
 export function deriveProviderInstanceEntries(
   providers: ReadonlyArray<ServerProvider>,
 ): ReadonlyArray<ProviderInstanceEntry> {
@@ -96,6 +124,10 @@ export function deriveProviderInstanceEntries(
     return {
       instanceId,
       driverKind,
+      ...(snapshot.executionLocation === undefined
+        ? {}
+        : { executionLocation: snapshot.executionLocation }),
+      ...(snapshot.parentDriver === undefined ? {} : { parentDriver: snapshot.parentDriver }),
       displayName: resolveProviderInstanceDisplayName(snapshot),
       accentColor: normalizeProviderAccentColor(snapshot.accentColor),
       ...(driverKind === "acpRegistry" && snapshot.iconUrl

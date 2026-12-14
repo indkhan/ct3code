@@ -33,6 +33,7 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type ThreadId,
+  ProviderDriverKind,
   ProviderInteractionMode,
   RuntimeMode,
 } from "@t3tools/contracts";
@@ -246,6 +247,8 @@ interface ComposerSendInput {
   readonly phase: SessionPhase;
   readonly runtimeMode: RuntimeMode;
   readonly sendEnvMode: DraftThreadEnvMode;
+  /** The cloud provider a cloud send runs on; defaults to Codex cloud. */
+  readonly cloudProviderDriver?: ProviderDriverKind | undefined;
   /** Tracked repositories a new worktree takes; undefined leaves the choice to the server. */
   readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
   readonly startFromOrigin: boolean;
@@ -350,6 +353,7 @@ export function useComposerSend(input: ComposerSendInput) {
     phase,
     runtimeMode,
     sendEnvMode,
+    cloudProviderDriver,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -1077,6 +1081,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const {
       missingWorktreeBaseBranch,
       baseBranchForWorktree,
+      prepareCloud,
       compactBeforeSend,
       turnDispatchMode,
       shouldQueueBehindActiveRun,
@@ -1613,7 +1618,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (failure === null && turnAttachmentsResult._tag === "Success") {
       const sendGroup = draftSendGroup(draftThread?.group, environmentId);
       const bootstrap =
-        isLocalDraftThread || prepareWorktree
+        isLocalDraftThread || prepareWorktree || prepareCloud
           ? {
               ...(isLocalDraftThread
                 ? {
@@ -1646,6 +1651,13 @@ export function useComposerSend(input: ComposerSendInput) {
                       ...(worktreeRepositories ? { repositories: worktreeRepositories } : {}),
                     },
                     runSetupScript: true,
+                  }
+                : {}),
+              ...(prepareCloud
+                ? {
+                    prepareProviderCloud: {
+                      providerDriver: cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+                    },
                   }
                 : {}),
             }

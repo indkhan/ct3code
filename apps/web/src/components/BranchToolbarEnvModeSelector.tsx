@@ -1,6 +1,6 @@
 import { ComposerSelectControl } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
-import { FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-react";
+import { CloudIcon, FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-react";
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import { T, useGT, useMessages } from "gt-react";
 
@@ -62,6 +62,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
       label: resolveCurrentWorkspaceLabel(activeWorktreePath, m),
     },
     { value: "worktree", label: resolveEnvModeLabel("worktree", m) },
+    { value: "cloud", label: resolveEnvModeLabel("cloud", m) },
     ...(showPreviousWorktree && previousWorktreeLabel
       ? [{ value: PREVIOUS_WORKTREE_SELECT_VALUE, label: previousWorktreeLabel }]
       : []),
@@ -83,6 +84,8 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           <FolderGitIcon className="size-3" />
         ) : effectiveEnvMode === "worktree" ? (
           <FolderGit2Icon className="size-3" />
+        ) : effectiveEnvMode === "cloud" ? (
+          <CloudIcon className="size-3" />
         ) : (
           <FolderIcon className="size-3" />
         )}
@@ -135,13 +138,17 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           <>
             {effectiveEnvMode === "worktree"
               ? resolveEnvModeLabel("worktree", m)
-              : resolveCurrentWorkspaceLabel(activeWorktreePath, m)}
+              : effectiveEnvMode === "cloud"
+                ? resolveEnvModeLabel("cloud", m)
+                : resolveCurrentWorkspaceLabel(activeWorktreePath, m)}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
         }
       >
         {effectiveEnvMode === "worktree" ? (
           <FolderGit2Icon className="size-3" />
+        ) : effectiveEnvMode === "cloud" ? (
+          <CloudIcon className="size-3" />
         ) : activeWorktreePath ? (
           <FolderGitIcon className="size-3" />
         ) : (
@@ -174,6 +181,12 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
             <span className="inline-flex items-center gap-1.5">
               <FolderGit2Icon className="size-3" />
               {resolveEnvModeLabel("worktree", m)}
+            </span>
+          </SelectItem>
+          <SelectItem value="cloud">
+            <span className="inline-flex items-center gap-1.5">
+              <CloudIcon className="size-3" />
+              {resolveEnvModeLabel("cloud", m)}
             </span>
           </SelectItem>
           {showPreviousWorktree && previousWorktreeLabel ? (

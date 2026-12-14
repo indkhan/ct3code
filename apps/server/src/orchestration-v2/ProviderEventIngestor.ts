@@ -599,11 +599,23 @@ export const layer: Layer.Layer<
             case "app_thread.created": {
               const offered = input.event.appThread;
               const existing = yield* projections.findThread(offered.id);
+              const providerCloudChanged =
+                existing !== null &&
+                offered.providerCloud !== undefined &&
+                (existing.providerCloud === undefined ||
+                  existing.providerCloud.providerDriver !== offered.providerCloud.providerDriver ||
+                  existing.providerCloud.branch !== offered.providerCloud.branch ||
+                  existing.providerCloud.remoteUrl !== offered.providerCloud.remoteUrl ||
+                  existing.providerCloud.taskId !== offered.providerCloud.taskId ||
+                  existing.providerCloud.status !== offered.providerCloud.status ||
+                  (existing.providerCloud.envFilesDelivered ?? []).join("\n") !==
+                    (offered.providerCloud.envFilesDelivered ?? []).join("\n"));
               if (
                 existing !== null &&
                 (input.event.createOnly === true ||
                   (existing.title === offered.title &&
-                    modelSelectionsEqual(existing.modelSelection, offered.modelSelection)))
+                    modelSelectionsEqual(existing.modelSelection, offered.modelSelection) &&
+                    !providerCloudChanged))
               )
                 return [];
               const now = yield* DateTime.now;
@@ -618,6 +630,9 @@ export const layer: Layer.Layer<
                           ...existing,
                           title: offered.title,
                           modelSelection: offered.modelSelection,
+                          ...(offered.providerCloud === undefined
+                            ? {}
+                            : { providerCloud: offered.providerCloud }),
                           updatedAt: now,
                         },
                   occurredAt: now,

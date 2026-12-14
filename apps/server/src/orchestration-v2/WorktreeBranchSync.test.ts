@@ -49,6 +49,7 @@ function makeGitWorkflowLayer(branch: string) {
       updateWorktreeSubmodules: unused,
       listLocalBranchNames: unused,
       fetchRemote: unused,
+      pushRef: unused,
       remoteExists: unused,
       remoteBranchExists: unused,
       resolvePrimaryRemoteName: unused,

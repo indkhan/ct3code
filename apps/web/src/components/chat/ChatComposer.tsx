@@ -517,6 +517,9 @@ export interface ChatComposerProps {
   defaultRuntimeMode?: RuntimeMode;
 
   lockedProvider: ProviderDriverKind | null;
+  /** Draft workspace mode; cloud filters the model picker to the selected cloud provider. */
+  envMode?: "local" | "worktree" | "cloud" | undefined;
+  cloudProviderDriver?: ProviderDriverKind | undefined;
   providerStatuses: ServerProvider[];
   providerCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
@@ -726,6 +729,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     respondingRequestIds,
     runtimeMode,
     lockedProvider,
+    envMode: envModeProp,
+    cloudProviderDriver: cloudProviderDriverProp,
     providerStatuses,
     providerCatalogKnown,
     activeProjectDefaultModelSelection,
@@ -1183,6 +1188,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     lockedProvider,
     lockedInstanceId:
       activeThread?.runtime?.providerInstanceId ?? activeThreadModelSelection?.instanceId,
+    envMode: envModeProp ?? (activeThread?.providerCloud !== undefined ? "cloud" : undefined),
+    cloudProviderDriver: cloudProviderDriverProp ?? activeThread?.providerCloud?.providerDriver,
   });
   const noProviderAvailable =
     selectedProviderEntry === undefined && multipleModelSelections === null;

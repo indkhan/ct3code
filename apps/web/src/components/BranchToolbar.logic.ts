@@ -41,7 +41,7 @@ export interface EnvironmentOption {
 export const ADD_TO_MACHINE_LABEL_CLASS =
   "flex min-w-0 items-center gap-1.5 opacity-55 in-data-highlighted:opacity-100 in-data-popup-open:opacity-100";
 
-export const EnvMode = Schema.Literals(["local", "worktree"]);
+export const EnvMode = Schema.Literals(["local", "worktree", "cloud"]);
 export type EnvMode = typeof EnvMode.Type;
 
 const GENERIC_LOCAL_ENVIRONMENT_LABELS = new Set(["local", "local environment"]);
@@ -121,7 +121,11 @@ export function resolveContextStripLabelsCompact(input: {
 }
 
 export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = m): string {
-  return mode === "worktree" ? resolve(msg("New worktree")) : resolve(msg("Current checkout"));
+  return mode === "worktree"
+    ? resolve(msg("New worktree"))
+    : mode === "cloud"
+      ? resolve(msg("Cloud"))
+      : resolve(msg("Current checkout"));
 }
 
 export const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
@@ -148,7 +152,9 @@ export function resolveLockedWorkspaceLabel(
     return activeWorktreePath.split(/[\\/]/).findLast(Boolean) ?? resolve(msg("Worktree"));
   return effectiveEnvMode === "worktree"
     ? resolveEnvModeLabel("worktree", resolve)
-    : resolve(msg("Local checkout"));
+    : effectiveEnvMode === "cloud"
+      ? resolveEnvModeLabel("cloud", resolve)
+      : resolve(msg("Local checkout"));
 }
 
 export interface PreviousWorktreeSeed {
@@ -203,13 +209,17 @@ export function resolveEffectiveEnvMode(input: {
   hasServerThread: boolean;
   draftThreadEnvMode: EnvMode | undefined;
   preparingWorktree?: boolean;
+  isProviderCloudThread?: boolean;
 }): EnvMode {
   const { activeWorktreePath, hasServerThread, draftThreadEnvMode, preparingWorktree } = input;
+  if (input.isProviderCloudThread === true) return "cloud";
   if (!hasServerThread) {
     if (activeWorktreePath) {
       return "local";
     }
-    return draftThreadEnvMode === "worktree" ? "worktree" : "local";
+    return draftThreadEnvMode === "worktree" || draftThreadEnvMode === "cloud"
+      ? draftThreadEnvMode
+      : "local";
   }
   return activeWorktreePath || preparingWorktree ? "worktree" : "local";
 }
@@ -220,6 +230,9 @@ export function resolveDraftEnvModeAfterBranchChange(input: {
   effectiveEnvMode: EnvMode;
 }): EnvMode {
   const { nextWorktreePath, currentWorktreePath, effectiveEnvMode } = input;
+  if (effectiveEnvMode === "cloud") {
+    return "cloud";
+  }
   if (nextWorktreePath) {
     return "worktree";
   }

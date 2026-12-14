@@ -12,6 +12,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import {
+  filterProviderInstanceEntriesForEnvMode,
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
   type ProviderInstanceEntry,
@@ -37,6 +38,8 @@ export function useComposerProviderModel(
     readonly projectModelSelection: ModelSelection | null | undefined;
     readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
     readonly threadStarted: boolean;
+    readonly envMode?: string | undefined;
+    readonly cloudProviderDriver?: ProviderDriverKind | undefined;
   },
 ) {
   const {
@@ -51,13 +54,15 @@ export function useComposerProviderModel(
     lockedProvider,
     lockedInstanceId,
     threadStarted,
+    envMode,
+    cloudProviderDriver,
   } = input;
   const draftModelState = useComposerDraftModelState(threadRef);
-  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProjectId,
-  );
+  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> =
+    filterProviderInstanceEntriesForEnvMode(
+      providerInstanceEntriesFor(providerStatuses, settings, activeProjectId),
+      { envMode, cloudProviderDriver },
+    );
   const selection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [

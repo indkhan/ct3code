@@ -263,6 +263,7 @@ import {
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useThreadPopoutStore } from "~/threadPopoutStore";
 import {
+  filterProviderInstanceEntriesForEnvMode,
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
@@ -1645,10 +1646,14 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProject?.id ?? null,
+  const providerInstanceEntries = filterProviderInstanceEntriesForEnvMode(
+    providerInstanceEntriesFor(providerStatuses, settings, activeProject?.id ?? null),
+    {
+      envMode:
+        activeThread?.providerCloud !== undefined ? "cloud" : (draftThread?.envMode ?? undefined),
+      cloudProviderDriver:
+        draftThread?.cloudProviderDriver ?? activeThread?.providerCloud?.providerDriver,
+    },
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
@@ -1675,6 +1680,7 @@ export default function ChatView(props: ChatViewProps) {
     activeProviderStatus;
   const supportsConversationRollback =
     canOperateThread &&
+    activeThread?.providerCloud === undefined &&
     conversationProviderStatus !== null &&
     conversationProviderStatus.supportsConversationRollback !== false;
   const phase = derivePhase(activeRuntime);
@@ -2661,6 +2667,7 @@ export default function ChatView(props: ChatViewProps) {
     hasServerThread: isServerThread,
     draftThreadEnvMode: isLocalDraftThread ? draftThread?.envMode : undefined,
     preparingWorktree: isPreparingWorktree,
+    isProviderCloudThread: activeThread?.providerCloud !== undefined,
   });
   const canOverrideServerThreadEnvMode = Boolean(
     isServerThread &&
@@ -2716,13 +2723,11 @@ export default function ChatView(props: ChatViewProps) {
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
   const rememberedWorktreeRepositories = useRememberedWorktreeRepositories(activeProject ?? null);
-  const resolvedSendEnvMode = resolveSendEnvMode({
+  const sendEnvMode: DraftThreadEnvMode = resolveSendEnvMode({
     requestedEnvMode: envMode,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  const sendEnvMode: DraftThreadEnvMode =
-    resolvedSendEnvMode === "cloud" ? "local" : resolvedSendEnvMode;
   // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
   const worktreeRepositories = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
@@ -3525,6 +3530,8 @@ export default function ChatView(props: ChatViewProps) {
     phase,
     runtimeMode,
     sendEnvMode,
+    cloudProviderDriver:
+      draftThread?.cloudProviderDriver ?? activeThread?.providerCloud?.providerDriver,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -3959,7 +3966,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
-    terminalAvailable: activeProject !== null,
+    terminalAvailable: activeProject !== null && activeThread?.providerCloud === undefined,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
     threadPanelOpen,
@@ -4436,6 +4443,11 @@ export default function ChatView(props: ChatViewProps) {
                                 runtimeMode={runtimeMode}
                                 defaultRuntimeMode={defaultRuntimeMode}
                                 lockedProvider={modelPickerLockedProvider}
+                                envMode={envMode}
+                                cloudProviderDriver={
+                                  draftThread?.cloudProviderDriver ??
+                                  activeThread?.providerCloud?.providerDriver
+                                }
                                 providerStatuses={providerStatuses as ServerProvider[]}
                                 providerCatalogKnown={serverConfig !== null}
                                 activeProjectDefaultModelSelection={
@@ -4450,7 +4462,10 @@ export default function ChatView(props: ChatViewProps) {
                                 settings={settings}
                                 keybindings={keybindings}
                                 getShortcutContext={getShortcutContextStable}
-                                terminalOpen={Boolean(terminalUiState.terminalOpen)}
+                                terminalOpen={
+                                  Boolean(terminalUiState.terminalOpen) &&
+                                  activeThread?.providerCloud === undefined
+                                }
                                 gitCwd={gitCwd}
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null
@@ -4717,7 +4732,9 @@ export default function ChatView(props: ChatViewProps) {
         {embedded ? null : (
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
-            activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            activeTerminalOpen={
+              Boolean(terminalUiState.terminalOpen) && activeThread?.providerCloud === undefined
+            }
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
@@ -4728,7 +4745,7 @@ export default function ChatView(props: ChatViewProps) {
             onAddTerminalContext={addTerminalContextToDraftStable}
           />
         )}
-        {activeThreadRef && !embedded ? (
+        {activeThreadRef && !embedded && activeThread?.providerCloud === undefined ? (
           <RightPanelTerminalReconciler threadRef={activeThreadRef} />
         ) : null}
       </div>

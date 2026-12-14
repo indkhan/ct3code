@@ -22,6 +22,7 @@ import {
   type ProjectScript,
   type ProjectTrackedFolder,
   type ProviderApprovalDecision,
+  type ProviderDriverKind,
   type ProviderInteractionMode,
   type ProviderUserInputAnswers,
   type RunId,
@@ -213,6 +214,11 @@ interface StartThreadBootstrap {
     readonly startFromOrigin?: boolean;
     /** Tracked repositories to give a worktree; absent leaves the choice to the server. */
     readonly repositories?: ReadonlyArray<{ readonly path: string }>;
+  };
+  readonly prepareProviderCloud?: {
+    readonly providerDriver: ProviderDriverKind;
+    readonly baseBranch?: string;
+    readonly branch?: string;
   };
   readonly runSetupScript?: boolean;
 }
@@ -887,42 +893,58 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   const bootstrap = input.bootstrap?.createThread;
   const existingThread = input.bootstrap?.existingThread;
   const prepareWorktree = input.bootstrap?.prepareWorktree;
-  if (bootstrap !== undefined || prepareWorktree !== undefined) {
+  const prepareProviderCloud = input.bootstrap?.prepareProviderCloud;
+  if (
+    bootstrap !== undefined ||
+    prepareWorktree !== undefined ||
+    prepareProviderCloud !== undefined
+  ) {
     const thread =
       bootstrap ??
       (existingThread !== undefined && input.modelSelection !== undefined
         ? { ...existingThread, modelSelection: input.modelSelection }
         : (yield* getProjection(input.threadId, { fields: [] })).thread);
     const workspaceStrategy =
-      prepareWorktree !== undefined
+      prepareProviderCloud !== undefined
         ? {
-            type: "worktree" as const,
-            ...(prepareWorktree.baseBranch === undefined
+            type: "provider_cloud" as const,
+            providerDriver: prepareProviderCloud.providerDriver,
+            ...(prepareProviderCloud.baseBranch === undefined
               ? {}
-              : { baseRef: prepareWorktree.baseBranch }),
-            ...(prepareWorktree.plainProjectBaseBranch === undefined
+              : { baseRef: prepareProviderCloud.baseBranch }),
+            ...(prepareProviderCloud.branch === undefined
               ? {}
-              : { plainProjectBaseRef: prepareWorktree.plainProjectBaseBranch }),
-            ...(prepareWorktree.branch === undefined ? {} : { branch: prepareWorktree.branch }),
-            ...(prepareWorktree.startFromOrigin === undefined
-              ? {}
-              : { startFromOrigin: prepareWorktree.startFromOrigin }),
-            ...(prepareWorktree.repositories === undefined
-              ? {}
-              : { repositories: prepareWorktree.repositories }),
+              : { branch: prepareProviderCloud.branch }),
           }
-        : bootstrap?.worktreePath
+        : prepareWorktree !== undefined
           ? {
-              type: "existing_worktree" as const,
-              worktreePath: bootstrap.worktreePath,
-              ...(bootstrap.branch === null ? {} : { branch: bootstrap.branch }),
-            }
-          : {
-              type: "root" as const,
-              ...(bootstrap?.branch === null || bootstrap?.branch === undefined
+              type: "worktree" as const,
+              ...(prepareWorktree.baseBranch === undefined
                 ? {}
-                : { branch: bootstrap.branch }),
-            };
+                : { baseRef: prepareWorktree.baseBranch }),
+              ...(prepareWorktree.plainProjectBaseBranch === undefined
+                ? {}
+                : { plainProjectBaseRef: prepareWorktree.plainProjectBaseBranch }),
+              ...(prepareWorktree.branch === undefined ? {} : { branch: prepareWorktree.branch }),
+              ...(prepareWorktree.startFromOrigin === undefined
+                ? {}
+                : { startFromOrigin: prepareWorktree.startFromOrigin }),
+              ...(prepareWorktree.repositories === undefined
+                ? {}
+                : { repositories: prepareWorktree.repositories }),
+            }
+          : bootstrap?.worktreePath
+            ? {
+                type: "existing_worktree" as const,
+                worktreePath: bootstrap.worktreePath,
+                ...(bootstrap.branch === null ? {} : { branch: bootstrap.branch }),
+              }
+            : {
+                type: "root" as const,
+                ...(bootstrap?.branch === null || bootstrap?.branch === undefined
+                  ? {}
+                  : { branch: bootstrap.branch }),
+              };
     const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
       commandId,
       creationSource: input.creationSource ?? "web",

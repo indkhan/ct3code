@@ -934,6 +934,13 @@ const WorktreeLaunchStrategy = Schema.Struct({
   ),
 });
 
+const ProviderCloudLaunchStrategy = Schema.Struct({
+  type: Schema.Literal("provider_cloud"),
+  providerDriver: ProviderDriverKind,
+  baseRef: Schema.optional(GitRefName),
+  branch: Schema.optional(GitRefName),
+});
+
 const ExistingWorkspaceLaunchStrategies = [
   Schema.Struct({
     type: Schema.Literal("root"),
@@ -944,6 +951,7 @@ const ExistingWorkspaceLaunchStrategies = [
     worktreePath: TrimmedNonEmptyString,
     branch: Schema.optional(GitRefName),
   }),
+  ProviderCloudLaunchStrategy,
 ] as const;
 export const OrchestrationV2ThreadLaunchWorkspaceStrategy = Schema.Union([
   ...ExistingWorkspaceLaunchStrategies,

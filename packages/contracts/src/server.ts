@@ -292,6 +292,9 @@ export const ServerProvider = Schema.Struct({
   iconUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
   badgeLabel: Schema.optional(TrimmedNonEmptyString),
   continuation: Schema.optional(ServerProviderContinuation),
+  /** Set on hidden child drivers that run on the vendor's cloud instead of this machine. */
+  executionLocation: Schema.optional(Schema.Literals(["local", "provider-cloud"])),
+  parentDriver: Schema.optional(ProviderDriverKind),
   showInteractionModeToggle: Schema.optional(Schema.Boolean),
   reportsContextWindow: Schema.optional(Schema.Boolean),
   supportedRuntimeModes: Schema.optional(ForwardCompatibleArray(RuntimeMode)),

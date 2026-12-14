@@ -14552,7 +14552,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       state === null ||
       state.run.workspacePreparation === undefined ||
       (state.run.status === "interrupted"
-        ? state.run.workspacePreparation.type !== "worktree" ||
+        ? (state.run.workspacePreparation.type !== "worktree" &&
+            state.run.workspacePreparation.type !== "provider_cloud") ||
           state.run.startedAt !== null ||
           state.preparationItem.status !== "interrupted"
         : failureItem === undefined) ||

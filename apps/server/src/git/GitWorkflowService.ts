@@ -111,6 +111,13 @@ export class GitWorkflowService extends Context.Service<
       readonly remoteName: string;
       readonly refName?: string;
     }) => Effect.Effect<void, GitCommandError>;
+    /** Pushes a commit ref to a remote branch without touching the local checkout. */
+    readonly pushRef: (input: {
+      readonly cwd: string;
+      readonly remoteName: string;
+      readonly sourceRef: string;
+      readonly destinationBranch: string;
+    }) => Effect.Effect<void, GitCommandError>;
     readonly remoteExists: (input: {
       readonly cwd: string;
       readonly remoteName: string;
@@ -545,6 +552,22 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     fetchRemote: Effect.fn("GitWorkflowService.fetchRemote")(function (input) {
       return ensureGitCommand("GitWorkflowService.fetchRemote", input.cwd).pipe(
         Effect.andThen(git.fetchRemote(input)),
+      );
+    }),
+    pushRef: Effect.fn("GitWorkflowService.pushRef")(function (input) {
+      return ensureGitCommand("GitWorkflowService.pushRef", input.cwd).pipe(
+        Effect.andThen(
+          git.execute({
+            operation: "GitWorkflowService.pushRef",
+            cwd: input.cwd,
+            args: [
+              "push",
+              input.remoteName,
+              `${input.sourceRef}:refs/heads/${input.destinationBranch}`,
+            ],
+          }),
+        ),
+        Effect.asVoid,
       );
     }),
     remoteExists: Effect.fn("GitWorkflowService.remoteExists")(function (input) {
