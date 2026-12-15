@@ -8,6 +8,7 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ContextHandoff,
   OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2Run,
   OrchestrationV2StoredEvent,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadProjection,
@@ -649,6 +650,14 @@ export function projectContextHandoffForWire(
   };
 }
 
+// Upstream mobile/web clients decode workspacePreparation with a closed union that lacks
+// "provider_cloud", and no client reads provider_cloud workspacePreparation over the wire.
+function projectRunForWire(run: OrchestrationV2Run): OrchestrationV2Run {
+  if (run.workspacePreparation?.type !== "provider_cloud") return run;
+  const { workspacePreparation: _omitted, ...rest } = run;
+  return rest;
+}
+
 export function projectThreadProjectionForWire(
   projection: OrchestrationV2ThreadProjection,
   options?: WireProjectionOptions,
@@ -664,6 +673,7 @@ export function projectThreadProjectionForWire(
   };
   return {
     ...projection,
+    runs: projection.runs.map(projectRunForWire),
     checkpoints: projection.checkpoints.map(projectRewindCheckpoint),
     contextHandoffs: projection.contextHandoffs.map(projectContextHandoffForWire),
     ...(options?.compactItemBodies === true
@@ -682,11 +692,13 @@ export function projectDomainEventForWire(
 ): OrchestrationV2DomainEvent {
   return event.type === "turn-item.updated"
     ? { ...event, payload: projectTurnItemForWire(event.payload) }
-    : event.type === "context-handoff.updated"
-      ? { ...event, payload: projectContextHandoffForWire(event.payload) }
-      : event.type === "checkpoint.captured"
-        ? { ...event, payload: projectRewindCheckpoint(event.payload) }
-        : event;
+    : event.type === "run.created" || event.type === "run.updated"
+      ? { ...event, payload: projectRunForWire(event.payload) }
+      : event.type === "context-handoff.updated"
+        ? { ...event, payload: projectContextHandoffForWire(event.payload) }
+        : event.type === "checkpoint.captured"
+          ? { ...event, payload: projectRewindCheckpoint(event.payload) }
+          : event;
 }
 
 // Keyed on the stored event PubSub hands every subscriber, so all of them share one projection
