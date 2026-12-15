@@ -73,6 +73,7 @@ import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { codexCloudOpeningPreamble } from "./Adapters/CodexCloudAdapterV2.ts";
+import * as CloudEnvRelay from "../peer/handoff/CloudEnvRelay.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 
@@ -371,6 +372,10 @@ const make = Effect.gen(function* () {
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const taskFolders = yield* TaskFolders.TaskFolders;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  // Optional: surfaces that build ThreadLaunchService without the relay simply skip env delivery.
+  const cloudEnvRelay = Option.getOrUndefined(
+    yield* Effect.serviceOption(CloudEnvRelay.CloudEnvRelay),
+  );
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // A project-folder launch that names no branch records the folder's checkout, as the composer does.
@@ -1663,6 +1668,29 @@ const make = Effect.gen(function* () {
       );
       const initialWorktreePath =
         workspaceStrategy.type === "existing_worktree" ? workspaceStrategy.worktreePath : null;
+      // A new cloud thread gets this project's env files before its first message, so the
+      // opening prompt can hand the cloud agent the key. Best-effort: failure never blocks launch.
+      let cloudEnvDelivery: CloudEnvRelay.CloudEnvDelivery | null = null;
+      if (workspaceStrategy.type === "provider_cloud" && cloudEnvRelay !== undefined) {
+        const forwardEnv = yield* serverSettings.getSettings.pipe(
+          Effect.map(
+            (settings) =>
+              resolveProjectSettings(settings, input.projectId).settings
+                .forwardEnvToProviderCloud !== false,
+          ),
+          Effect.orElseSucceed(() => true),
+        );
+        cloudEnvDelivery = yield* cloudEnvRelay
+          .deliver({ cwd: project.workspaceRoot, threadId: candidateThreadId, enabled: forwardEnv })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Cloud thread launch could not deliver env files", {
+                threadId: candidateThreadId,
+                cause: Cause.pretty(cause),
+              }).pipe(Effect.as(null)),
+            ),
+          );
+      }
       const initialMessage =
         input.initialMessage === undefined
           ? undefined
@@ -1674,7 +1702,15 @@ const make = Effect.gen(function* () {
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
               text:
                 workspaceStrategy.type === "provider_cloud"
-                  ? `${codexCloudOpeningPreamble(workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId))}${input.initialMessage.text}`
+                  ? `${codexCloudOpeningPreamble(
+                      workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId),
+                      cloudEnvDelivery === null
+                        ? null
+                        : CloudEnvRelay.cloudEnvDecryptStep(
+                            cloudEnvDelivery.ref,
+                            cloudEnvDelivery.key,
+                          ),
+                    )}${input.initialMessage.text}`
                   : input.initialMessage.text,
               ...(input.initialMessage.scheduledTaskId === undefined
                 ? {}
@@ -1703,6 +1739,12 @@ const make = Effect.gen(function* () {
                       branch: workspaceStrategy.branch ?? null,
                       remoteUrl: null,
                       taskId: null,
+                      ...(cloudEnvDelivery === null
+                        ? {}
+                        : {
+                            envFilesDelivered: [...cloudEnvDelivery.files],
+                            envRef: cloudEnvDelivery.ref,
+                          }),
                       status: "starting" as const,
                     },
                   }
@@ -1735,6 +1777,12 @@ const make = Effect.gen(function* () {
                       branch: workspaceStrategy.branch ?? null,
                       remoteUrl: null,
                       taskId: null,
+                      ...(cloudEnvDelivery === null
+                        ? {}
+                        : {
+                            envFilesDelivered: [...cloudEnvDelivery.files],
+                            envRef: cloudEnvDelivery.ref,
+                          }),
                       status: "starting" as const,
                     },
                   }

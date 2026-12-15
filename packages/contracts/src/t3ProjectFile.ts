@@ -97,6 +97,12 @@ export const T3ProjectFile = Schema.Struct({
         'Where new threads start for this repository: "worktree" for a fresh git worktree, "local" for the current checkout. A per-project setting in T3 Code overrides this; when neither is set, the global default applies.',
     }),
   ),
+  forwardEnvToProviderCloud: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "When false, T3 Code does not forward this project's .env files to provider-cloud sessions, even when the per-project T3 Code setting enables forwarding. Defaults to true.",
+    }),
+  ),
   worktreeSubmodules: Schema.optionalKey(
     WorktreeSubmodules.annotate({
       description:

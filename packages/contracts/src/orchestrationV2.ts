@@ -607,6 +607,8 @@ export const OrchestrationV2ProviderCloudState = Schema.Struct({
   remoteUrl: Schema.NullOr(Schema.String),
   taskId: Schema.NullOr(Schema.String),
   envFilesDelivered: Schema.optional(Schema.Array(Schema.String)),
+  /** The temporary encrypted-env ref on origin, while the cloud session may still fetch it. */
+  envRef: Schema.optional(Schema.String),
   status: Schema.Literals(["starting", "running", "completed", "failed", "disconnected"]),
 });
 export type OrchestrationV2ProviderCloudState = typeof OrchestrationV2ProviderCloudState.Type;

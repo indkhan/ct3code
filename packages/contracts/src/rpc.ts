@@ -4,6 +4,7 @@ import {
   OrchestrationV2SearchThreadResult,
   OrchestrationV2SearchThreadsInput,
   OrchestrationV2SearchThreadsResult,
+  OrchestrationV2ProviderCloudState,
   OrchestrationV2ThreadHandoffDestination,
 } from "./orchestrationV2.ts";
 import { ProviderDriverKind } from "./providerInstance.ts";
@@ -649,6 +650,8 @@ export const WS_METHODS = {
   threadHandoffStart: "threadHandoff.start",
   threadHandoffCancel: "threadHandoff.cancel",
   threadHandoffAdopt: "threadHandoff.adopt",
+  threadCloudMove: "threadCloud.move",
+  threadCloudBringBack: "threadCloud.bringBack",
   peerLinksLink: "peerLinks.link",
   peerLinksUnlink: "peerLinks.unlink",
   peerLinksAnswerRequest: "peerLinks.answerRequest",
@@ -1090,6 +1093,33 @@ const WsThreadHandoffCancelRpc = Rpc.make(WS_METHODS.threadHandoffCancel, {
 const WsThreadHandoffAdoptRpc = Rpc.make(WS_METHODS.threadHandoffAdopt, {
   payload: Schema.Struct({ threadId: ThreadId }),
   success: Schema.Struct({}),
+  error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
+});
+
+/** Moves a local thread to its provider's cloud on a pushed snapshot of its checkout. */
+const WsThreadCloudMoveRpc = Rpc.make(WS_METHODS.threadCloudMove, {
+  payload: Schema.Struct({
+    threadId: ThreadId,
+    /** The cloud driver to move to; defaults to the thread provider's cloud counterpart. */
+    providerDriver: Schema.optional(ProviderDriverKind),
+    continuationPrompt: Schema.optional(Schema.String),
+  }),
+  success: Schema.Struct({
+    threadId: ThreadId,
+    branch: Schema.String,
+    providerCloud: OrchestrationV2ProviderCloudState,
+  }),
+  error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
+});
+
+/** Fetches a provider-cloud thread's branch into a local worktree and switches it back local. */
+const WsThreadCloudBringBackRpc = Rpc.make(WS_METHODS.threadCloudBringBack, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: Schema.Struct({
+    threadId: ThreadId,
+    worktreePath: Schema.String,
+    branch: Schema.String,
+  }),
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
 
@@ -2767,6 +2797,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadHandoffStartRpc,
   WsThreadHandoffCancelRpc,
   WsThreadHandoffAdoptRpc,
+  WsThreadCloudMoveRpc,
+  WsThreadCloudBringBackRpc,
   WsPeerLinksLinkRpc,
   WsPeerLinksUnlinkRpc,
   WsPeerLinksAnswerRequestRpc,

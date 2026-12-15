@@ -21884,5 +21884,14 @@
   "c38ec1ad5100c82e": "需要手动更新",
   "bfd4ecb7c3b3287e": "打开下载页面",
   "f463760dbdf1e4fa": ["请在这台设备上手动将 T3 Code 更新到 ", ["version"], " 版本。"],
-  "280f5129804c69ed": [["label"], "（可选）"]
+  "280f5129804c69ed": [["label"], "（可选）"],
+  "ad975058d307782b": "Could not move to the cloud",
+  "76446bcfe1746664": "Could not bring this thread back",
+  "3cc006406760c29e": ["Move to ", ["vendor"], " cloud"],
+  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "eac42471ec10bea0": ["Env files sent: ", ["files"]],
+  "9bd31b8911a11607": "Bring back",
+  "2249b761a335c70c": "Forward .env files to cloud sessions",
+  "c01d28bfeb9fabea": "New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.",
+  "dbc97dada9264bbf": "Reset .env forwarding to default"
 }

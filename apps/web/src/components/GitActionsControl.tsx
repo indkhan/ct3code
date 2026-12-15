@@ -8,7 +8,9 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  ProviderDriverKind,
   SourceControlProviderKind,
+  type OrchestrationV2ProviderCloudState,
   type ProjectId,
   type ScopedThreadRef,
   type ThreadId,
@@ -69,6 +71,9 @@ import {
   resolveThreadBranchMetadataPatch,
   resolveQuickAction,
   resolveThreadBranchUpdate,
+  cloudDriverForLocalDriverKind,
+  providerCloudVendorLabel,
+  pullRequestUrlForBranch,
 } from "./GitActionsControl.logic";
 import { WizardPopup, WizardHeader, WizardSteps, WizardPanel, WizardFooter } from "./ui/wizard";
 import { StartTruncatedPath } from "./StartTruncatedPath";
@@ -140,6 +145,8 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
+import { useEnvironmentProviders } from "~/state/environments";
+import { threadHandoffEnvironment } from "~/state/threadHandoff";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -176,6 +183,12 @@ interface GitActionsControlProps extends GitActionsViewProps {
   quietUntilWork?: boolean;
   /** The ref the Changes row compares against, when the viewer picked one. */
   changesBaseRef?: string | null;
+  /** Provider-cloud state of the owner thread, when it is a server thread. */
+  cloud?: {
+    readonly providerCloud: OrchestrationV2ProviderCloudState | undefined;
+    /** Cloud driver this thread can move to, when its provider has an enabled cloud counterpart. */
+    readonly moveToCloudDriver?: ProviderDriverKind;
+  };
 }
 
 interface ThreadGitActionsControlProps extends GitActionsViewProps {
@@ -1012,6 +1025,7 @@ function CheckoutGitActionsControl({
   showChanges = true,
   onOpenChanges,
   workspaceMutationId = null,
+  cloud,
 }: GitActionsControlProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -1024,6 +1038,20 @@ function CheckoutGitActionsControl({
     AuthSourceControlWriteScope,
   );
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
+  const moveToCloudCommand = useAtomCommand(threadHandoffEnvironment.moveToCloud, {
+    reportFailure: false,
+  });
+  const bringBackFromCloudCommand = useAtomCommand(threadHandoffEnvironment.bringBackFromCloud, {
+    reportFailure: false,
+  });
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(activeEnvironmentId),
+  );
+  const canBringBackFromCloud = useAtomValue(
+    threadHandoffEnvironment.bringBackFromCloud.permissionAtom(activeEnvironmentId),
+  );
+  const openCloudLink = useOpenLink(activeThreadRef);
+  const [cloudActionPending, setCloudActionPending] = useState<"move" | "bringBack" | null>(null);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeEnvironmentId,
@@ -1530,6 +1558,127 @@ function CheckoutGitActionsControl({
       );
     })();
   };
+  const runMoveToCloud = () => {
+    const threadId = owner?.threadId;
+    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
+      return;
+    setCloudActionPending("move");
+    void (async () => {
+      const result = await moveToCloudCommand({
+        environmentId: activeEnvironmentId,
+        input: {
+          threadId,
+          ...(cloud?.moveToCloudDriver === undefined
+            ? {}
+            : { providerDriver: cloud.moveToCloudDriver }),
+        },
+      }).finally(() => setCloudActionPending(null));
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not move to the cloud`,
+            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+          }),
+        );
+      }
+    })();
+  };
+
+  const runBringBackFromCloud = () => {
+    const threadId = owner?.threadId;
+    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
+      return;
+    setCloudActionPending("bringBack");
+    void (async () => {
+      const result = await bringBackFromCloudCommand({
+        environmentId: activeEnvironmentId,
+        input: { threadId },
+      }).finally(() => setCloudActionPending(null));
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not bring this thread back`,
+            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+          }),
+        );
+      }
+    })();
+  };
+
+  const cloudProviderCloud = cloud?.providerCloud;
+  const cloudPrUrl = pullRequestUrlForBranch(
+    cloudProviderCloud?.remoteUrl ?? null,
+    cloudProviderCloud?.branch ?? null,
+  );
+  const cloudRows = (
+    <>
+      {cloudProviderCloud === undefined && cloud?.moveToCloudDriver !== undefined ? (
+        <ThreadDetailsControl
+          type="button"
+          variant="ghost"
+          size="sm"
+          part="row"
+          disabled={!canMoveToCloud || cloudActionPending !== null}
+          onClick={runMoveToCloud}
+        >
+          <CloudUploadIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+          <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
+            {gt`Move to ${{ vendor: providerCloudVendorLabel(cloud.moveToCloudDriver) }} cloud`}
+          </span>
+          {cloudActionPending === "move" ? <Spinner size="sm" aria-hidden /> : null}
+        </ThreadDetailsControl>
+      ) : null}
+      {cloudProviderCloud !== undefined ? (
+        <>
+          <ThreadDetailsControl
+            type="button"
+            variant="ghost"
+            size="sm"
+            part="row"
+            disabled={!canBringBackFromCloud || cloudActionPending !== null}
+            onClick={runBringBackFromCloud}
+          >
+            <CloudDownloadIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+            <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
+              <T>Bring back</T>
+            </span>
+            {cloudActionPending === "bringBack" ? <Spinner size="sm" aria-hidden /> : null}
+          </ThreadDetailsControl>
+          <ThreadDetailsControl
+            type="button"
+            variant="ghost"
+            size="sm"
+            part="row"
+            disabled={cloudPrUrl === null}
+            onClick={() => {
+              if (cloudPrUrl !== null) void openCloudLink(cloudPrUrl).catch(() => undefined);
+            }}
+          >
+            <SourceControlIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+            <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
+              {gt`Open ${select(
+                { term: changeRequestTermKind(changeRequestTerminology) },
+                { mr: "MR", cr: "CR", other: "PR" },
+              )}`}
+            </span>
+          </ThreadDetailsControl>
+          {cloudProviderCloud.envFilesDelivered !== undefined &&
+          cloudProviderCloud.envFilesDelivered.length > 0 ? (
+            <p className="px-3 py-1 text-2xs text-muted-foreground">
+              {gt`Env files sent: ${{ files: cloudProviderCloud.envFilesDelivered.join(", ") }}`}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+
   const gitItems = (
     <>
       {gitActionMenuItems.map((item) => {
@@ -1833,6 +1982,8 @@ function CheckoutGitActionsControl({
           ) : null}
         </Tooltip>
       ) : null}
+
+      {showActions && owner?.threadId !== undefined ? cloudRows : null}
 
       <Dialog
         open={isCommitDialogOpen}
@@ -2158,6 +2309,26 @@ export default function ThreadGitActionsControl({
   const activeServerThread =
     activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
   const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
+  const providersByEnvironment = useEnvironmentProviders();
+  const threadProviders =
+    activeEnvironmentId === null ? [] : (providersByEnvironment.get(activeEnvironmentId) ?? []);
+  const activeThreadDriverKind =
+    activeServerThread === null
+      ? undefined
+      : threadProviders.find(
+          (provider) => provider.instanceId === activeServerThread.modelSelection.instanceId,
+        )?.driver;
+  const moveToCloudDriverKind =
+    activeServerThread?.providerCloud === undefined
+      ? cloudDriverForLocalDriverKind(activeThreadDriverKind)
+      : undefined;
+  const moveToCloudDriver =
+    moveToCloudDriverKind !== undefined &&
+    threadProviders.some(
+      (provider) => provider.driver === moveToCloudDriverKind && provider.enabled,
+    )
+      ? ProviderDriverKind.make(moveToCloudDriverKind)
+      : undefined;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const changesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
@@ -2270,6 +2441,14 @@ export default function ThreadGitActionsControl({
       }}
       quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
       changesBaseRef={changesBaseRef}
+      {...(activeServerThread === null
+        ? {}
+        : {
+            cloud: {
+              providerCloud: activeServerThread.providerCloud,
+              ...(moveToCloudDriver === undefined ? {} : { moveToCloudDriver }),
+            },
+          })}
     />
   );
 }

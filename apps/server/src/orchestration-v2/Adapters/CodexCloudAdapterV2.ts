@@ -37,6 +37,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
+import { confirmPendingEnvDelivery } from "../../peer/handoff/CloudEnvRelay.ts";
 
 export const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
 export const CODEX_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("codex");
@@ -232,10 +233,11 @@ export function buildCodexCloudExecArgs(input: {
     : ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
 }
 
-export function codexCloudOpeningPreamble(branch: string): string {
+export function codexCloudOpeningPreamble(branch: string, envStep?: string | null): string {
   return [
     "T3 Code started this session in Codex cloud.",
     `Before doing anything else, run: git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`,
+    ...(envStep ? [envStep] : []),
     `When you are done, commit your changes and push them to ${branch} on origin.`,
     "",
     "Your task:",
@@ -349,6 +351,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
               ...(current?.envFilesDelivered === undefined
                 ? {}
                 : { envFilesDelivered: current.envFilesDelivered }),
+              ...(current?.envRef === undefined ? {} : { envRef: current.envRef }),
               status,
             },
           },
@@ -637,6 +640,14 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                   updatedAt: at,
                 },
               });
+              // The opening prompt asks the agent to reply "env ok" once the env files are
+              // extracted; that confirms delivery, so the encrypted ref is deleted right away.
+              if (event.text.toLowerCase().includes("env ok")) {
+                yield* confirmPendingEnvDelivery({
+                  threadId: turnInput.threadId,
+                  ref: turnInput.appThread.providerCloud?.envRef,
+                }).pipe(Effect.ignoreCause({ log: true }));
+              }
               return;
             }
             case "error":

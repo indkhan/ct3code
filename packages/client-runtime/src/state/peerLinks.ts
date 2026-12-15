@@ -221,6 +221,18 @@ export function createThreadHandoffEnvironmentAtoms<R, E>(
       tag: WS_METHODS.threadHandoffCancel,
       concurrency: sameThread,
     }),
+    /** Moves a local thread to its provider's cloud on a pushed snapshot of its checkout. */
+    moveToCloud: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-cloud:move",
+      tag: WS_METHODS.threadCloudMove,
+      concurrency: sameThread,
+    }),
+    /** Fetches a provider-cloud thread's branch into a local worktree. */
+    bringBackFromCloud: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-cloud:bring-back",
+      tag: WS_METHODS.threadCloudBringBack,
+      concurrency: sameThread,
+    }),
   };
 }
 

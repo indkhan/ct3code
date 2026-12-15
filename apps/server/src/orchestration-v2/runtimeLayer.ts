@@ -49,6 +49,8 @@ import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as CloudTaskWatcher from "./CloudTaskWatcher.ts";
+import * as CloudEnvRelay from "../peer/handoff/CloudEnvRelay.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as ProviderSwitchService from "./ProviderSwitchService.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
@@ -295,6 +297,7 @@ const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
       layerCommandReceiptStoreProvided,
       layerEventSink,
       IdAllocator.layer,
+      CloudEnvRelay.layer.pipe(Layer.provide(VcsProcess.layer)),
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );

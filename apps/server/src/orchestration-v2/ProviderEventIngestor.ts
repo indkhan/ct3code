@@ -609,7 +609,8 @@ export const layer: Layer.Layer<
                   existing.providerCloud.taskId !== offered.providerCloud.taskId ||
                   existing.providerCloud.status !== offered.providerCloud.status ||
                   (existing.providerCloud.envFilesDelivered ?? []).join("\n") !==
-                    (offered.providerCloud.envFilesDelivered ?? []).join("\n"));
+                    (offered.providerCloud.envFilesDelivered ?? []).join("\n") ||
+                  existing.providerCloud.envRef !== offered.providerCloud.envRef);
               if (
                 existing !== null &&
                 (input.event.createOnly === true ||

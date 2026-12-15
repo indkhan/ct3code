@@ -109,6 +109,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
   const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
   const mixedAutoPull = useScopedSettingsMixed(["defaultAutoPull"]);
+  const mixedForwardEnv = useScopedSettingsMixed(["forwardEnvToProviderCloud"]);
   const mixedAgentCredits = useScopedSettingsMixed(["removeAgentCreditsOnMerge"]);
   const mixedMergeMethod = useScopedSettingsMixed(["pullRequestMergeMethod"]);
   const modelSource = useScopedSettingSource(["defaultModelSelection"]);
@@ -358,6 +359,31 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           {modelRow}
           {fallbackRow}
           {workspaceRow}
+          <SettingsRow
+            serverScoped
+            settingKeys={["forwardEnvToProviderCloud"]}
+            mixed={mixedForwardEnv}
+            title={gt`Forward .env files to cloud sessions`}
+            description={gt`New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.`}
+            resetAction={
+              settings.forwardEnvToProviderCloud !== true ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset .env forwarding to default`}
+                  onClick={() => updateSettings({ forwardEnvToProviderCloud: true })}
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                aria-label={gt`Forward .env files to cloud sessions`}
+                mixed={mixedForwardEnv}
+                checked={mixedForwardEnv ? false : settings.forwardEnvToProviderCloud}
+                onCheckedChange={(enabled) =>
+                  updateSettings({ forwardEnvToProviderCloud: enabled })
+                }
+              />
+            }
+          />
         </>
       ) : category === "general" ? (
         <>

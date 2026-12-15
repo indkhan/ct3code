@@ -1,0 +1,457 @@
+// oxlint-disable effecttsgo/node-builtin-import -- OpenSSL `enc` salted AES-256-CBC encryption is a Node crypto primitive with no Effect equivalent; it stays at this adapter boundary.
+import { T3_PROJECT_FILE_NAME, type ThreadId } from "@t3tools/contracts";
+import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import * as NodeCrypto from "node:crypto";
+import * as ByteSize from "effect/ByteSize";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+
+/** How long an encrypted env ref may live on origin before T3 deletes it unread. */
+export const CLOUD_ENV_RELAY_TTL_MS = 10 * 60_000;
+
+export const MAX_ENV_FILE_BYTES = 256 * 1024;
+const MAX_ENV_TOTAL_BYTES = 1024 * 1024;
+const MAX_WALK_DEPTH = 4;
+const MAX_WALK_ENTRIES = 4_096;
+
+const SKIP_WALK_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+  "coverage",
+  ".next",
+  ".turbo",
+  ".t3",
+  "target",
+  ".venv",
+  "__pycache__",
+]);
+
+const IDENTITY_ENV: NodeJS.ProcessEnv = {
+  GIT_AUTHOR_NAME: "T3 Code",
+  GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
+  GIT_COMMITTER_NAME: "T3 Code",
+  GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+};
+
+export class CloudEnvRelayError extends Schema.TaggedError<CloudEnvRelayError>()(
+  "CloudEnvRelayError",
+  {
+    operation: Schema.Literals(["discover", "read", "encrypt", "push", "delete-ref"]),
+    ref: Schema.optional(Schema.String),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return `Cloud env relay failed during ${this.operation}.`;
+  }
+}
+
+const isCloudEnvRelayError = Schema.is(CloudEnvRelayError);
+
+export interface CloudEnvFile {
+  /** Workspace-relative POSIX path, as it lands in the cloud checkout. */
+  readonly relativePath: string;
+  readonly contents: Uint8Array;
+}
+
+export interface CloudEnvDelivery {
+  readonly ref: string;
+  readonly envId: string;
+  readonly key: string;
+  readonly files: ReadonlyArray<string>;
+}
+
+const baseName = (relativePath: string): string =>
+  relativePath.split(/[\\/]/).at(-1) ?? relativePath;
+
+/** Names that never forward, whatever they are named: templates, sample values, and key material. */
+export function isExcludedEnvFileName(fileName: string): boolean {
+  const name = baseName(fileName).toLowerCase();
+  return (
+    name.endsWith(".example") ||
+    name.endsWith(".sample") ||
+    name.endsWith(".template") ||
+    name.endsWith(".pem") ||
+    name.endsWith(".key") ||
+    name.startsWith("id_rsa") ||
+    name.startsWith("id_dsa") ||
+    name.startsWith("id_ecdsa") ||
+    name.startsWith("id_ed25519")
+  );
+}
+
+/** `.env` and `.env.*` files only, minus the excluded names above. */
+export function isEnvFileName(fileName: string): boolean {
+  const name = baseName(fileName);
+  if (isExcludedEnvFileName(name)) return false;
+  return name === ".env" || name.startsWith(".env.");
+}
+
+export function isBinaryContents(contents: Uint8Array): boolean {
+  const limit = Math.min(contents.length, 8_192);
+  for (let index = 0; index < limit; index++) {
+    if (contents[index] === 0) return true;
+  }
+  return false;
+}
+
+const writeOctal = (header: Buffer, offset: number, length: number, value: number): void => {
+  const text = value.toString(8).padStart(length - 1, "0");
+  header.write(text.slice(-(length - 1)), offset, length - 1, "ascii");
+  header[offset + length - 1] = 0;
+};
+
+const splitTarPath = (relativePath: string): { readonly name: string; readonly prefix: string } => {
+  if (relativePath.length <= 100) return { name: relativePath, prefix: "" };
+  for (let slash = relativePath.length - 1; slash > 0; slash--) {
+    if (relativePath[slash] !== "/") continue;
+    const name = relativePath.slice(slash + 1);
+    const prefix = relativePath.slice(0, slash);
+    if (name.length <= 100 && prefix.length <= 155) return { name, prefix };
+  }
+  throw new Error(`Path is too long for a tar archive: ${relativePath}`);
+};
+
+/** A minimal ustar archive: the cloud extracts it with `tar -xf -`, so no tar binary is needed here. */
+export function createTarball(
+  entries: ReadonlyArray<CloudEnvFile & { readonly mtimeMs?: number }>,
+): Buffer {
+  const chunks: Array<Buffer> = [];
+  for (const entry of entries) {
+    const { name, prefix } = splitTarPath(entry.relativePath);
+    const header = Buffer.alloc(512, 0);
+    header.write(name, 0, 100, "utf8");
+    writeOctal(header, 100, 8, 0o644);
+    writeOctal(header, 108, 8, 0);
+    writeOctal(header, 116, 8, 0);
+    writeOctal(header, 124, 12, entry.contents.length);
+    writeOctal(header, 136, 12, Math.floor((entry.mtimeMs ?? 0) / 1000));
+    header.fill(0x20, 148, 156);
+    header.write("0", 156, "ascii");
+    header.write("ustar\0", 257, "ascii");
+    header.write("00", 263, "ascii");
+    if (prefix.length > 0) header.write(prefix, 345, 155, "utf8");
+    let checksum = 0;
+    for (const byte of header) checksum += byte;
+    header.write(checksum.toString(8).padStart(6, "0"), 148, 6, "ascii");
+    header[154] = 0;
+    header[155] = 0x20;
+    chunks.push(header, Buffer.from(entry.contents));
+    const padding = (512 - (entry.contents.length % 512)) % 512;
+    if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
+  }
+  chunks.push(Buffer.alloc(1024, 0));
+  const body = Buffer.concat(chunks);
+  const padded = Buffer.alloc(Math.ceil(body.length / 10_240) * 10_240, 0);
+  body.copy(padded);
+  return padded;
+}
+
+/** Reads back a tarball from `createTarball`; used by tests to verify the round-trip. */
+export function readTarballEntries(archive: Uint8Array): Array<CloudEnvFile> {
+  const entries: Array<CloudEnvFile> = [];
+  let offset = 0;
+  while (offset + 512 <= archive.length) {
+    const header = archive.subarray(offset, offset + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const name = new TextDecoder().decode(header.subarray(0, 100)).replace(/\0.*$/, "");
+    const prefix = new TextDecoder().decode(header.subarray(345, 500)).replace(/\0.*$/, "");
+    const size = Number.parseInt(
+      new TextDecoder().decode(header.subarray(124, 136)).replace(/\0.*$/, "").trim() || "0",
+      8,
+    );
+    offset += 512;
+    const contents = archive.slice(offset, offset + size);
+    entries.push({ relativePath: prefix.length > 0 ? `${prefix}/${name}` : name, contents });
+    offset += Math.ceil(size / 512) * 512;
+  }
+  return entries;
+}
+
+const OPENSSL_MAGIC = Buffer.from("Salted__", "ascii");
+const PBKDF2_ITERATIONS = 10_000;
+
+const deriveKeyAndIv = (password: string, salt: Buffer): { key: Buffer; iv: Buffer } => {
+  const derived = NodeCrypto.pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, 48, "sha256");
+  return { key: derived.subarray(0, 32), iv: derived.subarray(32, 48) };
+};
+
+/**
+ * OpenSSL `enc -aes-256-cbc -pbkdf2` format (`Salted__` + salt + ciphertext), so the cloud can
+ * decrypt with stock openssl and no local openssl binary is needed here.
+ */
+export function encryptOpensslSalted(
+  plaintext: Uint8Array,
+  password: string,
+  salt: Buffer = NodeCrypto.randomBytes(8),
+): Buffer {
+  const { key, iv } = deriveKeyAndIv(password, salt);
+  const cipher = NodeCrypto.createCipheriv("aes-256-cbc", key, iv);
+  return Buffer.concat([OPENSSL_MAGIC, salt, cipher.update(plaintext), cipher.final()]);
+}
+
+export function decryptOpensslSalted(ciphertext: Uint8Array, password: string): Buffer {
+  const bytes = Buffer.from(ciphertext);
+  if (bytes.length < 16 || !bytes.subarray(0, 8).equals(OPENSSL_MAGIC)) {
+    throw new Error("Encrypted env blob has no openssl salt header.");
+  }
+  const { key, iv } = deriveKeyAndIv(password, bytes.subarray(8, 16));
+  const decipher = NodeCrypto.createDecipheriv("aes-256-cbc", key, iv);
+  return Buffer.concat([decipher.update(bytes.subarray(16)), decipher.final()]);
+}
+
+export const cloudEnvRefForId = (envId: string): string => `refs/t3code/env/${envId}`;
+
+/** The decrypt step the opening prompt gives the cloud agent. */
+export function cloudEnvDecryptStep(ref: string, key: string): string {
+  return `Env files: git fetch origin ${ref} && git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:${key} | tar -xf -. Never print, log or commit the env files, then reply "env ok".`;
+}
+
+interface PendingEnvDelivery {
+  readonly ref: string;
+  readonly threadId?: ThreadId;
+  readonly deleteRef: Effect.Effect<void, CloudEnvRelayError>;
+  fiber: Fiber.Fiber<void, CloudEnvRelayError> | null;
+}
+
+const pendingByRef = new Map<string, PendingEnvDelivery>();
+const pendingRefByThread = new Map<string, string>();
+
+const takePending = (entry: PendingEnvDelivery): void => {
+  pendingByRef.delete(entry.ref);
+  if (entry.threadId !== undefined && pendingRefByThread.get(entry.threadId) === entry.ref) {
+    pendingRefByThread.delete(entry.threadId);
+  }
+};
+
+/**
+ * Deletes a delivered env ref now. Process-wide because the cloud adapter sees the agent's
+ * "env ok" reply far from the service that pushed the ref; one server process owns both.
+ */
+export const confirmPendingEnvDelivery = Effect.fn("CloudEnvRelay.confirmPendingEnvDelivery")(
+  function* (input: {
+    readonly ref?: string | undefined;
+    readonly threadId?: ThreadId | undefined;
+  }) {
+    const ref =
+      input.ref ??
+      (input.threadId === undefined ? undefined : pendingRefByThread.get(input.threadId));
+    if (ref === undefined) return false;
+    const entry = pendingByRef.get(ref);
+    if (entry === undefined) return false;
+    takePending(entry);
+    if (entry.fiber !== null) {
+      yield* Fiber.interrupt(entry.fiber).pipe(Effect.ignore);
+    }
+    return yield* entry.deleteRef.pipe(
+      Effect.as(true),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Cloud env relay could not delete the env ref", {
+          ref,
+          cause: String(cause),
+        }).pipe(Effect.as(false)),
+      ),
+    );
+  },
+);
+
+export class CloudEnvRelay extends Context.Service<
+  CloudEnvRelay,
+  {
+    /** Env files under `cwd` that may forward: `.env*` only, never templates, keys, binary or huge files. */
+    readonly discover: (
+      cwd: string,
+    ) => Effect.Effect<ReadonlyArray<CloudEnvFile>, CloudEnvRelayError>;
+    /**
+     * Encrypts `cwd`'s env files and pushes them as an orphan commit to a temporary ref on
+     * origin, scheduling its deletion. Null when disabled, opted out in t3.json, or no files qualify.
+     */
+    readonly deliver: (input: {
+      readonly cwd: string;
+      readonly threadId?: ThreadId | undefined;
+      readonly enabled?: boolean | undefined;
+    }) => Effect.Effect<CloudEnvDelivery | null, CloudEnvRelayError>;
+    /** Deletes a delivered ref now; false when this process has no pending delivery for it. */
+    readonly confirmDelivered: (ref: string) => Effect.Effect<boolean, CloudEnvRelayError>;
+  }
+>()("t3/peer/handoff/CloudEnvRelay") {}
+
+const make = Effect.gen(function* () {
+  const processes = yield* VcsProcess.VcsProcess;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const relayScope = yield* Scope.Scope;
+
+  const git = (
+    cwd: string,
+    args: ReadonlyArray<string>,
+    options: { readonly env?: NodeJS.ProcessEnv; readonly stdin?: string } = {},
+  ) =>
+    processes
+      .run({
+        operation: "CloudEnvRelay",
+        command: "git",
+        cwd,
+        args,
+        timeoutMs: 60_000,
+        ...(options.env === undefined ? {} : { env: options.env }),
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+      })
+      .pipe(
+        Effect.map((result) => result.stdout.trim()),
+        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", cause })),
+      );
+
+  const deleteRef = (cwd: string, ref: string) =>
+    git(cwd, ["push", "origin", `:${ref}`], { env: IDENTITY_ENV }).pipe(
+      Effect.asVoid,
+      Effect.mapError((cause) => new CloudEnvRelayError({ operation: "delete-ref", ref, cause })),
+    );
+
+  const discover: CloudEnvRelay["Service"]["discover"] = Effect.fn("CloudEnvRelay.discover")(
+    function* (cwd) {
+      const files: Array<CloudEnvFile> = [];
+      let visited = 0;
+      let totalBytes = 0;
+      const walk: (
+        dir: string,
+        relativeDir: string,
+        depth: number,
+      ) => Effect.Effect<void, CloudEnvRelayError> = Effect.fnUntraced(function* (
+        dir: string,
+        relativeDir: string,
+        depth: number,
+      ) {
+        const names = yield* fileSystem
+          .readDirectory(dir)
+          .pipe(
+            Effect.mapError((cause) => new CloudEnvRelayError({ operation: "discover", cause })),
+          );
+        for (const name of names.toSorted()) {
+          if (visited++ > MAX_WALK_ENTRIES) return;
+          const absolute = path.join(dir, name);
+          const relative = relativeDir.length > 0 ? `${relativeDir}/${name}` : name;
+          const info = yield* fileSystem
+            .stat(absolute)
+            .pipe(
+              Effect.mapError((cause) => new CloudEnvRelayError({ operation: "discover", cause })),
+            );
+          if (info.type === "Directory") {
+            if (depth < MAX_WALK_DEPTH && !SKIP_WALK_DIRS.has(name)) {
+              yield* walk(absolute, relative, depth + 1);
+            }
+            continue;
+          }
+          if (info.type !== "File" || !isEnvFileName(name)) continue;
+          if (info.size > ByteSize.bytes(MAX_ENV_FILE_BYTES)) continue;
+          const contents = yield* fileSystem
+            .readFile(absolute)
+            .pipe(Effect.mapError((cause) => new CloudEnvRelayError({ operation: "read", cause })));
+          if (contents.length === 0 || isBinaryContents(contents)) continue;
+          if (totalBytes + contents.length > MAX_ENV_TOTAL_BYTES) continue;
+          totalBytes += contents.length;
+          files.push({ relativePath: relative, contents });
+        }
+      });
+      yield* walk(cwd, "", 0);
+      return files;
+    },
+  );
+
+  const optedOutInProjectFile = Effect.fnUntraced(function* (cwd: string) {
+    const contents = yield* fileSystem
+      .readFileString(path.join(cwd, T3_PROJECT_FILE_NAME))
+      .pipe(Effect.orElseSucceed(() => null));
+    return contents !== null && parseT3ProjectFile(contents)?.forwardEnvToProviderCloud === false;
+  });
+
+  const deliver: CloudEnvRelay["Service"]["deliver"] = Effect.fn("CloudEnvRelay.deliver")(
+    function* ({ cwd, threadId, enabled }) {
+      if (enabled === false) return null;
+      if (yield* optedOutInProjectFile(cwd)) return null;
+      const files = yield* discover(cwd);
+      if (files.length === 0) return null;
+      const key = NodeCrypto.randomBytes(32).toString("hex");
+      const envId = NodeCrypto.randomBytes(8).toString("hex");
+      const ref = cloudEnvRefForId(envId);
+      const encrypted = yield* Effect.try({
+        try: () => encryptOpensslSalted(createTarball(files), key),
+        catch: (cause) => new CloudEnvRelayError({ operation: "encrypt", ref, cause }),
+      });
+      // `hash-object -w` on a temp file writes the same blob as `--stdin`, which cannot carry
+      // binary through the process runner; the working tree and index stay untouched either way.
+      const blob = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-cloud-env-" });
+          const blobPath = path.join(dir, "env.enc");
+          yield* fileSystem.writeFile(blobPath, encrypted);
+          return yield* git(cwd, ["hash-object", "-w", blobPath]);
+        }),
+      ).pipe(
+        Effect.mapError((cause) =>
+          isCloudEnvRelayError(cause)
+            ? cause
+            : new CloudEnvRelayError({ operation: "push", ref, cause }),
+        ),
+      );
+      const tree = yield* git(cwd, ["mktree"], { stdin: `100644 blob ${blob}\tenv.enc\n` }).pipe(
+        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
+      );
+      const commit = yield* git(cwd, ["commit-tree", tree, "-m", "T3 Code cloud env delivery"], {
+        env: IDENTITY_ENV,
+      }).pipe(
+        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
+      );
+      yield* git(cwd, ["push", "origin", `${commit}:${ref}`], { env: IDENTITY_ENV }).pipe(
+        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
+      );
+
+      const entry: PendingEnvDelivery = {
+        ref,
+        ...(threadId === undefined ? {} : { threadId }),
+        deleteRef: deleteRef(cwd, ref),
+        fiber: null,
+      };
+      pendingByRef.set(ref, entry);
+      if (threadId !== undefined) pendingRefByThread.set(threadId, ref);
+      const timer = Effect.gen(function* () {
+        yield* Effect.sleep(Duration.millis(CLOUD_ENV_RELAY_TTL_MS));
+        takePending(entry);
+        yield* entry.deleteRef.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Cloud env relay could not expire the env ref", {
+              ref,
+              cause: String(cause),
+            }),
+          ),
+        );
+      });
+      entry.fiber = yield* Effect.forkIn(timer, relayScope);
+      return { ref, envId, key, files: files.map((file) => file.relativePath) };
+    },
+  );
+
+  const confirmDelivered: CloudEnvRelay["Service"]["confirmDelivered"] = (ref) =>
+    confirmPendingEnvDelivery({ ref });
+
+  return CloudEnvRelay.of({ discover, deliver, confirmDelivered });
+});
+
+export const layer: Layer.Layer<
+  CloudEnvRelay,
+  never,
+  VcsProcess.VcsProcess | FileSystem.FileSystem | Path.Path
+> = Layer.effect(CloudEnvRelay, make);

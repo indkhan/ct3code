@@ -3,6 +3,9 @@ import { resolveAutoFeatureBranchName } from "@t3tools/shared/git";
 import { assert, describe, it } from "vite-plus/test";
 import {
   buildMenuItems,
+  cloudDriverForLocalDriverKind,
+  providerCloudVendorLabel,
+  pullRequestUrlForBranch,
   requiresDefaultBranchConfirmation,
   resolveChangesTotals,
   resolveLiveThreadBranchUpdate,
@@ -204,6 +207,35 @@ describe("resolveAutoFeatureBranchName", () => {
       "fix toast copy",
     );
     assert.equal(ref, "feature/fix-toast-copy-3");
+  });
+});
+
+describe("provider cloud panel helpers", () => {
+  it("maps local drivers to cloud drivers", () => {
+    assert.equal(cloudDriverForLocalDriverKind("codex"), "codex-cloud");
+    assert.equal(cloudDriverForLocalDriverKind("claudeAgent"), "claude-cloud");
+    assert.equal(cloudDriverForLocalDriverKind("antigravity"), "antigravity-cloud");
+    assert.isUndefined(cloudDriverForLocalDriverKind("cursor"));
+    assert.isUndefined(cloudDriverForLocalDriverKind(null));
+    assert.equal(providerCloudVendorLabel("codex-cloud"), "Codex");
+    assert.equal(providerCloudVendorLabel("claude-cloud"), "Claude Code");
+  });
+
+  it("builds the new-PR URL from common remote shapes", () => {
+    assert.equal(
+      pullRequestUrlForBranch("git@github.com:owner/repo.git", "t3code/cloud/abcd1234"),
+      "https://github.com/owner/repo/pull/new/t3code/cloud/abcd1234",
+    );
+    assert.equal(
+      pullRequestUrlForBranch("https://github.com/owner/repo.git", "feature/x"),
+      "https://github.com/owner/repo/pull/new/feature/x",
+    );
+    assert.equal(
+      pullRequestUrlForBranch("ssh://git@github.com/owner/repo.git", "feature/x"),
+      "https://github.com/owner/repo/pull/new/feature/x",
+    );
+    assert.isNull(pullRequestUrlForBranch(null, "feature/x"));
+    assert.isNull(pullRequestUrlForBranch("https://github.com/owner/repo", null));
   });
 });
 
