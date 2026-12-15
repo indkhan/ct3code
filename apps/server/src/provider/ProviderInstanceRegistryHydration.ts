@@ -83,6 +83,27 @@ export const deriveProviderInstanceConfigMap = (
     }
   }
 
+  // Hidden provider-cloud child drivers inherit their parent's enabled state unless explicitly configured.
+  const cloudChildParents: ReadonlyArray<readonly [string, string]> = [
+    ["codex-cloud", "codex"],
+    ["claude-cloud", "claudeAgent"],
+    ["antigravity-cloud", "antigravity"],
+  ];
+  for (const [cloudId, parentId] of cloudChildParents) {
+    if (Object.hasOwn(settings.providerInstances, cloudId)) continue;
+    const cloudConfig = merged[cloudId];
+    const parentConfig = merged[parentId];
+    if (cloudConfig === undefined || parentConfig === undefined) continue;
+    const parentEnabled = resolveProviderInstanceEnabled(parentConfig);
+    merged[cloudId] = {
+      ...cloudConfig,
+      enabled: parentEnabled,
+      ...(parentEnabled && providerInstanceConfigEnabledFlag(cloudConfig.config) === false
+        ? { config: { ...(cloudConfig.config as Record<string, unknown>), enabled: true } }
+        : {}),
+    };
+  }
+
   return merged as ProviderInstanceConfigMap;
 };
 

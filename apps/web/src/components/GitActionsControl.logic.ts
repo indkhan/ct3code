@@ -691,7 +691,7 @@ export type ChangesLineTotals = {
 // working tree and the Changes row read +0 while Diff still showed the work.
 // The Diff panel's branch comparison wins when it has file stats, so a remembered base or
 // hidden whitespace reads the same in the row as in the panel.
-/** The cloud driver each local driver can move a thread to; only Codex ships today. */
+/** The cloud driver each local driver can move a thread to. */
 const LOCAL_TO_CLOUD_DRIVER_KINDS: Readonly<Record<string, string>> = {
   codex: "codex-cloud",
   claudeAgent: "claude-cloud",

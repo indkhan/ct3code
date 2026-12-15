@@ -2010,6 +2010,12 @@ const DEFAULT_ENABLED_DEFAULT_INSTANCES: ReadonlySet<ProviderInstanceId> = new S
   ["codex", "claudeAgent"].map((instanceId) => ProviderInstanceId.make(instanceId)),
 );
 
+const PROVIDER_CLOUD_PARENT_INSTANCE_IDS: Readonly<Record<string, ProviderInstanceId>> = {
+  "codex-cloud": ProviderInstanceId.make("codex"),
+  "claude-cloud": ProviderInstanceId.make("claudeAgent"),
+  "antigravity-cloud": ProviderInstanceId.make("antigravity"),
+};
+
 const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanceId): boolean =>
   DEFAULT_ENABLED_DEFAULT_INSTANCES.has(instanceId);
 
@@ -2041,9 +2047,14 @@ export const resolveProjectProviderInstanceEnabled = (
       ? undefined
       : settings.projectSettingsOverrides[projectId]?.providerInstances?.[instanceId]?.enabled;
   if (override !== undefined) return override;
-  return instanceConfig !== undefined
-    ? resolveProviderInstanceEnabled(instanceConfig)
-    : isUnconfiguredDefaultInstanceEnabled(instanceId);
+  if (instanceConfig !== undefined) {
+    return resolveProviderInstanceEnabled(instanceConfig);
+  }
+  const cloudParent = PROVIDER_CLOUD_PARENT_INSTANCE_IDS[instanceId];
+  if (cloudParent !== undefined) {
+    return resolveProjectProviderInstanceEnabled(settings, projectId, cloudParent);
+  }
+  return isUnconfiguredDefaultInstanceEnabled(instanceId);
 };
 
 /** The text generator a selection names, if any; it takes precedence over a provider instance. */

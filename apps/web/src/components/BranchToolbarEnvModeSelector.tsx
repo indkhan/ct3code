@@ -240,11 +240,13 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
                 key={option.driverKind}
                 value={`${CLOUD_PROVIDER_VALUE_PREFIX}${option.driverKind}`}
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <CloudIcon className="size-3" />
-                  {option.label}
+                <span className="inline-flex w-full items-center gap-1.5">
+                  <CloudIcon className="size-3 shrink-0" />
+                  <span className="truncate">{option.label}</span>
                   {option.driverKind === cloudProviderDriver ? (
-                    <span aria-hidden="true">✓</span>
+                    <span className="ml-auto pl-2 text-muted-foreground" aria-hidden="true">
+                      ✓
+                    </span>
                   ) : null}
                 </span>
               </SelectItem>
