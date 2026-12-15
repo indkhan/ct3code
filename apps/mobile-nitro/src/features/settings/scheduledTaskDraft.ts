@@ -188,7 +188,8 @@ export function unbindDraftFromThread(draft: ScheduledTaskDraft): ScheduledTaskD
 
 function workspaceDraft(strategy: ScheduledTask["workspaceStrategy"]) {
   return {
-    workspace: strategy.type,
+    // No cloud editor here yet: a provider_cloud task opens as a worktree, matching the save default.
+    workspace: strategy.type === "provider_cloud" ? "worktree" : strategy.type,
     baseRef: strategy.type === "worktree" ? strategy.baseRef : "",
     checkoutPath: strategy.type === "existing_worktree" ? strategy.worktreePath : "",
     startFromOrigin: strategy.type === "worktree" ? (strategy.startFromOrigin ?? false) : true,

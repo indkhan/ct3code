@@ -3748,7 +3748,12 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.threadHandoffStart]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
-            Effect.andThen(threadHandoff.start(input)),
+            Effect.andThen(
+              threadHandoff.start({
+                ...input,
+                destination: input.destination === "provider-cloud" ? "provider-cloud" : undefined,
+              }),
+            ),
           ),
         [WS_METHODS.threadHandoffAdopt]: ({ threadId }) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(

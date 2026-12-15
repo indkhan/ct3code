@@ -321,7 +321,8 @@ export function scheduleFromDraft(draft: DraftState): ScheduledTaskUpsertSchedul
 
 function workspaceDraft(strategy: ScheduledTask["workspaceStrategy"]) {
   return {
-    workspaceMode: strategy.type,
+    // No cloud editor here yet: a provider_cloud task opens as a worktree, matching the save default.
+    workspaceMode: strategy.type === "provider_cloud" ? "worktree" : strategy.type,
     baseRef: strategy.type === "worktree" ? strategy.baseRef : "",
     startFromOrigin: strategy.type === "worktree" ? (strategy.startFromOrigin ?? false) : true,
     existingWorktreePath: strategy.type === "existing_worktree" ? strategy.worktreePath : "",
