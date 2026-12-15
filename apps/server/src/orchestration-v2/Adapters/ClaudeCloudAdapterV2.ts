@@ -68,7 +68,7 @@ const ClaudeCloudProviderCapabilitiesV2 = {
     // Claude cloud exposes no documented stop from the CLI; stopping on claude.ai is the user's.
     supportsInterrupt: false,
     supportsNativeResume: true,
-    supportsActiveSteering: false,
+    supportsActiveSteering: true,
     activeSteeringDuringCompaction: false,
     supportsSteeringByInterruptRestart: false,
     supportsQueuedMessages: true,
@@ -307,6 +307,7 @@ export function signalClaudeCloudTurnComplete(threadId: string): boolean {
 interface ActiveClaudeCloudTurn {
   readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
+  cloudSessionId?: string;
   child: ChildProcessSpawner.ChildProcessHandle | null;
   ptyProcess: PtyAdapter.PtyProcess | null;
   interrupted: boolean;
@@ -475,22 +476,30 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           return providerThread;
         });
 
-      const runGit = Effect.fnUntraced(function* (gitCwd: string, args: ReadonlyArray<string>) {
+      const spawnGit = Effect.fnUntraced(function* (
+        gitCwd: string,
+        args: ReadonlyArray<string>,
+        stdin: "pipe" | "ignore" = "ignore",
+      ) {
         const spawnCommand = yield* resolveSpawnCommand("git", args, {
           env: processEnvironment,
           extendEnv: true,
         });
-        const child = yield* spawner.spawn(
+        return yield* spawner.spawn(
           ChildProcess.make(spawnCommand.command, spawnCommand.args, {
             cwd: gitCwd,
             env: processEnvironment,
             extendEnv: true,
-            stdin: "ignore",
+            stdin,
             stdout: "pipe",
             stderr: "ignore",
             shell: spawnCommand.shell,
           }),
         );
+      });
+
+      const runGit = Effect.fnUntraced(function* (gitCwd: string, args: ReadonlyArray<string>) {
+        const child = yield* spawnGit(gitCwd, args);
         const stdout = yield* child.stdout.pipe(
           Stream.decodeText(),
           Stream.runFold(
@@ -599,6 +608,64 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           remoteUrl,
           status: outcome.status === "interrupted" ? "disconnected" : "completed",
         });
+      });
+
+      const sendCloudMessage = Effect.fnUntraced(function* (
+        taskId: string,
+        promptText: string,
+        turnCwd: string,
+        turn?: ActiveClaudeCloudTurn,
+      ) {
+        const args = buildClaudeCloudFollowUpArgs({ prompt: promptText, taskId });
+        const spawnCommand = yield* resolveSpawnCommand(binaryPath, args, {
+          env: processEnvironment,
+          extendEnv: true,
+        });
+        const child = yield* spawner.spawn(
+          ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+            cwd: turnCwd,
+            env: processEnvironment,
+            extendEnv: true,
+            stdin: "pipe",
+            stdout: "pipe",
+            stderr: "pipe",
+            shell: spawnCommand.shell,
+          }),
+        );
+        if (turn) turn.child = child;
+        // The prompt travels as an argument; stdin only needs closing so the CLI never waits on it.
+        yield* Stream.run(Stream.empty, child.stdin).pipe(Effect.ignore);
+        let stderrTail = "";
+        const drainStderr = child.stderr.pipe(
+          Stream.decodeText(),
+          Stream.runForEach((chunk) =>
+            Effect.sync(() => {
+              stderrTail = (stderrTail + chunk).slice(-4096);
+            }),
+          ),
+          Effect.ignoreCause({ log: true }),
+        );
+        const readStdout = child.stdout.pipe(
+          Stream.decodeText(),
+          Stream.runFold(
+            () => "",
+            (acc, chunk) => acc + chunk,
+          ),
+        );
+        const [stdout] = yield* Effect.all([readStdout, drainStderr], {
+          concurrency: "unbounded",
+        });
+        const exitCode = yield* child.exitCode.pipe(Effect.orElseSucceed(() => -1));
+        const parsed = parseClaudeCloudJsonResult(stdout);
+        if (parsed.type !== "result" || !parsed.ok) {
+          const detail = stderrTail.trim();
+          return yield* launchError(
+            detail
+              ? `Claude cloud follow-up failed: ${detail}`
+              : `Claude cloud follow-up exited with code ${Number(exitCode)}.`,
+          );
+        }
+        return parsed;
       });
 
       const startTurn: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"] = Effect.fn(
@@ -738,13 +805,14 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           return [
             `Claude Code cloud is working on this turn.${link}`,
             "",
-            "Live progress, follow-ups, steering and stopping happen on claude.ai; T3 Code cannot stream them here and has no documented way to stop the cloud task.",
+            "Send follow-ups here. Open claude.ai to watch progress or stop the task.",
             "",
             `T3 Code is watching ${watched} on origin for the pushed result. When it lands, or when this turn needs no code, choose Refresh / Mark done. Resume it locally any time with \`claude --teleport ${taskId}\`.`,
           ].join("\n");
         };
 
         const recordTask = Effect.fnUntraced(function* (taskId: string, remoteUrl: string | null) {
+          turn.cloudSessionId = taskId;
           const known = providerThreads.get(turnInput.providerThread.id);
           const updated: OrchestrationV2ProviderThread = {
             ...(known ?? turnInput.providerThread),
@@ -811,7 +879,14 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             .slice(-8)
             .toLowerCase()}`;
           const worktreePath = path.join(top, ".t3-cloud-worktrees", stamp);
-          yield* runGit(top, ["worktree", "add", "--detach", worktreePath, "FETCH_HEAD"]).pipe(
+          yield* runGit(top, [
+            "worktree",
+            "add",
+            "--no-checkout",
+            "--detach",
+            worktreePath,
+            "FETCH_HEAD",
+          ]).pipe(
             Effect.flatMap((result) =>
               result.exitCode === 0
                 ? Effect.void
@@ -819,10 +894,24 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             ),
           );
           const cleanupWorktree = runGit(top, ["worktree", "remove", "--force", worktreePath]).pipe(
-            Effect.andThen(runGit(top, ["worktree", "prune"])),
             Effect.ignoreCause({ log: true }),
           );
           return yield* Effect.gen(function* () {
+            // Claude needs a clean Git index at the pushed commit. Materializing every file
+            // also hits Windows path limits on deeply nested repositories.
+            if ((yield* runGit(worktreePath, ["read-tree", "HEAD"])).exitCode !== 0) {
+              return yield* launchError("Could not read the Claude cloud launch commit.");
+            }
+            const files = yield* spawnGit(worktreePath, ["ls-files", "-z"]);
+            const index = yield* spawnGit(
+              worktreePath,
+              ["update-index", "--skip-worktree", "-z", "--stdin"],
+              "pipe",
+            );
+            yield* Stream.run(files.stdout, index.stdin);
+            if ((yield* files.exitCode) !== 0 || (yield* index.exitCode) !== 0) {
+              return yield* launchError("Could not prepare the Claude cloud launch index.");
+            }
             // `claude --cloud` refuses to run without an interactive terminal, so the first
             // turn launches through a PTY in the temporary worktree checked out to the branch.
             if (ptyAdapter === undefined) {
@@ -880,55 +969,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         });
 
         const spawnFollowUp = Effect.fnUntraced(function* (taskId: string) {
-          const args = buildClaudeCloudFollowUpArgs({ prompt: promptText, taskId });
-          const spawnCommand = yield* resolveSpawnCommand(binaryPath, args, {
-            env: processEnvironment,
-            extendEnv: true,
-          });
-          const child = yield* spawner.spawn(
-            ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-              cwd: turnCwd,
-              env: processEnvironment,
-              extendEnv: true,
-              stdin: "pipe",
-              stdout: "pipe",
-              stderr: "pipe",
-              shell: spawnCommand.shell,
-            }),
-          );
-          turn.child = child;
-          // The prompt travels as an argument; stdin only needs closing so the CLI never waits on it.
-          yield* Stream.run(Stream.empty, child.stdin).pipe(Effect.ignore);
-          let stderrTail = "";
-          const drainStderr = child.stderr.pipe(
-            Stream.decodeText(),
-            Stream.runForEach((chunk) =>
-              Effect.sync(() => {
-                stderrTail = (stderrTail + chunk).slice(-4096);
-              }),
-            ),
-            Effect.ignoreCause({ log: true }),
-          );
-          const readStdout = child.stdout.pipe(
-            Stream.decodeText(),
-            Stream.runFold(
-              () => "",
-              (acc, chunk) => acc + chunk,
-            ),
-          );
-          const [stdout] = yield* Effect.all([readStdout, drainStderr], {
-            concurrency: "unbounded",
-          });
-          const exitCode = yield* child.exitCode.pipe(Effect.orElseSucceed(() => -1));
-          const parsed = parseClaudeCloudJsonResult(stdout);
-          if (parsed.type !== "result" || !parsed.ok) {
-            const detail = stderrTail.trim();
-            return yield* launchError(
-              detail
-                ? `Claude cloud follow-up failed: ${detail}`
-                : `Claude cloud follow-up exited with code ${Number(exitCode)}.`,
-            );
-          }
+          const parsed = yield* sendCloudMessage(taskId, promptText, turnCwd, turn);
           const sessionId = parsed.sessionId ?? taskId;
           const remoteUrl =
             parsed.remoteUrl ?? turnInput.appThread.providerCloud?.remoteUrl ?? null;
@@ -999,10 +1040,26 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         ),
         startTurn,
         steerTurn: Effect.fn("ClaudeCloudAdapterV2.steerTurn")(function* (steerInput) {
-          return yield* new ProviderAdapter.ProviderAdapterSteerRunUnsupportedError({
-            driver: CLAUDE_CLOUD_DRIVER_KIND,
-            providerThreadId: steerInput.providerThread.id,
-          });
+          const active = activeTurns.get(steerInput.providerTurnId);
+          if (
+            !active?.cloudSessionId ||
+            active.interrupted ||
+            active.turnInput.threadId !== steerInput.threadId ||
+            active.turnInput.runId !== steerInput.runId
+          ) {
+            return yield* protocolError("Claude cloud is not accepting input for this turn.");
+          }
+          if (!steerInput.message.text.trim() || steerInput.message.attachments.length > 0) {
+            return yield* protocolError("Claude cloud steering requires a text-only message.");
+          }
+          yield* sendCloudMessage(
+            active.cloudSessionId,
+            steerInput.message.text,
+            active.turnInput.runtimePolicy.cwd ?? cwd,
+          ).pipe(
+            Effect.scoped,
+            Effect.mapError((cause) => protocolError(cause.message)),
+          );
         }),
         interruptTurn: Effect.fn("ClaudeCloudAdapterV2.interruptTurn")(function* (interruptInput) {
           const active = activeTurns.get(interruptInput.providerTurnId);

@@ -255,6 +255,7 @@ function makeFakeTerminalManager(options: { readonly conversationId?: string | n
 
   return {
     service,
+    emit,
     sessions,
     sessionFor: (threadId: string) => sessions.get(keyOf(threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID)),
     waitForWrite: (predicate: (data: string) => boolean) =>
@@ -376,7 +377,7 @@ function openAdapter(
         enabled: true,
         config: decodeAntigravitySettings({}),
       },
-      { pollIntervalMs: 10, readyTimeoutMs: 5_000, readyQuietMs: 50, livePromptDelayMs: 0 },
+      { pollIntervalMs: 10, readyTimeoutMs: 5_000, livePromptDelayMs: 0 },
     ).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -583,6 +584,11 @@ it.live(
         if (runningTurn?.type !== "provider_turn.updated") {
           return yield* Effect.die(new Error("expected a running provider turn"));
         }
+        yield* session.steerTurn({
+          ...turnInputFor("Change direction", 2, resumedThread, appThread),
+          providerTurnId: runningTurn.providerTurn.id,
+        });
+        expect(terminalSession?.writes.at(-1)).toContain("Change direction");
         yield* session.interruptTurn({
           providerThread: resumedThread,
           providerTurnId: runningTurn.providerTurn.id,
@@ -631,7 +637,14 @@ it.live("completes on manual mark-done without a branch push", () =>
       expect(
         (terminalSession?.writes ?? []).filter((data) => data.includes("--remote-agent")),
       ).toHaveLength(1);
-      expect(signalAntigravityCloudTurnComplete(String(threadId))).toBe(true);
+      for (const data of ["esc to can", "cel", "? for short", "cuts"]) {
+        yield* fakeTerminals.emit({
+          type: "output",
+          threadId,
+          terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
+          data,
+        });
+      }
       yield* Deferred.await(twoCompleted).pipe(Effect.timeout("10 seconds"));
       expect(
         events.filter((event) => event.type === "turn.terminal" && event.status === "completed"),

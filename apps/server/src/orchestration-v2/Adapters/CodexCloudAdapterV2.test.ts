@@ -63,6 +63,12 @@ describe("CodexCloudAdapterV2.parseCodexCloudExecLine", () => {
       type: "error",
       message: "boom",
     });
+    expect(
+      parseCodexCloudExecLine('{"type":"turn.failed","error":{"message":"active turn"}}'),
+    ).toEqual({
+      type: "error",
+      message: "active turn",
+    });
     expect(parseCodexCloudExecLine("not json")).toEqual({ type: "unknown" });
     expect(
       parseCodexCloudExecLine('{"type":"item.completed","item":{"type":"command_execution"}}'),

@@ -142,6 +142,7 @@ const CodexCloudExecLine = Schema.Struct({
   thread_id: Schema.optionalKey(Schema.String),
   turn_id: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.Struct({ message: Schema.String })),
   item: Schema.optionalKey(
     Schema.Struct({
       id: Schema.optionalKey(Schema.String),
@@ -188,6 +189,11 @@ export function parseCodexCloudExecLine(line: string): CodexCloudExecEvent {
         : { type: "turn.started" };
     case "turn.completed":
       return { type: "turn.completed" };
+    case "turn.failed":
+      return {
+        type: "error",
+        message: decoded.error?.message ?? decoded.message ?? "Codex cloud turn failed.",
+      };
     case "error":
       return decoded.message ? { type: "error", message: decoded.message } : { type: "error" };
     case "item.completed": {

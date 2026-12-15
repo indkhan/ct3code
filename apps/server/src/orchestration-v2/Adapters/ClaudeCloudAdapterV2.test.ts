@@ -305,10 +305,12 @@ function openAdapter(
     const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
     const terminal = yield* Deferred.make<void>();
     const cloudCompleted = yield* Deferred.make<void>();
+    const sent = yield* Deferred.make<void>();
     yield* session.events.pipe(
       Stream.runForEach((event) =>
         Effect.sync(() => {
           events.push(event);
+          if (event.type === "message.updated") Deferred.doneUnsafe(sent, Exit.void);
           if (event.type === "turn.terminal") {
             Deferred.doneUnsafe(terminal, Exit.void);
           }
@@ -327,7 +329,7 @@ function openAdapter(
       modelSelection,
       runtimePolicy,
     });
-    return { session, events, terminal, cloudCompleted, providerThread, runtimePolicy };
+    return { session, events, terminal, cloudCompleted, sent, providerThread, runtimePolicy };
   });
 }
 
@@ -416,9 +418,11 @@ it.live("sends follow-ups as JSON and completes on manual mark-done", () =>
     Effect.gen(function* () {
       const spawns: Array<FakeSpawn> = [];
       const ptySpawns: Array<PtyAdapter.PtySpawnInput> = [];
-      const { session, events, terminal, providerThread } = yield* openAdapter(spawns, ptySpawns, [
-        lsRemote("aaa111"),
-      ]);
+      const { session, events, terminal, sent, providerThread } = yield* openAdapter(
+        spawns,
+        ptySpawns,
+        [lsRemote("aaa111")],
+      );
       const now = yield* DateTime.now;
       const resumedThread: OrchestrationV2ProviderThread = {
         ...providerThread,
@@ -439,12 +443,27 @@ it.live("sends follow-ups as JSON and completes on manual mark-done", () =>
         },
       });
       yield* session.startTurn(turnInputFor("Follow up please", 2, resumedThread, appThread));
+      yield* Deferred.await(sent).pipe(Effect.timeout("10 seconds"));
+      const runningTurn = events.findLast((event) => event.type === "provider_turn.updated");
+      if (runningTurn?.type !== "provider_turn.updated") {
+        return yield* Effect.die(new Error("expected a running provider turn"));
+      }
+      yield* session.steerTurn({
+        ...turnInputFor("Change direction", 2, resumedThread, appThread),
+        providerTurnId: runningTurn.providerTurn.id,
+      });
       expect(signalClaudeCloudTurnComplete(threadId)).toBe(true);
       yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
 
       expect(ptySpawns).toHaveLength(0);
       const claudeSpawns = spawns.filter((spawn) => spawn.args[0] === "-p");
-      expect(claudeSpawns).toHaveLength(1);
+      expect(claudeSpawns).toHaveLength(2);
+      expect(claudeSpawns[1]?.args.slice(0, 4)).toEqual([
+        "-p",
+        "Change direction",
+        "--cloud",
+        "session_abc123",
+      ]);
       expect(claudeSpawns[0]?.args).toEqual([
         "-p",
         "Follow up please",

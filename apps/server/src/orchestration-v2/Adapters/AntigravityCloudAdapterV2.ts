@@ -81,7 +81,7 @@ export const AntigravityCloudProviderCapabilitiesV2 = {
     // Escape in the live terminal cancels the current remote response.
     supportsInterrupt: true,
     supportsNativeResume: true,
-    supportsActiveSteering: false,
+    supportsActiveSteering: true,
     activeSteeringDuringCompaction: false,
     supportsSteeringByInterruptRestart: false,
     supportsQueuedMessages: true,
@@ -243,14 +243,13 @@ export function parseAntigravityConversationId(output: string): string | null {
   return null;
 }
 
-/** Footer text the remote TUI shows while its prompt accepts input. */
-const ANTIGRAVITY_CLOUD_READY_MARKERS = ["? for shortcuts", "esc to cancel"] as const;
-
-const FIRST_RUN_PATTERN = /data sharing|terms of service|choose (?:a |your )?theme/iu;
-
 export function antigravityCloudOutputReady(outputTail: string): boolean {
   const text = stripAnsiCodes(outputTail).toLowerCase();
-  return ANTIGRAVITY_CLOUD_READY_MARKERS.some((marker) => text.includes(marker));
+  return text.lastIndexOf("? for shortcuts") > text.lastIndexOf("esc to cancel");
+}
+
+function terminalPrompt(text: string) {
+  return `${TERMINAL_BRACKETED_PASTE_START}${text.replaceAll("\u001b", "")}${TERMINAL_BRACKETED_PASTE_END}\r`;
 }
 
 type CloudWatchOutcome = "completed" | "interrupted";
@@ -280,7 +279,7 @@ interface AntigravityTerminalSession {
   alive: boolean;
   /** ANSI-stripped output since the current launch, capped. */
   outputTail: string;
-  outputSequence: number;
+  phase: "idle" | "submitted" | "generating";
   taskId: string | null;
 }
 
@@ -303,8 +302,6 @@ export interface AntigravityCloudAdapterV2Options {
   readonly pollIntervalMs?: number;
   /** How long a fresh launch waits for the remote TUI prompt before failing the turn. */
   readonly readyTimeoutMs?: number;
-  /** Quiet-output window that also counts as ready when no footer marker was read. */
-  readonly readyQuietMs?: number;
   /** Pause before typing a follow-up into an already-live TUI. */
   readonly livePromptDelayMs?: number;
 }
@@ -331,7 +328,6 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
     const platform = yield* HostProcess.Platform;
     const pollIntervalMs = options?.pollIntervalMs ?? ANTIGRAVITY_CLOUD_POLL_MS;
     const readyTimeoutMs = options?.readyTimeoutMs ?? 120_000;
-    const readyQuietMs = options?.readyQuietMs ?? 2_500;
     const livePromptDelayMs = options?.livePromptDelayMs ?? 400;
     const processEnvironment = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
@@ -417,10 +413,16 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               );
               if (session === undefined) return;
               if (event.type === "output") {
-                session.outputTail = (session.outputTail + stripAnsiCodes(event.data)).slice(
-                  -65_536,
-                );
-                session.outputSequence += 1;
+                const chunk = stripAnsiCodes(event.data);
+                const recent = session.outputTail.slice(-14) + chunk;
+                session.outputTail = (session.outputTail + chunk).slice(-4096);
+                if (session.phase !== "idle") {
+                  if (recent.includes("esc to cancel")) session.phase = "generating";
+                  if (session.phase === "generating" && antigravityCloudOutputReady(recent)) {
+                    session.phase = "idle";
+                    signalAntigravityCloudTurnComplete(event.threadId);
+                  }
+                }
               } else if (
                 event.type === "exited" ||
                 event.type === "closed" ||
@@ -576,6 +578,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           const terminalSession = terminalSessions.get(
             terminalSessionKey(turnInput.threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID),
           );
+          if (terminalSession) terminalSession.phase = "idle";
           const taskId =
             terminalSession?.taskId ??
             known?.nativeThreadRef?.nativeId ??
@@ -810,7 +813,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
               alive: false,
               outputTail: "",
-              outputSequence: 0,
+              phase: "idle",
               taskId: null,
             };
             terminalSessions.set(key, created);
@@ -821,31 +824,11 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             session: AntigravityTerminalSession,
           ): Effect.fn.Return<"ready" | "interrupted" | "timeout"> {
             const startedAtMs = yield* Clock.currentTimeMillis;
-            let lastSequence = session.outputSequence;
-            let lastChangeAtMs = startedAtMs;
             while (true) {
               if (turn.interrupted) return "interrupted";
               if (antigravityCloudOutputReady(session.outputTail)) return "ready";
-              const nowMs = yield* Clock.currentTimeMillis;
-              if (session.outputSequence !== lastSequence) {
-                lastSequence = session.outputSequence;
-                lastChangeAtMs = nowMs;
-              }
-              // A quiet shell after a failed launch is not ready: only output that looks like
-              // the remote TUI counts, so a prompt is never typed into a bare shell.
-              const looksLikeRemote =
-                /remote|antigravity|gemini/iu.test(session.outputTail) &&
-                !FIRST_RUN_PATTERN.test(session.outputTail);
-              if (
-                session.outputTail.length > 0 &&
-                nowMs - lastChangeAtMs >= readyQuietMs &&
-                looksLikeRemote
-              ) {
-                return "ready";
-              }
-              if (nowMs - startedAtMs >= readyTimeoutMs) {
-                return looksLikeRemote ? "ready" : "timeout";
-              }
+              if ((yield* Clock.currentTimeMillis) - startedAtMs >= readyTimeoutMs)
+                return "timeout";
               yield* Effect.sleep(Duration.millis(100));
             }
           });
@@ -989,11 +972,12 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               );
             }
             // Bracketed paste keeps a multi-line prompt in the TUI editor until Enter submits it.
+            live.phase = "submitted";
             yield* terminals
               .write({
                 threadId: turnInput.threadId,
                 terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
-                data: `${TERMINAL_BRACKETED_PASTE_START}${promptText}${TERMINAL_BRACKETED_PASTE_END}\r`,
+                data: terminalPrompt(promptText),
               })
               .pipe(
                 Effect.mapError((cause) =>
@@ -1062,10 +1046,48 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           ),
           startTurn,
           steerTurn: Effect.fn("AntigravityCloudAdapterV2.steerTurn")(function* (steerInput) {
-            return yield* new ProviderAdapter.ProviderAdapterSteerRunUnsupportedError({
-              driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
-              providerThreadId: steerInput.providerThread.id,
-            });
+            const active = activeTurns.get(steerInput.providerTurnId);
+            const live = terminalSessions.get(
+              terminalSessionKey(steerInput.threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID),
+            );
+            if (
+              !terminals ||
+              !active ||
+              active.interrupted ||
+              active.turnInput.threadId !== steerInput.threadId ||
+              active.turnInput.runId !== steerInput.runId ||
+              !live?.alive ||
+              live.phase === "idle"
+            ) {
+              return yield* protocolError("Antigravity is not accepting input for this turn.");
+            }
+            if (!steerInput.message.text.trim() || steerInput.message.attachments.length > 0) {
+              return yield* protocolError(
+                "Antigravity remote steering requires a text-only message.",
+              );
+            }
+            const running = yield* terminals.listMetadata.pipe(
+              Effect.map((summaries) =>
+                summaries.some(
+                  (summary) =>
+                    summary.threadId === live.threadId &&
+                    summary.terminalId === live.terminalId &&
+                    summary.hasRunningSubprocess &&
+                    /agy|antigravity/iu.test(summary.label),
+                ),
+              ),
+              Effect.orElseSucceed(() => false),
+            );
+            if (!running || active.interrupted || active.terminalEmitted) {
+              return yield* protocolError("The Antigravity remote terminal is no longer active.");
+            }
+            yield* terminals
+              .write({
+                threadId: steerInput.threadId,
+                terminalId: live.terminalId,
+                data: terminalPrompt(steerInput.message.text),
+              })
+              .pipe(Effect.mapError((cause) => protocolError(cause.message)));
           }),
           interruptTurn: Effect.fn("AntigravityCloudAdapterV2.interruptTurn")(
             function* (interruptInput) {
