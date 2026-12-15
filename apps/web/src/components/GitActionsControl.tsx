@@ -1663,7 +1663,9 @@ function CheckoutGitActionsControl({
         >
           <CloudUploadIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
           <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
-            {gt`Move to ${{ vendor: providerCloudVendorLabel(cloud.moveToCloudDriver) }} cloud`}
+            {cloud.moveToCloudDriver === "antigravity-cloud"
+              ? gt`Move to Antigravity remote`
+              : gt`Move to ${{ vendor: providerCloudVendorLabel(cloud.moveToCloudDriver) }} cloud`}
           </span>
           {cloudActionPending === "move" ? <Spinner size="sm" aria-hidden /> : null}
         </ThreadDetailsControl>

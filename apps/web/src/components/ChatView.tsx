@@ -3104,7 +3104,14 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
-  const providerCloudBannerItem = useProviderCloudBannerItem(activeThreadShell, activeThreadRef);
+  const providerCloudBannerItem = useProviderCloudBannerItem(
+    activeThreadShell,
+    activeThreadRef,
+    () => {
+      // The Antigravity remote TUI lives in the terminal drawer; opening it must not toggle shut.
+      if (!terminalUiState.terminalOpen) toggleTerminalVisibilityStable();
+    },
+  );
   const cloudProviderOptions = providerStatuses
     .filter((provider) => provider.executionLocation === "provider-cloud" && provider.enabled)
     .map((provider) => ({
@@ -3998,8 +4005,12 @@ export default function ChatView(props: ChatViewProps) {
       }}
     />
   ) : null;
+  // Antigravity remote runs its live TUI in the terminal drawer, so cloud threads keep theirs.
+  const terminalAvailableForThread =
+    activeThread?.providerCloud === undefined ||
+    activeThread?.providerCloud?.providerDriver === "antigravity-cloud";
   const panelToggleControlProps = {
-    terminalAvailable: activeProject !== null && activeThread?.providerCloud === undefined,
+    terminalAvailable: activeProject !== null && terminalAvailableForThread,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
     threadPanelOpen,
@@ -4497,7 +4508,7 @@ export default function ChatView(props: ChatViewProps) {
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={
                                   Boolean(terminalUiState.terminalOpen) &&
-                                  activeThread?.providerCloud === undefined
+                                  terminalAvailableForThread
                                 }
                                 gitCwd={gitCwd}
                                 pullRequestProjectId={
@@ -4783,9 +4794,7 @@ export default function ChatView(props: ChatViewProps) {
         {embedded ? null : (
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
-            activeTerminalOpen={
-              Boolean(terminalUiState.terminalOpen) && activeThread?.providerCloud === undefined
-            }
+            activeTerminalOpen={Boolean(terminalUiState.terminalOpen) && terminalAvailableForThread}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
@@ -4796,7 +4805,7 @@ export default function ChatView(props: ChatViewProps) {
             onAddTerminalContext={addTerminalContextToDraftStable}
           />
         )}
-        {activeThreadRef && !embedded && activeThread?.providerCloud === undefined ? (
+        {activeThreadRef && !embedded && terminalAvailableForThread ? (
           <RightPanelTerminalReconciler threadRef={activeThreadRef} />
         ) : null}
       </div>

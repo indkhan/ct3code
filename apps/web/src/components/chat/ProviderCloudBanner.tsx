@@ -11,7 +11,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowUpRightIcon, CloudIcon } from "lucide-react";
+import { ArrowUpRightIcon, CloudIcon, TerminalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -29,13 +29,15 @@ export interface ProviderCloudShell {
 }
 
 /**
- * The Claude cloud notice above the composer: live progress lives on claude.ai (opened through
- * T3's link handling, the desktop preview panel where available), while T3 watches the branch
- * and can be told the turn is done.
+ * The provider cloud notice above the composer. Claude cloud progress lives on claude.ai
+ * (opened through T3's link handling, the desktop preview panel where available); Antigravity
+ * remote progress lives in T3's live terminal panel. Either way T3 watches the branch and can
+ * be told the turn is done.
  */
 export function useProviderCloudBannerItem(
   shell: ProviderCloudShell | null | undefined,
   threadRef: ScopedThreadRef | null | undefined,
+  onOpenLiveTerminal?: (() => void) | undefined,
 ): ComposerBannerStackItem | null {
   const gt = useGT();
   const openLink = useOpenLink(threadRef ?? null);
@@ -50,17 +52,26 @@ export function useProviderCloudBannerItem(
   if (
     shell == null ||
     providerCloud === undefined ||
-    providerCloud.providerDriver !== "claude-cloud"
+    (providerCloud.providerDriver !== "claude-cloud" &&
+      providerCloud.providerDriver !== "antigravity-cloud")
   ) {
     return null;
   }
+  const isAntigravityCloud = providerCloud.providerDriver === "antigravity-cloud";
   const envFiles =
     providerCloud.envFilesDelivered !== undefined && providerCloud.envFilesDelivered.length > 0
       ? gt`Env files sent: ${{ files: providerCloud.envFilesDelivered.join(", ") }}.`
       : null;
   const active = providerCloud.status === "starting" || providerCloud.status === "running";
-  const title =
-    providerCloud.status === "completed"
+  const title = isAntigravityCloud
+    ? providerCloud.status === "completed"
+      ? gt`Antigravity remote turn finished`
+      : providerCloud.status === "failed"
+        ? gt`Antigravity remote turn failed`
+        : providerCloud.status === "disconnected"
+          ? gt`Antigravity remote disconnected`
+          : gt`Antigravity remote is working on this`
+    : providerCloud.status === "completed"
       ? gt`Claude Code cloud turn finished`
       : providerCloud.status === "failed"
         ? gt`Claude Code cloud turn failed`
@@ -69,7 +80,9 @@ export function useProviderCloudBannerItem(
           : gt`Claude Code cloud is working on this`;
   const descriptionParts = [
     active
-      ? gt`Live progress is on claude.ai. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
+      ? isAntigravityCloud
+        ? gt`Live progress is in the terminal panel. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
+        : gt`Live progress is on claude.ai. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
       : gt`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`,
     envFiles,
   ].filter((part): part is string => part !== null);
@@ -100,7 +113,12 @@ export function useProviderCloudBannerItem(
     description: descriptionParts.join(" "),
     actions: (
       <>
-        {providerCloud.remoteUrl !== null ? (
+        {isAntigravityCloud && onOpenLiveTerminal !== undefined ? (
+          <Button size="xs" variant="ghost" onClick={onOpenLiveTerminal}>
+            {gt`Open live terminal`}
+            <TerminalIcon />
+          </Button>
+        ) : !isAntigravityCloud && providerCloud.remoteUrl !== null ? (
           <Button
             size="xs"
             variant="ghost"

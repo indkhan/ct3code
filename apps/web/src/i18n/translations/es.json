@@ -23514,5 +23514,17 @@
     ". Bring the branch back or open a PR from the side panel."
   ],
   "ec352ee12689f158": "Open on claude.ai",
-  "198376818cea3c45": "Refresh / Mark done"
+  "198376818cea3c45": "Refresh / Mark done",
+  "89a6cb00425aa550": "Antigravity",
+  "c85c142028803b5c": "Move to Antigravity remote",
+  "9c5d0d18f3338f13": "Antigravity remote turn finished",
+  "7ccc76ba9fd706b7": "Antigravity remote turn failed",
+  "7d720c062e594541": "Antigravity remote disconnected",
+  "b442af4d7271cf0f": "Antigravity remote is working on this",
+  "5daac68bc7948e12": [
+    "Live progress is in the terminal panel. T3 Code is watching ",
+    ["branch"],
+    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+  ],
+  "d53a4f4def547734": "Open live terminal"
 }

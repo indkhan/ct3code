@@ -27,6 +27,10 @@ import {
   parseLsRemoteRefs,
   signalClaudeCloudTurnComplete,
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
+import {
+  remoteRepoNameFromUrl,
+  signalAntigravityCloudTurnComplete,
+} from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
@@ -101,6 +105,7 @@ export function summarizeConversation(
 export interface CloudOpeningMessageInput {
   readonly providerDriver: string;
   readonly branch: string;
+  readonly remoteUrl?: string | null;
   readonly envDelivery?: { readonly ref: string; readonly key: string } | null;
   readonly summary: string;
   readonly task?: string | undefined;
@@ -109,13 +114,21 @@ export interface CloudOpeningMessageInput {
 /** The opening message of every cloud session: code, env, context, task, and how to finish. */
 export function formatCloudOpeningMessage(input: CloudOpeningMessageInput): string {
   const label = cloudLabelForDriver(input.providerDriver);
+  // Antigravity remote starts with no repository, so it clones the fork before checking out.
+  const repoName = input.remoteUrl ? remoteRepoNameFromUrl(input.remoteUrl) : null;
+  const antigravityCodeStep =
+    input.remoteUrl && repoName
+      ? `git clone ${input.remoteUrl} && cd ${repoName} && git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`
+      : `git clone <origin URL of this repository> && cd <repository> && git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`;
   let step = 1;
   const lines = [
     `T3 Code moved this thread to ${label}.`,
     `${step++}. Code: ` +
       (input.providerDriver === "claude-cloud"
         ? `you are already on ${input.branch}`
-        : `git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`),
+        : input.providerDriver === "antigravity-cloud"
+          ? antigravityCodeStep
+          : `git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`),
   ];
   if (input.envDelivery != null) {
     lines.push(
@@ -501,6 +514,7 @@ const make = Effect.gen(function* () {
       const opening = formatCloudOpeningMessage({
         providerDriver: cloudDriver,
         branch,
+        remoteUrl,
         envDelivery: delivery,
         summary: summarizeConversation(
           records.messages.flatMap((message) =>
@@ -684,11 +698,12 @@ const make = Effect.gen(function* () {
     advanced: boolean,
   ) {
     const completed: OrchestrationV2ProviderCloudState = { ...providerCloud, status: "completed" };
-    if (
-      providerCloud.providerDriver === "claude-cloud" &&
-      (providerCloud.status === "starting" || providerCloud.status === "running")
-    ) {
-      signalClaudeCloudTurnComplete(threadId);
+    if (providerCloud.status === "starting" || providerCloud.status === "running") {
+      if (providerCloud.providerDriver === "claude-cloud") {
+        signalClaudeCloudTurnComplete(threadId);
+      } else if (providerCloud.providerDriver === "antigravity-cloud") {
+        signalAntigravityCloudTurnComplete(threadId);
+      }
     }
     const unique = (yield* random.uuidV4()).replaceAll("-", "");
     yield* threads

@@ -70,6 +70,10 @@ const KNOWN_DRIVERS: ReadonlyMap<ProviderDriverKind, KnownDriver> = new Map([
   known("codex", "Codex", CodexSettings),
   known("claudeAgent", "Claude", ClaudeSettings),
   known("antigravity", "Antigravity", AntigravitySettings),
+  // Provider-cloud children are nameable so a policy can keep work off a vendor cloud.
+  known("codex-cloud", "Codex cloud", CodexSettings),
+  known("claude-cloud", "Claude Code cloud", ClaudeSettings),
+  known("antigravity-cloud", "Antigravity remote", AntigravitySettings),
   ...PACKAGED_CLIENTS.map((client) =>
     known(client.driverKind, client.label, client.settingsSchema, client.hasDefaultInstance),
   ),

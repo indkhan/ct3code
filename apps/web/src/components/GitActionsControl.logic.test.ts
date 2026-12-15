@@ -220,7 +220,9 @@ describe("provider cloud panel helpers", () => {
     assert.isUndefined(cloudDriverForLocalDriverKind(null));
     assert.equal(providerCloudVendorLabel("codex-cloud"), "Codex");
     assert.equal(providerCloudVendorLabel("claude-cloud"), "Claude Code");
+    assert.equal(providerCloudVendorLabel("antigravity-cloud"), "Antigravity");
     assert.isTrue(providerCloudShowsMarkDone("claude-cloud"));
+    assert.isTrue(providerCloudShowsMarkDone("antigravity-cloud"));
     assert.isFalse(providerCloudShowsMarkDone("codex-cloud"));
     assert.isFalse(providerCloudShowsMarkDone(undefined));
   });

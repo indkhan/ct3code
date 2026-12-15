@@ -3081,6 +3081,7 @@ it.layer(
             deepMerge(encodedDefaultServerSettings, {
               providerInstances: {
                 ...disabledDefaultSlots(
+                  "antigravity-cloud",
                   "claudeAgent",
                   "claude-cloud",
                   "codex-cloud",
@@ -3191,6 +3192,7 @@ it.layer(
           yield* serverSettings.updateSettings({
             providerInstances: {
               ...disabledDefaultSlots(
+                "antigravity-cloud",
                 "claudeAgent",
                 "claude-cloud",
                 "codex-cloud",

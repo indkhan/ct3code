@@ -121,7 +121,11 @@ export function resolveContextStripLabelsCompact(input: {
 }
 
 /** The vendor clouds a Cloud composer can run on, in picker order. */
-export const CLOUD_PROVIDER_DRIVER_KINDS = ["codex-cloud", "claude-cloud"] as const;
+export const CLOUD_PROVIDER_DRIVER_KINDS = [
+  "codex-cloud",
+  "claude-cloud",
+  "antigravity-cloud",
+] as const;
 
 export function cloudProviderLabelForDriver(
   driverKind: string,
@@ -132,6 +136,8 @@ export function cloudProviderLabelForDriver(
       return resolve(msg("Codex"));
     case "claude-cloud":
       return resolve(msg("Claude Code"));
+    case "antigravity-cloud":
+      return resolve(msg("Antigravity"));
     default:
       return driverKind;
   }

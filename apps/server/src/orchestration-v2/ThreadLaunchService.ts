@@ -74,6 +74,8 @@ import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { codexCloudOpeningPreamble } from "./Adapters/CodexCloudAdapterV2.ts";
 import { claudeCloudOpeningPreamble } from "./Adapters/ClaudeCloudAdapterV2.ts";
+import { antigravityCloudOpeningPreamble } from "./Adapters/AntigravityCloudAdapterV2.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as CloudEnvRelay from "../peer/handoff/CloudEnvRelay.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
@@ -377,6 +379,9 @@ const make = Effect.gen(function* () {
   const cloudEnvRelay = Option.getOrUndefined(
     yield* Effect.serviceOption(CloudEnvRelay.CloudEnvRelay),
   );
+  // Optional for the same reason: an Antigravity remote launch without it falls back to a
+  // clone instruction without the concrete origin URL.
+  const vcsProcesses = Option.getOrUndefined(yield* Effect.serviceOption(VcsProcess.VcsProcess));
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // A project-folder launch that names no branch records the folder's checkout, as the composer does.
@@ -1692,6 +1697,56 @@ const make = Effect.gen(function* () {
             ),
           );
       }
+      // Antigravity remote starts with no repository, so its opening message clones origin.
+      let cloudRemoteUrl: string | null = null;
+      if (
+        workspaceStrategy.type === "provider_cloud" &&
+        workspaceStrategy.providerDriver === "antigravity-cloud" &&
+        vcsProcesses !== undefined
+      ) {
+        cloudRemoteUrl = yield* vcsProcesses
+          .run({
+            operation: "ThreadLaunchService.cloudRemoteUrl",
+            command: "git",
+            cwd: project.workspaceRoot,
+            args: ["remote", "get-url", "origin"],
+            timeoutMs: 15_000,
+          })
+          .pipe(
+            Effect.map((result) =>
+              Number(result.exitCode) === 0 ? result.stdout.trim() || null : null,
+            ),
+            Effect.orElseSucceed(() => null),
+          );
+      }
+      const cloudBranch =
+        workspaceStrategy.type === "provider_cloud"
+          ? (workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId))
+          : null;
+      const cloudOpeningPreamble =
+        workspaceStrategy.type === "provider_cloud" && cloudBranch !== null
+          ? workspaceStrategy.providerDriver === "claude-cloud"
+            ? claudeCloudOpeningPreamble(
+                cloudBranch,
+                cloudEnvDelivery === null
+                  ? null
+                  : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
+              )
+            : workspaceStrategy.providerDriver === "antigravity-cloud"
+              ? antigravityCloudOpeningPreamble(
+                  cloudBranch,
+                  cloudEnvDelivery === null
+                    ? null
+                    : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
+                  cloudRemoteUrl,
+                )
+              : codexCloudOpeningPreamble(
+                  cloudBranch,
+                  cloudEnvDelivery === null
+                    ? null
+                    : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
+                )
+          : null;
       const initialMessage =
         input.initialMessage === undefined
           ? undefined
@@ -1702,18 +1757,8 @@ const make = Effect.gen(function* () {
                   .message({ threadId: candidateThreadId, ordinal: 1 })
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
               text:
-                workspaceStrategy.type === "provider_cloud"
-                  ? `${(workspaceStrategy.providerDriver === "claude-cloud"
-                      ? claudeCloudOpeningPreamble
-                      : codexCloudOpeningPreamble)(
-                      workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId),
-                      cloudEnvDelivery === null
-                        ? null
-                        : CloudEnvRelay.cloudEnvDecryptStep(
-                            cloudEnvDelivery.ref,
-                            cloudEnvDelivery.key,
-                          ),
-                    )}${input.initialMessage.text}`
+                cloudOpeningPreamble !== null
+                  ? `${cloudOpeningPreamble}${input.initialMessage.text}`
                   : input.initialMessage.text,
               ...(input.initialMessage.scheduledTaskId === undefined
                 ? {}
@@ -1740,7 +1785,7 @@ const make = Effect.gen(function* () {
                     providerCloud: {
                       providerDriver: workspaceStrategy.providerDriver,
                       branch: workspaceStrategy.branch ?? null,
-                      remoteUrl: null,
+                      remoteUrl: cloudRemoteUrl,
                       taskId: null,
                       ...(cloudEnvDelivery === null
                         ? {}
@@ -1778,7 +1823,7 @@ const make = Effect.gen(function* () {
                     providerCloud: {
                       providerDriver: workspaceStrategy.providerDriver,
                       branch: workspaceStrategy.branch ?? null,
-                      remoteUrl: null,
+                      remoteUrl: cloudRemoteUrl,
                       taskId: null,
                       ...(cloudEnvDelivery === null
                         ? {}

@@ -62,6 +62,20 @@ it("omits the env step when nothing was delivered and defaults the task", () => 
   assert.include(opening, "Continue where the thread left off.");
 });
 
+it("clones the repository first for Antigravity remote, which starts with no repo", () => {
+  const opening = CloudHandoff.formatCloudOpeningMessage({
+    providerDriver: "antigravity-cloud",
+    branch: "t3code/cloud/abcd1234",
+    remoteUrl: "https://github.com/indkhan/ct3code.git",
+    envDelivery: null,
+    summary: "- User: hi",
+  });
+  assert.include(
+    opening,
+    "git clone https://github.com/indkhan/ct3code.git && cd ct3code && git fetch origin t3code/cloud/abcd1234 && git checkout -b t3code/cloud/abcd1234 FETCH_HEAD",
+  );
+});
+
 it("says Claude cloud starts on the branch", () => {
   const opening = CloudHandoff.formatCloudOpeningMessage({
     providerDriver: "claude-cloud",
