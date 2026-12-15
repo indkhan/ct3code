@@ -17,6 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { isProviderCloudProvider } from "../../lib/providerCloud";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { m } from "../../i18n/messages";
 
@@ -130,13 +131,15 @@ function EnvironmentProviders({
   );
 }
 
-/** Providers the environment's managed policy allows; the rest cannot run or sign in. */
+/** Providers the environment's managed policy allows; the rest cannot run or sign in. Hidden provider-cloud drivers reuse their parent's sign-in, so they never appear here. */
 function managedProviders(
   environment: SettingsTarget,
   providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>,
 ) {
-  return (providersByEnvironment.get(environment.environmentId) ?? []).filter((provider) =>
-    isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver),
+  return (providersByEnvironment.get(environment.environmentId) ?? []).filter(
+    (provider) =>
+      !isProviderCloudProvider(provider) &&
+      isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver),
   );
 }
 

@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ProviderDriverKind, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import {
   buildMenuItems,
   type GitActionMenuItem,
@@ -17,6 +17,24 @@ import { NavigationBar } from "../../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../../ui/ScrollPage.tsx";
 import { useTheme } from "../../../ui/theme.ts";
 import { copyText } from "../../../ui/uikit.ts";
+import { useAtomValue } from "@effect/atom-react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { t3Platform } from "../../../platform/native.ts";
+import {
+  cloudDriverForLocalDriverKind,
+  providerCloudShowsMarkDone,
+  providerCloudVendorLabel,
+  pullRequestUrlForBranch,
+} from "../../modelPicker/providerCloud.ts";
+import { threadHandoffEnvironment } from "../../../state/peerLinks.ts";
+import { appAtomRegistry } from "../../../state/registry.ts";
+import { serverEnvironment } from "../../../state/server.ts";
+import { alert } from "../../../ui/uikit.ts";
 import {
   openExistingPullRequest,
   pullThreadBranch,
@@ -133,6 +151,83 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
 
   const behind = status?.behindCount ?? 0;
   const worktreePath = target?.worktreePath ?? null;
+
+  const shell = git.shell;
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(environmentId),
+  );
+  const canBringBackFromCloud = useAtomValue(
+    threadHandoffEnvironment.bringBackFromCloud.permissionAtom(environmentId),
+  );
+  const canMarkCloudDone = useAtomValue(
+    threadHandoffEnvironment.markCloudDone.permissionAtom(environmentId),
+  );
+  const [cloudPending, setCloudPending] = useState(false);
+  const providerCloud = shell?.providerCloud;
+  const moveDriver =
+    providerCloud === undefined && shell !== null
+      ? (() => {
+          const cloudDriver = cloudDriverForLocalDriverKind(
+            config?.providers.find((p) => p.instanceId === shell.modelSelection.instanceId)?.driver,
+          );
+          return cloudDriver !== undefined &&
+            (config?.providers ?? []).some((p) => p.driver === cloudDriver && p.enabled)
+            ? cloudDriver
+            : undefined;
+        })()
+      : undefined;
+  const cloudPrUrl =
+    providerCloud === undefined
+      ? null
+      : pullRequestUrlForBranch(providerCloud.remoteUrl, providerCloud.branch);
+  const runCloud = (action: "move" | "bringBack" | "markDone") => {
+    if (shell === null || cloudPending) return;
+    setCloudPending(true);
+    void (
+      action === "move"
+        ? runAtomCommand(
+            appAtomRegistry,
+            threadHandoffEnvironment.moveToCloud,
+            {
+              environmentId,
+              input: {
+                threadId,
+                ...(moveDriver === undefined
+                  ? {}
+                  : { providerDriver: ProviderDriverKind.make(moveDriver) }),
+              },
+            },
+            { reportFailure: false },
+          )
+        : action === "bringBack"
+          ? runAtomCommand(
+              appAtomRegistry,
+              threadHandoffEnvironment.bringBackFromCloud,
+              { environmentId, input: { threadId } },
+              { reportFailure: false },
+            )
+          : runAtomCommand(
+              appAtomRegistry,
+              threadHandoffEnvironment.markCloudDone,
+              { environmentId, input: { threadId } },
+              { reportFailure: false },
+            )
+    )
+      .then((result) => {
+        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+        const failure = squashAtomCommandFailure(result);
+        alert(
+          action === "move"
+            ? m(msg("Could not move to the cloud"))
+            : action === "bringBack"
+              ? m(msg("Could not bring this thread back"))
+              : m(msg("Could not mark this cloud turn done")),
+          errorDisplayMessage(failure, m) ?? m(msg("An error occurred.")),
+        );
+      })
+      .finally(() => setCloudPending(false));
+  };
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -194,6 +289,65 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
                   ]
                 : []),
             ]}
+          </GroupedSection>
+        ) : null}
+        {providerCloud !== undefined || moveDriver !== undefined ? (
+          <GroupedSection key="cloud" title={m(msg("Cloud"))}>
+            {providerCloud === undefined && moveDriver !== undefined ? (
+              <GroupedRow
+                icon="cloud"
+                title={
+                  moveDriver === "antigravity-cloud"
+                    ? m(msg("Move to Antigravity remote"))
+                    : m(msg`Move to ${{ vendor: providerCloudVendorLabel(moveDriver) }} cloud`)
+                }
+                disabled={!canMoveToCloud || cloudPending}
+                onPress={() => runCloud("move")}
+              />
+            ) : null}
+            {providerCloud !== undefined ? (
+              <>
+                {providerCloudShowsMarkDone(providerCloud.providerDriver) ? (
+                  <GroupedRow
+                    icon="arrow.clockwise"
+                    title={m(msg("Refresh / Mark done"))}
+                    disabled={!canMarkCloudDone || cloudPending}
+                    onPress={() => runCloud("markDone")}
+                  />
+                ) : null}
+                <GroupedRow
+                  icon="arrow.down.circle"
+                  title={m(msg("Bring back"))}
+                  disabled={!canBringBackFromCloud || cloudPending}
+                  onPress={() => runCloud("bringBack")}
+                />
+                <GroupedRow
+                  icon="arrow.up.right.circle"
+                  title={m(msg("Open PR"))}
+                  disabled={cloudPrUrl === null}
+                  onPress={() => {
+                    if (cloudPrUrl !== null) void t3Platform().openURL(cloudPrUrl);
+                  }}
+                />
+                {providerCloud.envFilesDelivered !== undefined &&
+                providerCloud.envFilesDelivered.length > 0 ? (
+                  <View
+                    layout={{
+                      paddingLeft: 18,
+                      paddingRight: 18,
+                      paddingTop: 14,
+                      paddingBottom: 14,
+                    }}
+                  >
+                    <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+                      {m(
+                        msg`Env files sent: ${{ files: providerCloud.envFilesDelivered.join(", ") }}`,
+                      )}
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            ) : null}
           </GroupedSection>
         ) : null}
         <GroupedSection key="navigate">

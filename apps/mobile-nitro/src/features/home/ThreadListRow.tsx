@@ -85,6 +85,12 @@ import { type Theme, useTheme } from "../../ui/theme.ts";
 import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
 import {
+  cloudDriverForLocalDriverKind,
+  providerCloudShowsMarkDone,
+  providerCloudVendorLabel,
+  pullRequestUrlForBranch,
+} from "../modelPicker/providerCloud.ts";
+import {
   ThreadHostPressureIcon,
   type ThreadHostPressureNote,
   useThreadHostPressureNote,
@@ -908,8 +914,14 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        props.hasQueuedMessages ||
+        props.pinned ||
+        hostPressure !== null ||
+        thread.providerCloud !== undefined ? (
           <>
+            {thread.providerCloud === undefined ? null : (
+              <Icon name="cloud" size={12} color={tone.muted} opacity={fadeOpacity} />
+            )}
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
@@ -1052,6 +1064,9 @@ function defaultThreadCard(
           {thread.title}
         </Text>
         <View layout={STATUS_CLUSTER_LAYOUT}>
+          {thread.providerCloud === undefined ? null : (
+            <Icon name="cloud" size={12} color={tone.muted} opacity={fadeOpacity} />
+          )}
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
           ) : null}
@@ -1362,6 +1377,18 @@ function ThreadListRowView(props: ThreadRowData) {
           threadId: thread.id,
         });
         return;
+      case "move-to-cloud":
+        void Actions.moveThreadToCloud(thread);
+        return;
+      case "cloud-bring-back":
+        void Actions.bringThreadBackFromCloud(thread);
+        return;
+      case "cloud-mark-done":
+        void Actions.markThreadCloudDone(thread);
+        return;
+      case "cloud-open-pr":
+        Actions.openThreadCloudPullRequest(thread);
+        return;
       case "turn-into-project":
         void Actions.turnThreadIntoProject(thread);
         return;
@@ -1443,6 +1470,15 @@ function ThreadListRowView(props: ThreadRowData) {
       offersLinkedEnvironments(config) &&
       thread.handoff?.state !== "departed" &&
       thread.handoff?.state !== "departing";
+    const canMoveToCloud = appAtomRegistry.get(
+      threadHandoffEnvironment.moveToCloud.permissionAtom(thread.environmentId),
+    );
+    const canBringBackFromCloud = appAtomRegistry.get(
+      threadHandoffEnvironment.bringBackFromCloud.permissionAtom(thread.environmentId),
+    );
+    const canMarkCloudDone = appAtomRegistry.get(
+      threadHandoffEnvironment.markCloudDone.permissionAtom(thread.environmentId),
+    );
     const canGroupThreads = canOperate && config?.settings.threadGroupsEnabled === true;
     const threadGroups = canGroupThreads
       ? listedThreadGroups(appAtomRegistry.get(environmentThreadShells.threadShellsAtom))
@@ -1461,6 +1497,9 @@ function ThreadListRowView(props: ThreadRowData) {
       canShareWithGuest: canShareWithGuest(sharePermitted, config),
       canMoveWorkspace,
       canContinueElsewhere,
+      canMoveToCloud,
+      canBringBackFromCloud,
+      canMarkCloudDone,
       canTurnIntoProject:
         thread.worktreePath !== null &&
         project?.isScratch === true &&
@@ -1727,6 +1766,9 @@ function ThreadListRowView(props: ThreadRowData) {
               theme,
             )
           : null}
+        {thread.providerCloud === undefined ? null : (
+          <Icon name="cloud" size={12} color={tone.muted} />
+        )}
         {item.hasQueuedMessages ? (
           <Icon name="tray.and.arrow.up" size={12} color={tone.muted} />
         ) : null}
@@ -1904,6 +1946,9 @@ function threadRowMenu(input: {
   readonly canShareWithGuest: boolean;
   readonly canMoveWorkspace: boolean;
   readonly canContinueElsewhere: boolean;
+  readonly canMoveToCloud: boolean;
+  readonly canBringBackFromCloud: boolean;
+  readonly canMarkCloudDone: boolean;
   readonly canTurnIntoProject: boolean;
   readonly canGroupThreads: boolean;
   readonly threadGroups: ReadonlyArray<ThreadGroup>;
@@ -2070,7 +2115,60 @@ function threadRowMenu(input: {
         ]
       : []),
   ];
+  const cloudMoveDriver = (() => {
+    if (thread.providerCloud !== undefined) return undefined;
+    const providers = context.providers ?? [];
+    const cloudDriver = cloudDriverForLocalDriverKind(
+      providers.find((p) => p.instanceId === thread.modelSelection.instanceId)?.driver,
+    );
+    return cloudDriver !== undefined && providers.some((p) => p.driver === cloudDriver && p.enabled)
+      ? cloudDriver
+      : undefined;
+  })();
+  const cloudPrUrl =
+    thread.providerCloud === undefined
+      ? null
+      : pullRequestUrlForBranch(thread.providerCloud.remoteUrl, thread.providerCloud.branch);
   const handOff: RowMenuAction[] = [
+    ...(thread.providerCloud === undefined && cloudMoveDriver !== undefined
+      ? [
+          {
+            id: "move-to-cloud",
+            title:
+              cloudMoveDriver === "antigravity-cloud"
+                ? m(msg("Move to Antigravity remote"))
+                : m(msg`Move to ${{ vendor: providerCloudVendorLabel(cloudMoveDriver) }} cloud`),
+            image: "cloud",
+            disabled: !input.canMoveToCloud,
+          },
+        ]
+      : []),
+    ...(thread.providerCloud !== undefined
+      ? [
+          ...(providerCloudShowsMarkDone(thread.providerCloud.providerDriver)
+            ? [
+                {
+                  id: "cloud-mark-done",
+                  title: m(msg("Refresh / Mark done")),
+                  image: "arrow.clockwise",
+                  disabled: !input.canMarkCloudDone,
+                },
+              ]
+            : []),
+          {
+            id: "cloud-bring-back",
+            title: m(msg("Bring back")),
+            image: "arrow.down.circle",
+            disabled: !input.canBringBackFromCloud,
+          },
+          {
+            id: "cloud-open-pr",
+            title: m(msg("Open PR")),
+            image: "arrow.up.right.circle",
+            disabled: cloudPrUrl === null,
+          },
+        ]
+      : []),
     ...(input.canContinueElsewhere
       ? [
           {

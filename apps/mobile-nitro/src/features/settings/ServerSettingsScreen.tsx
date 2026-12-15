@@ -64,6 +64,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "forwardEnvToProviderCloud",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -708,6 +709,15 @@ export function ServerSettingsScreen() {
             {choices("defaultThreadEnvMode", m(msg("Default workspace")), WORKSPACE_CHOICES, true)}
             {choices("defaultRuntimeMode", m(msg("Default permissions")), RUNTIME_MODE_CHOICES)}
             {choices("responseStreamingMode", m(msg("Response streaming")), STREAMING_CHOICES)}
+            <GroupedSection title={m(msg("Cloud sessions"))}>
+              {toggle(
+                "forwardEnvToProviderCloud",
+                m(msg("Forward .env files to cloud sessions")),
+                m(
+                  msg`New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.`,
+                ),
+              )}
+            </GroupedSection>
             <GroupedSection title={m(msg("Preview browser"))}>
               {toggle(
                 "enableAgentBrowserAccess",

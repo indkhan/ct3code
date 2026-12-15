@@ -10,6 +10,7 @@ import {
   type ModelSelection,
   type OrchestrationMessageContext,
   ProjectId,
+  ProviderDriverKind,
   type RuntimeMode,
   type ServerConfig,
   ThreadId,
@@ -19,7 +20,11 @@ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 
-import { buildModelOptions, findModelOption } from "../features/modelPicker/modelOptions.ts";
+import {
+  buildModelOptions,
+  findModelOption,
+  type ModelOptionsEnvFilter,
+} from "../features/modelPicker/modelOptions.ts";
 import { armLiveActivityForLocalWork } from "../features/notifications/pushRegistration.ts";
 import { m as mNow } from "../i18n/messages.ts";
 import { randomUUID } from "../platform/native.ts";
@@ -42,7 +47,9 @@ export type NewChatDraft = {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   /** null follows the project's default (`defaultThreadEnvMode`). */
-  readonly workspaceMode: "local" | "worktree" | null;
+  readonly workspaceMode: "local" | "worktree" | "cloud" | null;
+  /** The vendor cloud the draft runs on when `workspaceMode` is "cloud". */
+  readonly cloudProviderDriver?: ProviderDriverKind;
   /** The new worktree's base branch; null takes the checkout's current branch. */
   readonly baseBranch: string | null;
   /** null follows the project's `newWorktreesStartFromOrigin`. */
@@ -146,9 +153,10 @@ export function projectSettingsOf(config: ServerConfig | null, project: Environm
 export function defaultNewThreadModel(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
+  envFilter?: ModelOptionsEnvFilter,
 ): ModelSelection | null {
   const settings = projectSettingsOf(config, project);
-  const options = buildModelOptions(config, null, project?.id ?? null);
+  const options = buildModelOptions(config, null, project?.id ?? null, envFilter);
   const projectDefault = settings.defaultModelSelection ?? null;
   const usableDefault =
     projectDefault !== null && findModelOption(config, options, projectDefault) !== null
@@ -179,10 +187,9 @@ export function defaultNewThreadRuntimeMode(
 export function defaultWorkspaceMode(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
-): "local" | "worktree" {
-  return projectSettingsOf(config, project).defaultThreadEnvMode === "worktree"
-    ? "worktree"
-    : "local";
+): "local" | "worktree" | "cloud" {
+  const configured = projectSettingsOf(config, project).defaultThreadEnvMode;
+  return configured === "worktree" || configured === "cloud" ? configured : "local";
 }
 
 /**
@@ -215,7 +222,21 @@ export async function startNewChat(input: {
   const settings = appAtomRegistry.get(
     composerSettingsAtom({ environmentId, threadId: draft.threadId }),
   );
-  const modelSelection = settings.modelSelection ?? defaultNewThreadModel(config, project);
+  const canWorktree = input.isGitRepo !== false || input.tracksGitRepositories;
+  const workspaceMode = canWorktree
+    ? (draft.workspaceMode ?? defaultWorkspaceMode(config, project))
+    : "local";
+  const cloudProviderDriver = draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud");
+  const envFilter: ModelOptionsEnvFilter =
+    workspaceMode === "cloud" ? { workspaceMode, cloudProviderDriver } : { workspaceMode };
+  const cloudOptions =
+    workspaceMode === "cloud" ? buildModelOptions(config, null, project.id, envFilter) : null;
+  const settingsModel = settings.modelSelection ?? null;
+  const modelSelection =
+    settingsModel !== null &&
+    (cloudOptions === null || findModelOption(config, cloudOptions, settingsModel) !== null)
+      ? settingsModel
+      : defaultNewThreadModel(config, project, envFilter);
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }
@@ -224,10 +245,6 @@ export async function startNewChat(input: {
     managedRuntimeModeDenial(config?.managedPolicy, settings.runtimeMode) === undefined
       ? settings.runtimeMode
       : defaultNewThreadRuntimeMode(config, project);
-  const canWorktree = input.isGitRepo !== false || input.tracksGitRepositories;
-  const workspaceMode = canWorktree
-    ? (draft.workspaceMode ?? defaultWorkspaceMode(config, project))
-    : "local";
   const branch =
     workspaceMode === "worktree" ? (draft.baseBranch ?? input.currentBranch) : input.currentBranch;
   const startFromOrigin =
@@ -267,6 +284,7 @@ export async function startNewChat(input: {
     projectTitle: project.title,
     projectCwd: project.workspaceRoot,
     workspaceMode,
+    ...(workspaceMode === "cloud" ? { cloudProviderDriver } : {}),
     branch,
     startFromOrigin,
     ...(workspaceMode === "worktree" && draft.repositories !== null

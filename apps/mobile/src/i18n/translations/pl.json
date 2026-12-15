@@ -15206,5 +15206,50 @@
   "2e7e31ce49484ffa": ["Otwiera wątek. Przesuń w lewo, aby zobaczyć akcje ", ["actions"], "."],
   "21b356f469c39669": "Nieczytane",
   "32f0cde520fa2f89": "Otwórz automatyzację",
-  "280f5129804c69ed": [["label"], " (opcjonalnie)"]
+  "280f5129804c69ed": [["label"], " (opcjonalnie)"],
+  "ad975058d307782b": "Could not move to the cloud",
+  "76446bcfe1746664": "Could not bring this thread back",
+  "155c6cc7ef3649b7": "Could not mark this cloud turn done",
+  "c85c142028803b5c": "Move to Antigravity remote",
+  "3cc006406760c29e": ["Move to ", ["vendor"], " cloud"],
+  "198376818cea3c45": "Refresh / Mark done",
+  "805922f84025a949": "Bring back",
+  "dd229ea5a5a19c23": "Open PR",
+  "dc2a6d999d0f1c18": "Cloud",
+  "ea91b3f96a60b144": [["vendor"], " cloud"],
+  "4f8c21c80adcdd39": "Cloud sessions",
+  "2249b761a335c70c": "Forward .env files to cloud sessions",
+  "c01d28bfeb9fabea": "New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.",
+  "9c5d0d18f3338f13": "Antigravity remote turn finished",
+  "7ccc76ba9fd706b7": "Antigravity remote turn failed",
+  "7d720c062e594541": "Antigravity remote disconnected",
+  "b442af4d7271cf0f": "Antigravity remote is working on this",
+  "7180065946c9ed5b": "Claude Code cloud turn finished",
+  "2712789bc89f7849": "Claude Code cloud turn failed",
+  "b1e8feb87ea09811": "Claude Code cloud disconnected",
+  "9daf139148fc86ab": "Claude Code cloud is working on this",
+  "5daac68bc7948e12": [
+    "Live progress is in the terminal panel. T3 Code is watching ",
+    ["branch"],
+    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+  ],
+  "87c4ca172fdbd716": [
+    "Live progress is on claude.ai. T3 Code is watching ",
+    ["branch"],
+    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+  ],
+  "94982c3e30b4408c": [
+    "Its result is on ",
+    ["branch"],
+    ". Bring the branch back or open a PR from the side panel."
+  ],
+  "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
+  "d53a4f4def547734": "Open live terminal",
+  "ec352ee12689f158": "Open on claude.ai",
+  "eac42471ec10bea0": ["Env files sent: ", ["files"]],
+  "1982841cfa3d4a7d": "Switches to the cloud",
+  "1e8bc495805db46b": "Chooses the cloud provider",
+  "8503a24b2bf8db37": ["Cloud provider: ", ["vendor"]],
+  "59a44dd08b2a2349": "Cloud thread",
+  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]]
 }

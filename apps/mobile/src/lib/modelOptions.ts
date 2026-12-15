@@ -19,6 +19,7 @@ import {
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts";
 import { normalizeSelectionOptions } from "@t3tools/shared/model";
+import { isProviderCloudProvider } from "./providerCloud";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
@@ -344,12 +345,23 @@ export function withStoredThreadModelOptions(
 // settings each rebuild options for every model it offers, hundreds with some providers.
 const modelOptionsCache = new WeakMap<T3ServerConfig, Map<string, ReadonlyArray<ModelOption>>>();
 
+/**
+ * Which providers a picker may offer. Local and worktree composers never offer the hidden
+ * provider-cloud drivers; a Cloud composer offers only the selected cloud provider's models.
+ * Without a filter, an existing selection on a cloud provider keeps its cloud picker.
+ */
+export interface ModelOptionsEnvFilter {
+  readonly workspaceMode?: "local" | "worktree" | "cloud" | undefined;
+  readonly cloudProviderDriver?: string | undefined;
+}
+
 export function buildModelOptions(
   config: T3ServerConfig | null | undefined,
   fallbackModelSelection: ModelSelection | null,
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden = false,
+  envFilter?: ModelOptionsEnvFilter,
 ): ReadonlyArray<ModelOption> {
   if (!config) {
     return computeModelOptions(
@@ -358,6 +370,7 @@ export function buildModelOptions(
       providerInstanceId,
       projectId,
       includeHidden,
+      envFilter,
     );
   }
   let byArguments = modelOptionsCache.get(config);
@@ -370,6 +383,7 @@ export function buildModelOptions(
     providerInstanceId ?? null,
     projectId,
     includeHidden,
+    envFilter ?? null,
   ]);
   let options = byArguments.get(key);
   if (!options) {
@@ -379,6 +393,7 @@ export function buildModelOptions(
       providerInstanceId,
       projectId,
       includeHidden,
+      envFilter,
     );
     byArguments.set(key, options);
   }
@@ -391,11 +406,31 @@ function computeModelOptions(
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden: boolean,
+  envFilter?: ModelOptionsEnvFilter,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
   const lockedProvider = config?.providers.find(
     (provider) => provider.instanceId === providerInstanceId,
   );
+  const fallbackProvider = fallbackModelSelection
+    ? config?.providers.find(
+        (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
+      )
+    : undefined;
+  // "local" hides cloud drivers; a driver kind (or null for any cloud) offers only cloud drivers.
+  const cloudFilter: string | null =
+    envFilter?.workspaceMode === "cloud"
+      ? (envFilter.cloudProviderDriver ?? null)
+      : envFilter !== undefined
+        ? "local"
+        : fallbackProvider !== undefined && isProviderCloudProvider(fallbackProvider)
+          ? fallbackProvider.driver
+          : "local";
+  const matchesCloudFilter = (provider: T3ServerConfig["providers"][number]): boolean =>
+    cloudFilter === "local"
+      ? !isProviderCloudProvider(provider)
+      : isProviderCloudProvider(provider) &&
+        (cloudFilter === null || provider.driver === cloudFilter);
   const matchesLockedProvider = (provider: T3ServerConfig["providers"][number]) => {
     if (providerInstanceId === undefined || provider.instanceId === providerInstanceId) return true;
     if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
@@ -447,6 +482,7 @@ function computeModelOptions(
 
   for (const provider of config?.providers ?? []) {
     if (
+      !matchesCloudFilter(provider) ||
       !matchesLockedProvider(provider) ||
       isDriverDisallowed(config, provider.driver) ||
       !isProviderEnabledForProject(config, provider, projectId) ||
@@ -523,11 +559,13 @@ function computeModelOptions(
         ),
       });
     } else if (
+      // A selection the env filter excludes (a local model in a Cloud picker) adds no row.
+      (provider === undefined ? cloudFilter === "local" : matchesCloudFilter(provider)) &&
       // A hidden model adds no row. Hidden models are saved by slug, also for a saved alias.
-      model?.isCustom ||
-      !config?.settings?.providerModelPreferences?.[
-        fallbackModelSelection.instanceId
-      ]?.hiddenModels?.includes(slug)
+      (model?.isCustom ||
+        !config?.settings?.providerModelPreferences?.[
+          fallbackModelSelection.instanceId
+        ]?.hiddenModels?.includes(slug))
     ) {
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
       const providerDriver =

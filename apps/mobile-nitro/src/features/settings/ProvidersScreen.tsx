@@ -30,6 +30,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
+import { isProviderCloudProvider } from "../modelPicker/providerCloud.ts";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts.tsx";
 import { CLAUDE_DRIVER } from "./claudeAccounts.ts";
 import { ActionRow, FieldRow, Note, SettingsPage, TextBlock } from "./controls.tsx";
@@ -46,8 +47,11 @@ export function ProvidersScreen() {
         <EnvironmentProviders
           key={target.environmentId}
           target={target}
-          providers={(providersByEnvironment.get(target.environmentId) ?? []).filter((provider) =>
-            isManagedDriverAllowed(target.serverConfig.managedPolicy, provider.driver),
+          providers={(providersByEnvironment.get(target.environmentId) ?? []).filter(
+            (provider) =>
+              // Hidden provider-cloud drivers reuse their parent's sign-in; never list them here.
+              !isProviderCloudProvider(provider) &&
+              isManagedDriverAllowed(target.serverConfig.managedPolicy, provider.driver),
           )}
         />
       ))}

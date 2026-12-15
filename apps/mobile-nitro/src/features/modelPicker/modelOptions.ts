@@ -13,6 +13,8 @@ import {
 } from "@t3tools/contracts";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
+import { isProviderCloudProvider } from "./providerCloud.ts";
+
 export type ModelOption = {
   readonly key: string;
   readonly label: string;
@@ -68,6 +70,16 @@ export function findModelOption(
 }
 
 /**
+ * Which providers a picker may offer. Local and worktree composers never offer the hidden
+ * provider-cloud drivers; a Cloud composer offers only the selected cloud provider's models.
+ * Without a filter, an existing selection on a cloud provider keeps its cloud picker.
+ */
+export interface ModelOptionsEnvFilter {
+  readonly workspaceMode?: "local" | "worktree" | "cloud" | undefined;
+  readonly cloudProviderDriver?: string | undefined;
+}
+
+/**
  * The models a thread may switch to, as apps/mobile's buildModelOptions lists them: providers the
  * policy allows, enabled for the project, installed and signed in; hidden models left out unless
  * selected; each provider's saved order. The current selection is always listed.
@@ -76,17 +88,23 @@ export function buildModelOptions(
   config: ServerConfig | null,
   current: ModelSelection | null,
   projectId: ProjectId | null,
+  envFilter?: ModelOptionsEnvFilter,
 ): ReadonlyArray<ModelOption> {
-  if (config === null) return computeModelOptions(config, current, projectId);
+  if (config === null) return computeModelOptions(config, current, projectId, envFilter);
   let byArguments = modelOptionsCache.get(config);
   if (!byArguments) {
     byArguments = new Map();
     modelOptionsCache.set(config, byArguments);
   }
-  const key = JSON.stringify([current?.instanceId ?? null, current?.model ?? null, projectId]);
+  const key = JSON.stringify([
+    current?.instanceId ?? null,
+    current?.model ?? null,
+    projectId,
+    envFilter ?? null,
+  ]);
   let options = byArguments.get(key);
   if (!options) {
-    options = computeModelOptions(config, current, projectId);
+    options = computeModelOptions(config, current, projectId, envFilter);
     byArguments.set(key, options);
   }
   return options;
@@ -101,8 +119,26 @@ function computeModelOptions(
   config: ServerConfig | null,
   current: ModelSelection | null,
   projectId: ProjectId | null,
+  envFilter?: ModelOptionsEnvFilter,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
+  const currentProvider = current
+    ? config?.providers.find((candidate) => candidate.instanceId === current.instanceId)
+    : undefined;
+  // "local" hides cloud drivers; a driver kind (or null for any cloud) offers only cloud drivers.
+  const cloudFilter: string | null =
+    envFilter?.workspaceMode === "cloud"
+      ? (envFilter.cloudProviderDriver ?? null)
+      : envFilter !== undefined
+        ? "local"
+        : currentProvider !== undefined && isProviderCloudProvider(currentProvider)
+          ? currentProvider.driver
+          : "local";
+  const matchesCloudFilter = (provider: Provider): boolean =>
+    cloudFilter === "local"
+      ? !isProviderCloudProvider(provider)
+      : isProviderCloudProvider(provider) &&
+        (cloudFilter === null || provider.driver === cloudFilter);
   const usable = (provider: Provider) =>
     (!isProviderDriverKind(provider.driver) ||
       isManagedDriverAllowed(config?.managedPolicy, provider.driver)) &&
@@ -114,7 +150,7 @@ function computeModelOptions(
     !(provider.driver === "antigravity" && provider.availability === "unavailable");
 
   for (const provider of config?.providers ?? []) {
-    if (!usable(provider)) continue;
+    if (!matchesCloudFilter(provider) || !usable(provider)) continue;
     const providerLabel = resolveProviderInstanceDisplayName({
       instanceId: provider.instanceId,
       driver: provider.driver,

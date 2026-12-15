@@ -1,6 +1,5 @@
 import {
   CodexSettings,
-  defaultInstanceIdForDriver,
   ProviderDriverKind,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
@@ -19,10 +18,7 @@ import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
-import {
-  ProviderAdapterDriverCreateError,
-  type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
@@ -41,9 +37,8 @@ import { confirmPendingEnvDelivery } from "../../peer/handoff/CloudEnvRelay.ts";
 
 export const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
 export const CODEX_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("codex");
-export const CODEX_CLOUD_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CODEX_CLOUD_DRIVER_KIND);
 
-export const CodexCloudProviderCapabilitiesV2 = {
+const CodexCloudProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
@@ -815,18 +810,3 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
     }),
   });
 });
-
-export const makeCodexCloudAdapterV2Driver = {
-  create: (input: ProviderAdapterDriverCreateInput<CodexSettings>) =>
-    createCodexCloudAdapterV2(input).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderAdapterDriverCreateError({
-            driver: CODEX_CLOUD_DRIVER_KIND,
-            instanceId: input.instanceId,
-            detail: "Failed to create the Codex cloud orchestration adapter.",
-            cause,
-          }),
-      ),
-    ),
-};

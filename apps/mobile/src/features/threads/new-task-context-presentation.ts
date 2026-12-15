@@ -5,9 +5,10 @@ import { resolveSendEnvMode } from "@t3tools/shared/projectSettings";
 import { msg, select, part } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+import { providerCloudVendorLabel } from "../../lib/providerCloud";
 import type { ComposerDraftWorkspaceSelection } from "../../state/use-composer-drafts";
 
-type WorkspaceMode = "local" | "worktree";
+type WorkspaceMode = "local" | "worktree" | "cloud";
 
 export function resolveNewTaskWorkspaceSelection(input: {
   readonly selection: ComposerDraftWorkspaceSelection | undefined;
@@ -35,9 +36,15 @@ export function resolveNewTaskWorkspaceLabel(
   input: {
     readonly workspaceMode: WorkspaceMode;
     readonly worktreePath: string | null;
+    readonly cloudProviderDriver?: string | undefined;
   },
   resolve: MessageResolver = m,
 ): string {
+  if (input.workspaceMode === "cloud") {
+    return input.cloudProviderDriver === undefined
+      ? resolve(msg("Cloud"))
+      : resolve(msg`${{ vendor: providerCloudVendorLabel(input.cloudProviderDriver) }} cloud`);
+  }
   if (input.workspaceMode === "worktree") {
     return resolve(msg("New worktree"));
   }
@@ -118,7 +125,7 @@ export function resolveNewTaskBranchLabel(
     return resolve(msg("Choose branch"));
   }
 
-  if (input.workspaceMode === "local") {
+  if (input.workspaceMode === "local" || input.workspaceMode === "cloud") {
     return input.branchName;
   }
 
@@ -165,6 +172,7 @@ export function fillNewTaskWorkspaceBranch(input: {
   readonly worktreeDefaultSettled: boolean;
 }): ComposerDraftWorkspaceSelection {
   const { selection } = input;
+  if (selection.mode === "cloud") return selection;
   if (selection.branch !== null) return selection;
   if (selection.mode === "worktree") {
     // The default may only exist as origin/<default>, so search remote refs too.

@@ -62,6 +62,19 @@ and permission claims match what the protocol can enforce.
 - **Reject conversation rollback before touching files** when the provider cannot roll back its
   conversation (see [checkpoints](./01_architecture.md#turn-completion-and-checkpoints)).
 
+## Provider-cloud drivers
+
+Codex, Claude Code, and Antigravity can also run a thread on the provider's own cloud. Each is a
+hidden child driver of its local driver (`parentDriver` set, `executionLocation: "provider-cloud"`),
+reusing the local CLI, sign-in, and settings instead of owning credentials of its own. Clients hide
+these drivers from local pickers and provider settings; a Cloud composer offers only the selected
+cloud provider's models. Capabilities are declared honestly: no checkpoints, rollback, steering, or
+approvals the vendor cloud cannot enforce, and no live stream where the vendor exposes none (Claude
+Code cloud progress lives on claude.ai; Antigravity remote progress in T3's terminal panel).
+
+In contracts and code this is always **provider-cloud**. Bare "cloud" means T3 Connect's relay
+([T3 Connect](./06_t3-connect.md)); user-facing copy may say "Cloud" for the workspace mode.
+
 ## Process, setup, and security boundaries
 
 - **Health checks must stay passive.** Background status and model probes must never open a session

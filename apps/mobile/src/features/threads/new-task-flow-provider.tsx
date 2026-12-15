@@ -13,6 +13,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
   EnvironmentId,
   ModelSelection,
+  ProviderDriverKind,
   ProviderOptionSelection,
   RuntimeMode,
   ServerProvider,
@@ -21,6 +22,7 @@ import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
+  ProviderDriverKind as ProviderDriverKindSchema,
   repositoryGroupingKeyOf,
   ThreadId,
 } from "@t3tools/contracts";
@@ -124,7 +126,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useConnectionsReady, useWorkspaceEnvironments } from "../../state/workspace";
 
-type WorkspaceMode = "local" | "worktree";
+type WorkspaceMode = "local" | "worktree" | "cloud";
 
 export function branchBadgeLabel(
   input: {
@@ -155,6 +157,9 @@ type NewTaskFlowContextValue = {
   readonly selectedProjectKey: string | null;
   readonly selectedModelKey: string | null;
   readonly workspaceMode: WorkspaceMode;
+  /** The vendor cloud the draft runs on when `workspaceMode` is "cloud". */
+  readonly cloudProviderDriver: ProviderDriverKind;
+  readonly setCloudProviderDriver: (driverKind: ProviderDriverKind) => void;
   readonly isGitRepo: boolean;
   readonly isGitRepoKnown: boolean;
   /** The project tracks a Git folder, so a worktree is possible without a Git project folder. */
@@ -440,6 +445,8 @@ export function NewTaskFlowProvider(
     });
   const workspaceSelection = resolveWorkspaceSelection(selectedProjectDraft.workspaceSelection);
   const workspaceMode = workspaceSelection.mode;
+  const cloudProviderDriver =
+    workspaceSelection.cloudProviderDriver ?? ProviderDriverKindSchema.make("codex-cloud");
   const selectedBranchName = workspaceSelection.branch;
   const selectedWorktreePath = workspaceSelection.worktreePath;
   // A new worktree does not exist yet, so the project root stands in for it.
@@ -492,6 +499,8 @@ export function NewTaskFlowProvider(
     draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
     undefined,
     selectedProject?.id ?? null,
+    false,
+    { workspaceMode, cloudProviderDriver },
   );
 
   const selectedDefaultModel = resolveNewTaskModelSelection({
@@ -512,20 +521,34 @@ export function NewTaskFlowProvider(
     projectId: selectedProject?.id ?? null,
     now: modelSelectionNow,
   }).selection;
-  const selectedModelKey = selectedModel
-    ? `${selectedModel.instanceId}:${selectedModel.model}`
+  // A Cloud draft runs on the selected cloud provider's models only; a stale local
+  // draft, project-default or sticky pick falls back to that provider's default model.
+  const cloudModelSelection =
+    workspaceMode === "cloud" &&
+    selectedModel !== null &&
+    !modelOptions.some(
+      (option) =>
+        option.selection.instanceId === selectedModel.instanceId &&
+        option.selection.model === selectedModel.model,
+    )
+      ? (modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
+        modelOptions[0]?.selection ??
+        null)
+      : selectedModel;
+  const selectedModelKey = cloudModelSelection
+    ? `${cloudModelSelection.instanceId}:${cloudModelSelection.model}`
     : null;
 
   const selectedModelOption =
     modelOptions.find(
       (option) =>
-        selectedModel &&
-        option.selection.instanceId === selectedModel.instanceId &&
-        option.selection.model === selectedModel.model,
+        cloudModelSelection &&
+        option.selection.instanceId === cloudModelSelection.instanceId &&
+        option.selection.model === cloudModelSelection.model,
     ) ?? null;
   const selectedProviderStatus =
     selectedEnvironmentServerConfig?.providers.find(
-      (provider) => provider.instanceId === selectedModel?.instanceId,
+      (provider) => provider.instanceId === cloudModelSelection?.instanceId,
     ) ?? null;
   const setSelectedModelKey = (
     key: string | null,
@@ -548,15 +571,15 @@ export function NewTaskFlowProvider(
     setStickyComposerModelSelection(selection);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
-    if (!selectedModel || !selectedProjectDraftKey) {
+    if (!cloudModelSelection || !selectedProjectDraftKey) {
       return;
     }
-    rememberModelOptions(selectedModel.instanceId, selectedModel.model, options ?? []);
+    rememberModelOptions(cloudModelSelection.instanceId, cloudModelSelection.model, options ?? []);
     const nextSelection: ModelSelection = options
-      ? { ...selectedModel, options }
+      ? { ...cloudModelSelection, options }
       : {
-          instanceId: selectedModel.instanceId,
-          model: selectedModel.model,
+          instanceId: cloudModelSelection.instanceId,
+          model: cloudModelSelection.model,
         };
     updateComposerDraftSettings(selectedProjectDraftKey, {
       modelSelection: nextSelection,
@@ -738,13 +761,35 @@ export function NewTaskFlowProvider(
       workspaceSelection: {
         mode,
         branch: mode === "local" ? localSelection.branch : selectedBranchName,
-        worktreePath: mode === "local" ? localSelection.worktreePath : selectedWorktreePath,
+        worktreePath:
+          mode === "local"
+            ? localSelection.worktreePath
+            : mode === "cloud"
+              ? null
+              : selectedWorktreePath,
+        ...(mode === "cloud" ? { cloudProviderDriver } : {}),
         ...(draftStartFromOrigin !== undefined ? { startFromOrigin: draftStartFromOrigin } : {}),
         ...(draftRepositories !== undefined ? { repositories: draftRepositories } : {}),
         // Refs have not named the current branch yet; the selection follows it.
         ...(mode === "local" && localSelection.awaitsCurrentBranch
           ? { followsCurrentCheckout: true }
           : {}),
+      },
+    });
+  };
+
+  const setCloudProviderDriver = (driverKind: ProviderDriverKind) => {
+    if (!selectedProjectDraftKey) {
+      return;
+    }
+    updateComposerDraftSettings(selectedProjectDraftKey, {
+      workspaceSelection: {
+        mode: "cloud",
+        cloudProviderDriver: driverKind,
+        branch: selectedBranchName,
+        worktreePath: null,
+        ...(draftStartFromOrigin !== undefined ? { startFromOrigin: draftStartFromOrigin } : {}),
+        ...(draftRepositories !== undefined ? { repositories: draftRepositories } : {}),
       },
     });
   };
@@ -756,6 +801,9 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, {
       workspaceSelection: {
         mode: workspaceMode,
+        ...(workspaceSelection.cloudProviderDriver !== undefined
+          ? { cloudProviderDriver: workspaceSelection.cloudProviderDriver }
+          : {}),
         branch: branch.name,
         worktreePath: resolveNewTaskBranchWorktreePath({
           workspaceMode,
@@ -775,6 +823,9 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, {
       workspaceSelection: {
         mode: workspaceMode,
+        ...(workspaceSelection.cloudProviderDriver !== undefined
+          ? { cloudProviderDriver: workspaceSelection.cloudProviderDriver }
+          : {}),
         branch: selectedBranchName,
         worktreePath: selectedWorktreePath,
         startFromOrigin: value,
@@ -837,12 +888,23 @@ export function NewTaskFlowProvider(
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
     const text = trimMessageText(draft.text);
+    const resolvedWorkspaceSelection = resolveWorkspaceSelection(draft.workspaceSelection);
+    const selectableDraftModel = resolveSelectableModelSelection(
+      selectedEnvironmentServerConfig,
+      draft.modelSelection ?? null,
+      selectedProject.id,
+    );
+    // A Cloud draft sends a model from the selected cloud provider, never a stale local pick.
     const draftModelSelection =
-      resolveSelectableModelSelection(
-        selectedEnvironmentServerConfig,
-        draft.modelSelection ?? null,
-        selectedProject.id,
-      ) ?? selectedModel;
+      resolvedWorkspaceSelection.mode === "cloud" &&
+      selectableDraftModel !== null &&
+      !modelOptions.some(
+        (option) =>
+          option.selection.instanceId === selectableDraftModel.instanceId &&
+          option.selection.model === selectableDraftModel.model,
+      )
+        ? cloudModelSelection
+        : (selectableDraftModel ?? cloudModelSelection);
     if ((text.length === 0 && draft.attachments.length === 0) || !draftModelSelection) {
       return null;
     }
@@ -878,6 +940,13 @@ export function NewTaskFlowProvider(
         projectTitle: selectedProject.title,
         projectCwd: selectedProject.workspaceRoot,
         workspaceMode: mode,
+        ...(mode === "cloud"
+          ? {
+              cloudProviderDriver:
+                workspaceSelection.cloudProviderDriver ??
+                ProviderDriverKindSchema.make("codex-cloud"),
+            }
+          : {}),
         ...(mode === "worktree" && workspaceSelection?.pullRequestReference
           ? { pullRequestReference: workspaceSelection.pullRequestReference }
           : {}),
@@ -991,6 +1060,8 @@ export function NewTaskFlowProvider(
     selectedProjectKey,
     selectedModelKey,
     workspaceMode,
+    cloudProviderDriver,
+    setCloudProviderDriver,
     isGitRepo,
     isGitRepoKnown: knownIsGitRepo !== null,
     tracksGitRepositories,
@@ -1019,7 +1090,7 @@ export function NewTaskFlowProvider(
     linkedEnvironments,
     isScratchDraft,
     modelOptions,
-    selectedModel,
+    selectedModel: cloudModelSelection,
     selectedModelOption,
     selectedProviderStatus,
     providerGroups,

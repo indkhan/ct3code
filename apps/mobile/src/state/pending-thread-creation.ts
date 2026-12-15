@@ -171,7 +171,15 @@ export function pendingThreadCreationShell(
     return null;
   }
   return sharedPendingThreadCreationShell(
-    { ...message, modelSelection, creation },
+    {
+      ...message,
+      modelSelection,
+      // The shared shell only distinguishes worktree from root; a cloud launch lists as root.
+      creation: {
+        ...creation,
+        workspaceMode: creation.workspaceMode === "cloud" ? "local" : creation.workspaceMode,
+      },
+    },
     deriveUnsentThreadTitle(message, resolve),
   );
 }

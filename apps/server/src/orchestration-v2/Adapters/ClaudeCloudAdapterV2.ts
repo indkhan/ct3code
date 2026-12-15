@@ -1,6 +1,5 @@
 import {
   ClaudeSettings,
-  defaultInstanceIdForDriver,
   ProviderDriverKind,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
@@ -15,10 +14,7 @@ import {
   makeProviderFailureTurnItem,
 } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import {
-  ProviderAdapterDriverCreateError,
-  type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -43,13 +39,11 @@ import {
 
 export const CLAUDE_CLOUD_DRIVER_KIND = ProviderDriverKind.make("claude-cloud");
 export const CLAUDE_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("claudeAgent");
-export const CLAUDE_CLOUD_DEFAULT_INSTANCE_ID =
-  defaultInstanceIdForDriver(CLAUDE_CLOUD_DRIVER_KIND);
 
 /** How often a running Claude cloud turn asks origin whether its branch moved. */
-export const CLAUDE_CLOUD_POLL_MS = 15_000;
+const CLAUDE_CLOUD_POLL_MS = 15_000;
 
-export const ClaudeCloudProviderCapabilitiesV2 = {
+const ClaudeCloudProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
@@ -149,7 +143,7 @@ export const ClaudeCloudProviderCapabilitiesV2 = {
   parentDriver: CLAUDE_CLOUD_PARENT_DRIVER,
 } satisfies OrchestrationV2ProviderCapabilities;
 
-export class ClaudeCloudLaunchError extends Schema.TaggedError<ClaudeCloudLaunchError>()(
+class ClaudeCloudLaunchError extends Schema.TaggedError<ClaudeCloudLaunchError>()(
   "ClaudeCloudLaunchError",
   {
     message: Schema.String,
@@ -1060,21 +1054,3 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
     }),
   });
 });
-
-export const makeClaudeCloudAdapterV2Driver = {
-  create: (
-    input: ProviderAdapterDriverCreateInput<ClaudeSettings>,
-    options?: ClaudeCloudAdapterV2Options,
-  ) =>
-    createClaudeCloudAdapterV2(input, options).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderAdapterDriverCreateError({
-            driver: CLAUDE_CLOUD_DRIVER_KIND,
-            instanceId: input.instanceId,
-            detail: "Failed to create the Claude cloud orchestration adapter.",
-            cause,
-          }),
-      ),
-    ),
-};

@@ -5,6 +5,10 @@ clients control it over authenticated RPC. A remote client must never substitute
 provider credentials, or machine state for the environment's. The desktop app bundles a server,
 but its renderer follows the same boundary.
 
+Provider-cloud threads (`executionLocation: "provider-cloud"`) are the one deliberate exception:
+the environment's server stays the control plane, but the agent runs on the provider's cloud from
+a pushed branch snapshot, and results return as that branch. See [providers](./03_providers.md).
+
 ## Ownership boundaries
 
 - **Server (`apps/server`).** Owns provider processes, terminals, Git, checkpoints, durable state,

@@ -61,6 +61,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "forwardEnvToProviderCloud",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
   ],
@@ -393,6 +394,19 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       onPress={() => write({ responseStreamingMode: choice.mode })}
                     />
                   ))}
+                </SettingsSection>
+                <SettingsSection title={gt`Cloud sessions`}>
+                  <SettingsSwitchRow
+                    icon="cloud"
+                    label={gt`Forward .env files to cloud sessions`}
+                    subtitle={managedSubtitle(
+                      "forwardEnvToProviderCloud",
+                      gt`New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.`,
+                    )}
+                    value={uniform("forwardEnvToProviderCloud")}
+                    disabled={disabledFor("forwardEnvToProviderCloud")}
+                    onValueChange={(value) => write({ forwardEnvToProviderCloud: value })}
+                  />
                 </SettingsSection>
                 <SettingsSection title={gt`Preview browser`}>
                   <SettingsSwitchRow

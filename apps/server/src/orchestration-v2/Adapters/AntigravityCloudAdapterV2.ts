@@ -1,7 +1,6 @@
 import {
   AntigravitySettings,
   DEFAULT_TERMINAL_ID,
-  defaultInstanceIdForDriver,
   ProviderDriverKind,
   TERMINAL_BRACKETED_PASTE_END,
   TERMINAL_BRACKETED_PASTE_START,
@@ -22,10 +21,7 @@ import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
-import {
-  ProviderAdapterDriverCreateError,
-  type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
@@ -50,9 +46,6 @@ import { cloudBranchAdvanced, parseLsRemoteRefs, stripAnsiCodes } from "./Claude
 
 export const ANTIGRAVITY_CLOUD_DRIVER_KIND = ProviderDriverKind.make("antigravity-cloud");
 export const ANTIGRAVITY_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("antigravity");
-export const ANTIGRAVITY_CLOUD_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(
-  ANTIGRAVITY_CLOUD_DRIVER_KIND,
-);
 
 /**
  * The live `agy --remote-agent` TUI runs in the thread's default terminal session, so the
@@ -61,7 +54,7 @@ export const ANTIGRAVITY_CLOUD_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(
 export const ANTIGRAVITY_CLOUD_TERMINAL_ID = DEFAULT_TERMINAL_ID;
 
 /** How often a running Antigravity remote turn asks origin whether its branch moved. */
-export const ANTIGRAVITY_CLOUD_POLL_MS = 15_000;
+const ANTIGRAVITY_CLOUD_POLL_MS = 15_000;
 
 export const AntigravityCloudProviderCapabilitiesV2 = {
   sessions: {
@@ -249,7 +242,7 @@ export function parseAntigravityConversationId(output: string): string | null {
 }
 
 /** Footer text the remote TUI shows while its prompt accepts input. */
-export const ANTIGRAVITY_CLOUD_READY_MARKERS = ["? for shortcuts", "esc to cancel"] as const;
+const ANTIGRAVITY_CLOUD_READY_MARKERS = ["? for shortcuts", "esc to cancel"] as const;
 
 const FIRST_RUN_PATTERN = /data sharing|terms of service|choose (?:a |your )?theme/iu;
 
@@ -1132,21 +1125,3 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
     });
   },
 );
-
-export const makeAntigravityCloudAdapterV2Driver = {
-  create: (
-    input: ProviderAdapterDriverCreateInput<AntigravitySettings>,
-    options?: AntigravityCloudAdapterV2Options,
-  ) =>
-    createAntigravityCloudAdapterV2(input, options).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderAdapterDriverCreateError({
-            driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
-            instanceId: input.instanceId,
-            detail: "Failed to create the Antigravity remote orchestration adapter.",
-            cause,
-          }),
-      ),
-    ),
-};

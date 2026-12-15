@@ -13,6 +13,7 @@ import {
   ModelSelection,
   OrchestrationMessageContext,
   ProjectId,
+  ProviderDriverKind,
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
@@ -50,7 +51,8 @@ const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
   projectTitle: Schema.optional(Schema.String),
   projectCwd: Schema.optional(Schema.String),
-  workspaceMode: Schema.Literals(["local", "worktree"]),
+  workspaceMode: Schema.Literals(["local", "worktree", "cloud"]),
+  cloudProviderDriver: Schema.optional(ProviderDriverKind),
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   startFromOrigin: Schema.optional(Schema.Boolean),
@@ -86,7 +88,9 @@ export interface QueuedThreadCreation {
   readonly projectId: ProjectIdType;
   readonly projectTitle?: string;
   readonly projectCwd?: string;
-  readonly workspaceMode: "local" | "worktree";
+  readonly workspaceMode: "local" | "worktree" | "cloud";
+  /** The vendor cloud driver when `workspaceMode` is "cloud". */
+  readonly cloudProviderDriver?: import("@t3tools/contracts").ProviderDriverKind;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly startFromOrigin?: boolean;

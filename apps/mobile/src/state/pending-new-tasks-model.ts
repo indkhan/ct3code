@@ -49,7 +49,7 @@ function composerDraftHasUserContent(draft: ComposerDraft): boolean {
 /** A project's new-task defaults, as useNewTaskProjectDefaults resolves them. */
 export interface PendingDraftProjectDefaults {
   readonly canChooseWorkspace: boolean;
-  readonly defaultMode: "local" | "worktree";
+  readonly defaultMode: "local" | "worktree" | "cloud";
   readonly defaultModeSettled: boolean;
 }
 

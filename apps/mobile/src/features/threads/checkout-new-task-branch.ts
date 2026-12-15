@@ -22,7 +22,7 @@ const VCS_REF_QUERY_MAX_LENGTH = 256;
 export async function checkoutNewTaskBranch<E>(input: {
   readonly branch: VcsRef;
   readonly project: Pick<EnvironmentProject, "environmentId" | "workspaceRoot"> | null;
-  readonly workspaceMode: "local" | "worktree";
+  readonly workspaceMode: "local" | "worktree" | "cloud";
   readonly readRefs: (request: {
     readonly environmentId: EnvironmentProject["environmentId"];
     readonly input: VcsListRefsInput;
@@ -39,7 +39,7 @@ export async function checkoutNewTaskBranch<E>(input: {
       ),
     );
   }
-  if (input.workspaceMode === "worktree") return AsyncResult.success(input.branch);
+  if (input.workspaceMode !== "local") return AsyncResult.success(input.branch);
 
   // The picked ref's current flag, remote refs' missing worktrees and historical
   // thread metadata can all be stale, so Git is asked again before choosing.

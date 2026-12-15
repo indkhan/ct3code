@@ -54,6 +54,9 @@ import {
   useLinkedPullRequestLines,
 } from "../LinkedPullRequestList";
 import { useLinkedPullRequestActions } from "../useLinkedPullRequestActions";
+import { useProviderCloudActions } from "../useProviderCloudActions";
+import { providerCloudShowsMarkDone, providerCloudVendorLabel } from "../../../lib/providerCloud";
+import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
 type GitOverviewSheetProps = StaticScreenProps<
   {
@@ -113,6 +116,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   });
   const gitState = useSelectedThreadGitState(repository);
   const gitActions = useSelectedThreadGitActions(repository);
+  const cloudActions = useProviderCloudActions(repository === undefined ? selectedThread : null);
   const { canWriteSourceControl, canChangeThreadBranch } = gitActions;
 
   const gitStatus = useEnvironmentQuery(
@@ -465,6 +469,56 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
               disabled={!canWriteSourceControl || busy || !isRepo}
               onPress={() => void gitActions.onPullSelectedThreadBranch()}
             />
+          ) : null}
+        </ListSection>
+      ) : null}
+
+      {repository === undefined &&
+      (cloudActions.providerCloud !== undefined || cloudActions.moveDriver !== undefined) ? (
+        <ListSection title={gt`Cloud`}>
+          {cloudActions.providerCloud === undefined && cloudActions.moveDriver !== undefined ? (
+            <ListRow
+              icon="cloud"
+              label={
+                cloudActions.moveDriver === "antigravity-cloud"
+                  ? gt`Move to Antigravity remote`
+                  : gt`Move to ${{ vendor: providerCloudVendorLabel(cloudActions.moveDriver) }} cloud`
+              }
+              disabled={!cloudActions.canMove || cloudActions.pending !== null}
+              onPress={() => cloudActions.run("move")}
+            />
+          ) : null}
+          {cloudActions.providerCloud !== undefined ? (
+            <>
+              {providerCloudShowsMarkDone(cloudActions.providerCloud.providerDriver) ? (
+                <ListRow
+                  icon="arrow.clockwise"
+                  label={gt`Refresh / Mark done`}
+                  disabled={!cloudActions.canMarkDone || cloudActions.pending !== null}
+                  onPress={() => cloudActions.run("markDone")}
+                />
+              ) : null}
+              <ListRow
+                icon="arrow.down.circle"
+                label={gt`Bring back`}
+                disabled={!cloudActions.canBringBack || cloudActions.pending !== null}
+                onPress={() => cloudActions.run("bringBack")}
+              />
+              <ListRow
+                icon="arrow.up.right.circle"
+                label={gt`Open ${select({ term }, { mr: "MR", cr: "CR", other: "PR" })}`}
+                disabled={cloudActions.prUrl === null}
+                onPress={() => {
+                  if (cloudActions.prUrl !== null) void tryOpenExternalUrl(cloudActions.prUrl);
+                }}
+              />
+              {cloudActions.providerCloud.envFilesDelivered !== undefined &&
+              cloudActions.providerCloud.envFilesDelivered.length > 0 ? (
+                <Text selectable textRole="footnote" className="p-4 text-foreground-muted">
+                  {gt`Env files sent: ${{ files: cloudActions.providerCloud.envFilesDelivered.join(", ") }}`}
+                </Text>
+              ) : null}
+            </>
           ) : null}
         </ListSection>
       ) : null}

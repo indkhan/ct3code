@@ -551,6 +551,9 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
           ? {
               workspaceSelection: {
                 mode: queuedMessage.creation.workspaceMode,
+                ...(queuedMessage.creation.cloudProviderDriver !== undefined
+                  ? { cloudProviderDriver: queuedMessage.creation.cloudProviderDriver }
+                  : {}),
                 branch: queuedMessage.creation.branch,
                 worktreePath: queuedMessage.creation.worktreePath,
                 pullRequestReference: queuedMessage.creation.pullRequestReference,
@@ -1228,6 +1231,9 @@ export function createThreadOutboxDelivery(): {
         runtimeMode: sendSettings.runtimeMode,
         interactionMode: sendSettings.interactionMode,
         workspaceMode: workspace.workspaceMode,
+        ...(workspace.cloudProviderDriver === undefined
+          ? {}
+          : { cloudProviderDriver: workspace.cloudProviderDriver }),
         branch: workspace.branch,
         worktreePath: workspace.worktreePath,
         startFromOrigin: workspace.startFromOrigin ?? false,

@@ -6,6 +6,7 @@ import {
   type ModelSelection,
   type OrchestrationMessageContext,
   type ProjectId,
+  ProviderDriverKind,
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts";
@@ -34,7 +35,9 @@ export interface ProjectThreadStartTurnSpec {
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
-  readonly workspaceMode: "local" | "worktree";
+  readonly workspaceMode: "local" | "worktree" | "cloud";
+  /** The vendor cloud driver when `workspaceMode` is "cloud"; defaults to Codex cloud. */
+  readonly cloudProviderDriver?: ProviderDriverKind;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly startFromOrigin: boolean;
@@ -48,6 +51,7 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
     m,
   );
   const isWorktree = spec.workspaceMode === "worktree";
+  const isCloud = spec.workspaceMode === "cloud";
   return {
     commandId: CommandId.make(spec.commandId),
     creationSource: "mobile" as const,
@@ -71,9 +75,16 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
         runtimeMode: spec.runtimeMode,
         interactionMode: spec.interactionMode,
         branch: spec.branch,
-        worktreePath: isWorktree ? null : spec.worktreePath,
+        worktreePath: isWorktree || isCloud ? null : spec.worktreePath,
         createdAt: spec.createdAt,
       },
+      ...(isCloud
+        ? {
+            prepareProviderCloud: {
+              providerDriver: spec.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+            },
+          }
+        : {}),
       ...(isWorktree
         ? {
             prepareWorktree: {

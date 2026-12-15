@@ -18,6 +18,7 @@ import {
   OrchestrationMessageContext,
   PastedTextAttachmentSource,
   ProjectId,
+  ProviderDriverKind,
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
@@ -80,7 +81,9 @@ const QueuedNewChat = Schema.Struct({
   projectId: ProjectId,
   projectTitle: Schema.String,
   projectCwd: Schema.String,
-  workspaceMode: Schema.Literals(["local", "worktree"]),
+  workspaceMode: Schema.Literals(["local", "worktree", "cloud"]),
+  /** The vendor cloud driver when `workspaceMode` is "cloud". */
+  cloudProviderDriver: Schema.optional(ProviderDriverKind),
   /** The checkout's branch, or a new worktree's base; null takes HEAD. */
   branch: Schema.NullOr(Schema.String),
   startFromOrigin: Schema.Boolean,
@@ -189,7 +192,8 @@ export function withLaunchingThreads(
             creation: {
               projectId: chat.projectId,
               branch: chat.branch,
-              workspaceMode: chat.workspaceMode,
+              // The shared shell only distinguishes worktree from root; a cloud launch lists as root.
+              workspaceMode: chat.workspaceMode === "cloud" ? "local" : chat.workspaceMode,
               worktreePath: null,
             },
           },
@@ -338,6 +342,7 @@ async function deliver(chat: QueuedNewChat) {
     const workspace = await pullRequestWorkspace(chat);
     if (workspace === null) return;
     const isWorktree = workspace.workspaceMode === "worktree";
+    const isCloud = workspace.workspaceMode === "cloud";
     const result = await runAtomCommand(
       appAtomRegistry,
       threadEnvironment.startTurn,
@@ -366,9 +371,17 @@ async function deliver(chat: QueuedNewChat) {
               runtimeMode: chat.runtimeMode,
               interactionMode: chat.interactionMode,
               branch: workspace.branch,
-              worktreePath: workspace.worktreePath,
+              worktreePath: isCloud ? null : workspace.worktreePath,
               createdAt: chat.createdAt,
             },
+            ...(isCloud
+              ? {
+                  prepareProviderCloud: {
+                    providerDriver:
+                      chat.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+                  },
+                }
+              : {}),
             ...(isWorktree
               ? {
                   prepareWorktree: {

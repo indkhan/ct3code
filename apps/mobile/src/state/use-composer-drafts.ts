@@ -12,6 +12,7 @@ import {
   OrchestrationMessageContext,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   ProjectId as ProjectIdSchema,
+  ProviderDriverKind as ProviderDriverKindSchema,
   ProviderInteractionMode as ProviderInteractionModeSchema,
   ProviderOptionSelection as ProviderOptionSelectionSchema,
   RuntimeMode as RuntimeModeSchema,
@@ -513,7 +514,9 @@ export interface ComposerDraftContent {
 }
 
 export interface ComposerDraftWorkspaceSelection {
-  readonly mode: "local" | "worktree";
+  readonly mode: "local" | "worktree" | "cloud";
+  /** The vendor cloud this draft runs on when `mode` is "cloud". */
+  readonly cloudProviderDriver?: import("@t3tools/contracts").ProviderDriverKind;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly startFromOrigin?: boolean;
@@ -542,7 +545,8 @@ export type ComposerDraftSettingsUpdate = Pick<
 >;
 
 const ComposerDraftWorkspaceSelectionSchema = Schema.Struct({
-  mode: Schema.Literals(["local", "worktree"]),
+  mode: Schema.Literals(["local", "worktree", "cloud"]),
+  cloudProviderDriver: Schema.optional(ProviderDriverKindSchema),
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   startFromOrigin: Schema.optional(Schema.Boolean),

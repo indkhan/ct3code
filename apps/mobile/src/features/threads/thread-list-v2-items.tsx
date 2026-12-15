@@ -35,6 +35,7 @@ import {
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
+  ProviderDriverKind,
   type ThreadGroup,
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -124,6 +125,19 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { threadCanArchive } from "../home/threadArchive";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { threadHandoffEnvironment } from "../../state/threadHandoff";
+import {
+  cloudDriverForLocalDriverKind,
+  providerCloudShowsMarkDone,
+  providerCloudVendorLabel,
+  pullRequestUrlForBranch,
+} from "../../lib/providerCloud";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   threadListV2ShowMoreAccessibilityLabel,
@@ -1555,13 +1569,94 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     },
     m,
   );
-  const rowAccessibilityLabel =
-    hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+  const rowAccessibilityLabel = [
+    baseAccessibilityLabel,
+    hostPressure?.title,
+    thread.providerCloud !== undefined ? gt`Cloud thread` : null,
+  ]
+    .filter((part): part is string => part !== null && part !== undefined)
+    .join(", ");
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
+  const moveToCloudCommand = useAtomCommand(threadHandoffEnvironment.moveToCloud, {
+    reportFailure: false,
+  });
+  const bringBackFromCloudCommand = useAtomCommand(threadHandoffEnvironment.bringBackFromCloud, {
+    reportFailure: false,
+  });
+  const markCloudDoneCommand = useAtomCommand(threadHandoffEnvironment.markCloudDone, {
+    reportFailure: false,
+  });
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(thread.environmentId),
+  );
+  const canBringBackFromCloud = useAtomValue(
+    threadHandoffEnvironment.bringBackFromCloud.permissionAtom(thread.environmentId),
+  );
+  const canMarkCloudDone = useAtomValue(
+    threadHandoffEnvironment.markCloudDone.permissionAtom(thread.environmentId),
+  );
+  const cloudMoveDriver =
+    thread.providerCloud === undefined
+      ? (() => {
+          const cloudDriver = cloudDriverForLocalDriverKind(
+            (props.providers ?? []).find(
+              (candidate) => candidate.instanceId === thread.modelSelection.instanceId,
+            )?.driver,
+          );
+          return cloudDriver !== undefined &&
+            (props.providers ?? []).some(
+              (provider) => provider.driver === cloudDriver && provider.enabled,
+            )
+            ? cloudDriver
+            : undefined;
+        })()
+      : undefined;
+  const cloudPrUrl =
+    thread.providerCloud === undefined
+      ? null
+      : pullRequestUrlForBranch(thread.providerCloud.remoteUrl, thread.providerCloud.branch);
+  const runCloudCommand = useCallback(
+    (action: "move" | "bringBack" | "markDone") => {
+      const command =
+        action === "move"
+          ? moveToCloudCommand
+          : action === "bringBack"
+            ? bringBackFromCloudCommand
+            : markCloudDoneCommand;
+      void command({
+        environmentId: thread.environmentId,
+        input: {
+          threadId: thread.id,
+          ...(action === "move" && cloudMoveDriver !== undefined
+            ? { providerDriver: ProviderDriverKind.make(cloudMoveDriver) }
+            : {}),
+        },
+      }).then((result) => {
+        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+        const error = squashAtomCommandFailure(result);
+        Dialog.alert(
+          action === "move"
+            ? gt`Could not move to the cloud`
+            : action === "bringBack"
+              ? gt`Could not bring this thread back`
+              : gt`Could not mark this cloud turn done`,
+          errorDisplayMessage(error, m) ?? gt`An error occurred.`,
+        );
+      });
+    },
+    [
+      bringBackFromCloudCommand,
+      cloudMoveDriver,
+      gt,
+      m,
+      markCloudDoneCommand,
+      moveToCloudCommand,
+      thread.environmentId,
+      thread.id,
+    ],
+  );
   const handleAcknowledgeWoke = useCallback(() => {
     if (selectionMode) {
       onToggleMultiSelect?.(thread);
@@ -1864,6 +1959,45 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : []),
     ];
     const handOffActions: MenuAction[] = [
+      ...(thread.providerCloud === undefined && cloudMoveDriver !== undefined
+        ? [
+            {
+              id: "move-to-cloud",
+              title:
+                cloudMoveDriver === "antigravity-cloud"
+                  ? gt`Move to Antigravity remote`
+                  : gt`Move to ${{ vendor: providerCloudVendorLabel(cloudMoveDriver) }} cloud`,
+              image: "cloud",
+              attributes: { disabled: !canMoveToCloud },
+            } satisfies MenuAction,
+          ]
+        : []),
+      ...(thread.providerCloud !== undefined
+        ? [
+            ...(providerCloudShowsMarkDone(thread.providerCloud.providerDriver)
+              ? [
+                  {
+                    id: "cloud-mark-done",
+                    title: gt`Refresh / Mark done`,
+                    image: "arrow.clockwise",
+                    attributes: { disabled: !canMarkCloudDone },
+                  } satisfies MenuAction,
+                ]
+              : []),
+            {
+              id: "cloud-bring-back",
+              title: gt`Bring back`,
+              image: "arrow.down.circle",
+              attributes: { disabled: !canBringBackFromCloud },
+            } satisfies MenuAction,
+            {
+              id: "cloud-open-pr",
+              title: gt`Open PR`,
+              image: "arrow.up.right.circle",
+              attributes: { disabled: cloudPrUrl === null },
+            } satisfies MenuAction,
+          ]
+        : []),
       ...(canContinueElsewhere
         ? [
             {
@@ -1958,6 +2092,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     autoSettleMenuItems,
     canShareWithGuest,
     canContinueElsewhere,
+    canMoveToCloud,
+    canBringBackFromCloud,
+    canMarkCloudDone,
+    cloudMoveDriver,
+    cloudPrUrl,
+    thread.providerCloud,
     canMoveWorkspace,
     canTurnIntoProject,
     groupMenuItems,
@@ -2042,6 +2182,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           threadId: thread.id,
         });
       }
+      if (nativeEvent.event === "move-to-cloud") runCloudCommand("move");
+      if (nativeEvent.event === "cloud-bring-back") runCloudCommand("bringBack");
+      if (nativeEvent.event === "cloud-mark-done") runCloudCommand("markDone");
+      if (nativeEvent.event === "cloud-open-pr" && cloudPrUrl !== null) {
+        void tryOpenExternalUrl(cloudPrUrl);
+      }
       if (nativeEvent.event === "delete") handleDelete();
       if (nativeEvent.event === "snooze:custom") {
         setCustomSnoozeOpen(true);
@@ -2083,6 +2229,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
+      runCloudCommand,
+      cloudPrUrl,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,
@@ -2262,7 +2410,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  const hasTopTrailing = Boolean(props.hasQueuedMessages || pinnedRow || hostPressure);
+  const hasTopTrailing = Boolean(
+    props.hasQueuedMessages || pinnedRow || hostPressure || thread.providerCloud !== undefined,
+  );
   const statusNode = pendingSync ? (
     <Text className={cn("text-xs", rowItemContent.tone.time)}>{pendingLabel}</Text>
   ) : showsWoke ? (
@@ -2306,6 +2456,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       topTrailing={
         hasTopTrailing ? (
           <>
+            {thread.providerCloud !== undefined ? (
+              <SymbolView
+                name="cloud"
+                size={12}
+                tintColorClassName={
+                  selected
+                    ? selectedThreadRowColors.mutedIconTintClassName
+                    : rowAppearance.mutedIconTintClassName
+                }
+                type="monochrome"
+              />
+            ) : null}
             {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
             {pinnedRow ? (
               <SymbolView
@@ -2607,6 +2769,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               />
             ) : null}
           </View>
+          {thread.providerCloud !== undefined ? (
+            <SymbolView
+              name="cloud"
+              size={12}
+              tintColorClassName={
+                selected
+                  ? selectedThreadRowColors.mutedIconTintClassName
+                  : rowAppearance.mutedIconTintClassName
+              }
+              type="monochrome"
+            />
+          ) : null}
           {pinnedRow ? (
             <SymbolView
               name="pin"

@@ -10,6 +10,7 @@ import {
   type ModelSelection,
   type ProjectId,
   type ProviderOptionDescriptor,
+  ProviderDriverKind,
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -125,6 +126,17 @@ export function useThreadPicks(ref: ThreadRef | null) {
   const draftProjectId =
     shell === null && draft !== null && draft.threadId === ref?.threadId ? draft.projectId : null;
   const projectId = shell?.projectId ?? draftProjectId;
+  // A new-thread draft in Cloud mode picks only the selected cloud provider's models.
+  const draftEnvFilter =
+    shell === null && draft !== null && draft.threadId === ref?.threadId
+      ? draft.workspaceMode === "cloud"
+        ? {
+            workspaceMode: "cloud" as const,
+            cloudProviderDriver:
+              draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+          }
+        : { workspaceMode: (draft.workspaceMode ?? "local") as "local" | "worktree" }
+      : undefined;
   const project = useAtomValue(
     ref && projectId
       ? environmentProjects.projectAtom({ environmentId: ref.environmentId, projectId })
@@ -137,14 +149,21 @@ export function useThreadPicks(ref: ThreadRef | null) {
           defaultNewThreadModel(config, project),
         )
       : null) ??
-    (draftProjectId ? defaultNewThreadModel(config, project) : null);
-  const options = buildModelOptions(config, selection, projectId);
-  const current = findModelOption(config, options, selection);
+    (draftProjectId ? defaultNewThreadModel(config, project, draftEnvFilter) : null);
+  const options = buildModelOptions(config, selection, projectId, draftEnvFilter);
+  // A Cloud draft whose saved pick is a local model shows the cloud provider's default instead.
+  const effectiveSelection =
+    draftEnvFilter?.workspaceMode === "cloud" &&
+    selection !== null &&
+    findModelOption(config, options, selection) === null
+      ? defaultNewThreadModel(config, project, draftEnvFilter)
+      : selection;
+  const current = findModelOption(config, options, effectiveSelection);
   return {
     config,
     projectId,
     options,
-    selection,
+    selection: effectiveSelection,
     current,
     runtimeMode:
       settings.runtimeMode ??

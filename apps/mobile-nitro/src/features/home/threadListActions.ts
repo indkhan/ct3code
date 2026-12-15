@@ -1,6 +1,10 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { getThreadListV2OrderedSection } from "@t3tools/client-runtime/state/thread-list";
 import {
@@ -12,7 +16,7 @@ import {
 import { canSnooze, resolveCustomSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, ProviderDriverKind } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural } from "gt-i18n";
@@ -41,6 +45,13 @@ import {
 } from "../../state/threads.ts";
 import { alert, chooseOption, confirm, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
+import { t3Platform } from "../../platform/native.ts";
+import { threadHandoffEnvironment } from "../../state/peerLinks.ts";
+import {
+  cloudDriverForLocalDriverKind,
+  pullRequestUrlForBranch,
+  type CloudProviderDriverKind,
+} from "../modelPicker/providerCloud.ts";
 
 // apps/mobile's useThreadListActions, as plain functions: Nitro's list rows call them from
 // native menus and swipes, outside React.
@@ -1635,4 +1646,88 @@ export async function confirmDeleteThreads(
   } finally {
     bulkDeleteInFlight = false;
   }
+}
+
+/** The cloud driver a local thread can move to, when its environment offers that cloud driver. */
+export function cloudMoveDriverForThread(thread: Thread): CloudProviderDriverKind | undefined {
+  if (thread.providerCloud !== undefined) return undefined;
+  const providers =
+    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId)?.providers ?? [];
+  const cloudDriver = cloudDriverForLocalDriverKind(
+    providers.find((provider) => provider.instanceId === thread.modelSelection.instanceId)?.driver,
+  );
+  return cloudDriver !== undefined &&
+    providers.some((provider) => provider.driver === cloudDriver && provider.enabled)
+    ? cloudDriver
+    : undefined;
+}
+
+async function runThreadCloudAction(
+  thread: Thread,
+  action: "move" | "bringBack" | "markDone",
+): Promise<void> {
+  const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };
+  const result =
+    action === "move"
+      ? await runAtomCommand(
+          appAtomRegistry,
+          threadHandoffEnvironment.moveToCloud,
+          {
+            ...target,
+            input: {
+              threadId: thread.id,
+              ...(() => {
+                const moveDriver = cloudMoveDriverForThread(thread);
+                return moveDriver === undefined
+                  ? {}
+                  : { providerDriver: ProviderDriverKind.make(moveDriver) };
+              })(),
+            },
+          },
+          { reportFailure: false },
+        )
+      : action === "bringBack"
+        ? await runAtomCommand(
+            appAtomRegistry,
+            threadHandoffEnvironment.bringBackFromCloud,
+            target,
+            { reportFailure: false },
+          )
+        : await runAtomCommand(appAtomRegistry, threadHandoffEnvironment.markCloudDone, target, {
+            reportFailure: false,
+          });
+  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+  const failure = squashAtomCommandFailure(result);
+  alert(
+    action === "move"
+      ? m(msg("Could not move to the cloud"))
+      : action === "bringBack"
+        ? m(msg("Could not bring this thread back"))
+        : m(msg("Could not mark this cloud turn done")),
+    errorDisplayMessage(failure, m) ?? m(msg("An error occurred.")),
+  );
+}
+
+/** Moves a local thread to its provider's cloud on a pushed snapshot of its checkout. */
+export function moveThreadToCloud(thread: Thread): Promise<void> {
+  return runThreadCloudAction(thread, "move");
+}
+
+/** Fetches a provider-cloud thread's branch into a local worktree. */
+export function bringThreadBackFromCloud(thread: Thread): Promise<void> {
+  return runThreadCloudAction(thread, "bringBack");
+}
+
+/** Completes a provider-cloud turn for good, for turns that push no branch. */
+export function markThreadCloudDone(thread: Thread): Promise<void> {
+  return runThreadCloudAction(thread, "markDone");
+}
+
+/** Opens the host's new-pull-request page for a cloud thread's branch. */
+export function openThreadCloudPullRequest(thread: Thread): void {
+  const url =
+    thread.providerCloud === undefined
+      ? null
+      : pullRequestUrlForBranch(thread.providerCloud.remoteUrl, thread.providerCloud.branch);
+  if (url !== null) void t3Platform().openURL(url);
 }

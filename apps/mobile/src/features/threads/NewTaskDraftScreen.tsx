@@ -13,7 +13,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ThreadId } from "@t3tools/contracts";
+import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -87,6 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
+import { CLOUD_PROVIDER_DRIVER_KINDS, providerCloudVendorLabel } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -113,10 +114,20 @@ const SHORT_DRAFT_VIEWPORT_HEIGHT = 380;
 const HEADING_PROJECT_SLOT = "\uE000";
 
 function NewTaskWorkspaceIcon(props: {
-  readonly workspaceMode: "local" | "worktree";
+  readonly workspaceMode: "local" | "worktree" | "cloud";
   readonly worktreePath: string | null;
   readonly size: number;
 }) {
+  if (props.workspaceMode === "cloud") {
+    return (
+      <SymbolView
+        name="cloud"
+        size={props.size}
+        tintColorClassName="accent-icon-muted"
+        type="monochrome"
+      />
+    );
+  }
   if (props.workspaceMode === "local" && props.worktreePath === null) {
     return (
       <SymbolView
@@ -931,6 +942,7 @@ export function NewTaskDraftScreen(props: {
   );
 
   const startsNewWorktree = flow.workspaceMode === "worktree";
+  const runsInCloud = flow.workspaceMode === "cloud";
   const offersRepositoryChoice =
     startsNewWorktree && (flow.worktreeRepositoryChoices?.length ?? 0) > 0;
   const workspaceControls = (
@@ -939,7 +951,9 @@ export function NewTaskDraftScreen(props: {
         accessibilityHint={
           flow.workspaceMode === "local"
             ? gt`Switches to a new worktree`
-            : gt`Switches to the current checkout`
+            : flow.workspaceMode === "worktree"
+              ? gt`Switches to the cloud`
+              : gt`Switches to the current checkout`
         }
         accessibilityLabel={workspaceLabel}
         disabled={isComposerInteractionLocked || !(flow.isGitRepo || flow.tracksGitRepositories)}
@@ -952,9 +966,40 @@ export function NewTaskDraftScreen(props: {
         )}
         label={workspaceLabel}
         maxWidth="100%"
-        onPress={() => flow.setWorkspaceMode(flow.workspaceMode === "local" ? "worktree" : "local")}
+        onPress={() =>
+          flow.setWorkspaceMode(
+            flow.workspaceMode === "local"
+              ? "worktree"
+              : flow.workspaceMode === "worktree"
+                ? "cloud"
+                : "local",
+          )
+        }
         showChevron={false}
       />
+
+      {runsInCloud ? (
+        <View className="min-w-0 shrink">
+          <ComposerInlineControl
+            accessibilityHint={gt`Chooses the cloud provider`}
+            accessibilityLabel={gt`Cloud provider: ${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }}`}
+            disabled={isComposerInteractionLocked}
+            icon="cloud"
+            label={gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`}
+            maxWidth="100%"
+            onPress={() => {
+              const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
+                flow.cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
+              );
+              const next =
+                CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
+                CLOUD_PROVIDER_DRIVER_KINDS[0]!;
+              flow.setCloudProviderDriver(ProviderDriverKind.make(next));
+            }}
+            showChevron={false}
+          />
+        </View>
+      ) : null}
 
       {offersRepositoryChoice ? (
         <View className="min-w-0 shrink">
@@ -974,7 +1019,7 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       ) : null}
-      {startsNewWorktree && !flow.isGitRepo ? (
+      {runsInCloud ? null : startsNewWorktree && !flow.isGitRepo ? (
         <View className="min-h-8 min-w-0 shrink justify-center px-2">
           <Text className="text-sm text-foreground-muted" numberOfLines={1}>
             <T>Each repository starts from its own default branch</T>
