@@ -196,6 +196,18 @@ export class CloudHandoff extends Context.Service<
     }) => Effect.Effect<CloudStatusResult, ThreadHandoffError>;
     /** Best-effort delete of the thread's temporary cloud branch on origin (skipped when a PR is linked). */
     readonly cleanupCloudBranch: (threadId: ThreadId) => Effect.Effect<void>;
+    /**
+     * Commits the checkout's committed, uncommitted and untracked work (`.env*` strictly out)
+     * as one commit and pushes it to `branch` on origin. Shared with cloud delegation, whose
+     * child starts from the same snapshot a moved thread does.
+     */
+    readonly snapshotAndPush: (input: {
+      readonly cwd: string;
+      readonly branch: string;
+    }) => Effect.Effect<
+      { readonly commit: string; readonly remoteUrl: string | null },
+      ThreadHandoffError
+    >;
     /** Watches for settled/archived/deleted cloud threads and cleans their branches up. */
     readonly start_: () => Effect.Effect<void, never, Scope.Scope>;
   }
@@ -845,6 +857,10 @@ const make = Effect.gen(function* () {
     markCloudTurnDone,
     refreshCloudStatus,
     cleanupCloudBranch,
+    snapshotAndPush: Effect.fn("CloudHandoff.snapshotAndPush")(
+      (input: { readonly cwd: string; readonly branch: string }) =>
+        snapshotAndPush(input.cwd, input.branch),
+    ),
     start_,
   });
 });

@@ -941,6 +941,9 @@ const ProviderCloudLaunchStrategy = Schema.Struct({
   providerDriver: ProviderDriverKind,
   baseRef: Schema.optional(GitRefName),
   branch: Schema.optional(GitRefName),
+  /** Encrypted-env ref already pushed for this child, when not delivered by launch preparation. */
+  envRef: Schema.optional(Schema.String),
+  envFilesDelivered: Schema.optional(Schema.Array(Schema.String)),
 });
 
 const ExistingWorkspaceLaunchStrategies = [

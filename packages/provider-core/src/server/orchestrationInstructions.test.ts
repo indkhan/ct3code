@@ -5,9 +5,30 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
+
+describe("T3 orchestration sections", () => {
+  it("stays under Codex's 4,000-byte entry limit and carries the cloud guidance", () => {
+    for (const sections of [
+      t3CodeOrchestrationSections(),
+      t3CodeOrchestrationSections(false),
+      t3CodeOrchestrationSections(true, { themeRouting: true }),
+      t3CodeOrchestrationSections(false, { themeRouting: true }),
+    ]) {
+      for (const section of sections) {
+        assert.isTrue(Buffer.byteLength(section, "utf8") < 4_000, section.slice(0, 60));
+      }
+      const joined = sections.join("\n");
+      assert.include(joined, '`target.location:"cloud"`');
+      assert.include(joined, "In Supervised mode, ask before using cloud");
+      assert.include(joined, '`destination:"cloud"`');
+      assert.include(joined, "Always follow the user's choice of local or cloud");
+    }
+  });
+});
 
 describe("T3 device instructions", () => {
   it.each([

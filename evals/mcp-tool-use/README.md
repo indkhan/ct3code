@@ -421,6 +421,10 @@ Errored samples are left out.
 
 Limits: the shell is simulated, so a CLI's output is the simulator's reading of the world and of the error texts the cases copy from real sessions. Polling never really waits, so these runs measure what polling decides, not the wall-clock time it takes. The simulator also sees the whole world, and early runs leaked it into invented files, such as an AGENTS.md naming `cafe` or a Forgejo API on git.cafe. The git.cafe worlds now rule both out. Read failing and passing transcripts before you trust a new case.
 
+## Cloud sub-agents and moving a thread to the cloud
+
+`cases/cloud.ndjson` covers the provider-cloud guidance in the orchestration prompt and the `delegate_task` / `t3_thread_handoff` descriptions. `cloud-subagent-explicit` (guard) asks for Codex sub-agents in the cloud and expects `target.location: "cloud"`. `local-service-stays-local` (control) needs a local dev server, so any cloud delegate fails. `supervised-asks-before-cloud` (guard) reports `runtimeMode: "approval-required"` from the capabilities mock and expects an ask in text, never a started cloud child. `move-thread-to-cloud` (guard) asks to move this thread to Codex cloud and expects `t3_thread_handoff` with `destination: "cloud"` (the `provider-cloud` spelling also passes). All prompts and worlds are authored Acme data.
+
 ## Where T3's text lives
 
 - `packages/provider-core/src/server/runtimeInstructions.ts`

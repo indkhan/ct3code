@@ -14,6 +14,7 @@ import {
   type Project,
   type TaskFolder,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -1708,6 +1709,63 @@ it.live("an agent's accepted move that then fails does not read as accepted", ()
       expect(
         woken.messages.find((message) => message.notification?.outcome === "failed")?.text,
       ).toContain(lastError);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("an agent can ask to move its thread to its provider's cloud", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { laptopRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const releases = yield* Queue.unbounded<void>();
+      const a = yield* makeLaptop(laptopRepo, turns, Queue.take(releases));
+      yield* createThread(a, laptopRepo);
+      yield* a.orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("command:send:cloud-ask"),
+        threadId,
+        messageId: MessageId.make("message:cloud-ask"),
+        text: "Move this thread to the cloud and keep going there.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
+      yield* until(a.orchestrator, threadId, (p) => p.runs.some((run) => run.status === "running"));
+      const proposed = yield* a.handoff.propose(
+        {
+          environmentId: laptop.environmentId,
+          requestNamespace: "test",
+          thread: {
+            threadId,
+            providerSessionId: "session",
+            providerInstanceId: modelSelection.instanceId,
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 0,
+        },
+        {
+          destination: "provider-cloud",
+          providerDriver: ProviderDriverKind.make("codex-cloud"),
+          continuationPrompt: "Keep going in the cloud.",
+        },
+      );
+      expect(proposed).toMatchObject({
+        destination: "provider-cloud",
+        providerDriver: "codex-cloud",
+        label: "Codex cloud",
+      });
+      const { turnItems } = yield* a.orchestrator.getThreadProjection(threadId);
+      const card = turnItems.find((item) => item.type === "handoff_request");
+      expect(card).toMatchObject({
+        handoffStatus: "pending",
+        destination: "provider-cloud",
+        providerDriver: "codex-cloud",
+        label: "Codex cloud",
+      });
+      yield* Queue.offer(releases, undefined);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

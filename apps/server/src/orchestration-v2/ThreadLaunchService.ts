@@ -102,6 +102,8 @@ export type ThreadLaunchWorkspaceStrategy =
       readonly providerDriver: ProviderDriverKind;
       readonly baseRef?: string | undefined;
       readonly branch?: string | undefined;
+      readonly envRef?: string | undefined;
+      readonly envFilesDelivered?: ReadonlyArray<string> | undefined;
     };
 
 function cloudBranchForThread(threadId: ThreadId): string {

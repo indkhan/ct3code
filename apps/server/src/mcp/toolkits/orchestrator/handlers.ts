@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as CloudHandoff from "../../../peer/handoff/CloudHandoff.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller } from "../../threadAccess.ts";
@@ -249,10 +250,36 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const handoff = yield* ThreadHandoff.ThreadHandoff;
+        const cloudDestination =
+          input.destination === "cloud" || input.destination === "provider-cloud"
+            ? ("provider-cloud" as const)
+            : undefined;
+        if (cloudDestination === undefined && input.providerDriver !== undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              'providerDriver goes with destination "cloud". Pass destination "cloud" to move this thread to its provider\'s cloud.',
+          });
+        }
+        let cloudDriver: typeof input.providerDriver;
+        if (cloudDestination !== undefined && input.providerDriver !== undefined) {
+          if (CloudHandoff.localDriverForProviderCloudDriver(input.providerDriver) === undefined) {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `${input.providerDriver} is not a provider cloud driver. Omit providerDriver to use this thread's provider cloud.`,
+            });
+          }
+          cloudDriver = input.providerDriver;
+        }
         // An agent only asks: the user confirms in the thread and picks the machine.
         const proposed = yield* handoff
           .propose(scope, {
-            environmentId: input.environmentId,
+            ...(cloudDestination === undefined
+              ? { environmentId: input.environmentId }
+              : {
+                  destination: cloudDestination,
+                  ...(cloudDriver === undefined ? {} : { providerDriver: cloudDriver }),
+                }),
             projectId: input.projectId,
             continuationPrompt: input.continuationPrompt,
           })
@@ -274,6 +301,14 @@ const handlers = {
           state: "proposed" as const,
           environmentId: proposed.environmentId ?? null,
           label: proposed.label ?? null,
+          ...(cloudDestination === undefined
+            ? {}
+            : {
+                destination: cloudDestination,
+                ...(proposed.providerDriver === undefined && cloudDriver === undefined
+                  ? {}
+                  : { providerDriver: proposed.providerDriver ?? cloudDriver }),
+              }),
           message: `The user was asked to confirm the move${
             proposed.label === undefined ? "" : ` to ${proposed.label}`
           } in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.`,

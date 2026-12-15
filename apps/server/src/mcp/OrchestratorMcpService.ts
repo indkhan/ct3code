@@ -1,5 +1,6 @@
 import {
   CommandId,
+  GitRefName,
   ProviderDriverKind,
   type RunId,
   idleCompactionOf,
@@ -162,6 +163,8 @@ import {
 } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as CloudDelegation from "../peer/CloudDelegation.ts";
+import * as CloudHandoff from "../peer/handoff/CloudHandoff.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -1538,6 +1541,7 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const cloudDelegation = yield* Effect.serviceOption(CloudDelegation.CloudDelegation);
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3201,52 +3205,68 @@ const make = Effect.gen(function* () {
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
-        providers: providers.map((provider) => {
-          // Snapshots list instances any project enables; delegate_task checks the caller's project.
-          const constraints = providerConstraints(
-            enabledForCaller(provider) ? provider : { ...provider, enabled: false },
-            orchestrationCapableInstanceIds.has(provider.instanceId),
-          );
-          const isFavorite = (model: ServerProviderModel) =>
-            (settings.favorites ?? []).some(
-              (favorite) =>
-                favorite.provider === provider.instanceId &&
-                resolveModelFavoriteSlug([provider], favorite) === model.slug,
+        // Cloud drivers are the hidden counterparts of their local parents, never separate
+        // choices: the parent carries `supportsCloud` instead.
+        providers: providers
+          .filter((provider) => provider.executionLocation !== "provider-cloud")
+          .map((provider) => {
+            // Snapshots list instances any project enables; delegate_task checks the caller's project.
+            const constraints = providerConstraints(
+              enabledForCaller(provider) ? provider : { ...provider, enabled: false },
+              orchestrationCapableInstanceIds.has(provider.instanceId),
             );
-          const { listed, omitted } = listCapabilityModels({
-            provider,
-            preferences: settings.providerModelPreferences?.[provider.instanceId],
-            searchTerms,
-            isPinned: (model) =>
-              model.isCustom ||
-              (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
-              isFavorite(model),
-          });
-          return {
-            providerInstanceId: provider.instanceId,
-            driverKind: provider.driver,
-            displayName: provider.displayName ?? null,
-            models: listed.map((model) => {
-              const options = model.capabilities?.optionDescriptors ?? [];
-              return {
-                id: model.slug,
-                ...(model.name.toLowerCase() === model.slug.toLowerCase()
-                  ? {}
-                  : { label: model.name }),
-                ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
-                ...(isFavorite(model) ? { favorite: true as const } : {}),
-              };
-            }),
-            ...(omitted === 0 ? {} : { omittedModels: omitted }),
-            ...(provider.supportedRuntimeModes === undefined ||
-            provider.supportedRuntimeModes.length === 0
-              ? {}
-              : { runtimeModes: [...provider.supportedRuntimeModes] }),
-            canRunChildTask: constraints.length === 0,
-            canRunCrossProviderChildTask: constraints.length === 0,
-            constraints: [...constraints],
-          };
-        }),
+            const cloudDriver = CloudHandoff.cloudDriverForLocalDriver(provider.driver);
+            const supportsCloud =
+              cloudDriver !== undefined &&
+              providers.some(
+                (candidate) =>
+                  candidate.driver === cloudDriver &&
+                  candidate.enabled &&
+                  isProviderAvailable(candidate) &&
+                  enabledForCaller(candidate) &&
+                  orchestrationCapableInstanceIds.has(candidate.instanceId),
+              );
+            const isFavorite = (model: ServerProviderModel) =>
+              (settings.favorites ?? []).some(
+                (favorite) =>
+                  favorite.provider === provider.instanceId &&
+                  resolveModelFavoriteSlug([provider], favorite) === model.slug,
+              );
+            const { listed, omitted } = listCapabilityModels({
+              provider,
+              preferences: settings.providerModelPreferences?.[provider.instanceId],
+              searchTerms,
+              isPinned: (model) =>
+                model.isCustom ||
+                (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
+                isFavorite(model),
+            });
+            return {
+              providerInstanceId: provider.instanceId,
+              driverKind: provider.driver,
+              displayName: provider.displayName ?? null,
+              models: listed.map((model) => {
+                const options = model.capabilities?.optionDescriptors ?? [];
+                return {
+                  id: model.slug,
+                  ...(model.name.toLowerCase() === model.slug.toLowerCase()
+                    ? {}
+                    : { label: model.name }),
+                  ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+                  ...(isFavorite(model) ? { favorite: true as const } : {}),
+                };
+              }),
+              ...(omitted === 0 ? {} : { omittedModels: omitted }),
+              ...(provider.supportedRuntimeModes === undefined ||
+              provider.supportedRuntimeModes.length === 0
+                ? {}
+                : { runtimeModes: [...provider.supportedRuntimeModes] }),
+              ...(supportsCloud ? { supportsCloud: true } : {}),
+              canRunChildTask: constraints.length === 0,
+              canRunCrossProviderChildTask: constraints.length === 0,
+              constraints: [...constraints],
+            };
+          }),
         features: {
           appOwnedSubagents: true,
           asyncPolling: true,
@@ -3261,6 +3281,12 @@ const make = Effect.gen(function* () {
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const title = firstLineTitle(input.title);
+      if (input.target?.environmentId !== undefined && input.target.location === "cloud") {
+        return yield* failure(
+          "invalid_request",
+          'target.location "cloud" runs on this machine\'s provider cloud, so it cannot combine with target.environmentId. Omit environmentId for the provider cloud here, or omit location to delegate to that linked environment.',
+        );
+      }
       const environmentId =
         input.target === undefined
           ? undefined
@@ -3326,8 +3352,115 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
+      const wantsCloud = input.target?.location === "cloud";
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
+      let modelSelection = target.modelSelection;
+      let delegatedTaskText = taskPrompt(input);
+      if (wantsCloud) {
+        if (input.isolation === "worktree") {
+          return yield* failure(
+            "invalid_request",
+            'A cloud child already runs on its own pushed branch of this checkout. Omit isolation "worktree" (or location "cloud" for a local worktree child).',
+          );
+        }
+        const localProvider = providers.find(
+          (candidate) => candidate.instanceId === target.modelSelection.instanceId,
+        );
+        const cloudDriver =
+          localProvider?.executionLocation === "provider-cloud"
+            ? localProvider.driver
+            : localProvider === undefined
+              ? undefined
+              : CloudHandoff.cloudDriverForLocalDriver(localProvider.driver);
+        if (cloudDriver === undefined) {
+          return yield* failure(
+            "invalid_request",
+            `Provider ${target.modelSelection.instanceId} has no cloud counterpart. Only providers marked supportsCloud in orchestrator_capabilities can run a child in their cloud.`,
+          );
+        }
+        const capableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
+        const cloudProvider = providers.find(
+          (candidate) =>
+            candidate.driver === cloudDriver &&
+            candidate.enabled &&
+            capableInstanceIds.has(candidate.instanceId),
+        );
+        if (cloudProvider === undefined) {
+          return yield* failure(
+            "provider_unavailable",
+            `${CloudHandoff.cloudLabelForDriver(cloudDriver)} is not available here. Enable it and sign in, then delegate to the cloud again.`,
+          );
+        }
+        const cloudConstraints = providerConstraints(cloudProvider, true);
+        if (cloudConstraints.length > 0) {
+          return yield* failure(
+            "provider_unavailable",
+            `${CloudHandoff.cloudLabelForDriver(cloudDriver)} cannot run a child task: ${cloudConstraints.join(" ")}`,
+          );
+        }
+        yield* requireAdvertisedModel(cloudProvider, target.modelSelection.model);
+        modelSelection = {
+          instanceId: cloudProvider.instanceId,
+          model: target.modelSelection.model,
+          ...(target.modelSelection.options === undefined
+            ? {}
+            : { options: target.modelSelection.options }),
+        };
+        const branch = CloudDelegation.cloudBranchForCommandId(String(commandId));
+        if (isRetryOfAcceptedDelegation) {
+          // The accepted command already carries its branch; the replay below reuses it.
+          workspaceStrategy = {
+            type: "provider_cloud",
+            providerDriver: cloudDriver,
+            branch: GitRefName.make(branch),
+          };
+        } else {
+          if (Option.isNone(cloudDelegation)) {
+            return yield* failure(
+              "provider_unavailable",
+              "Cloud delegation is not available on this server, so the child cannot run in the provider cloud. Run it locally instead.",
+            );
+          }
+          const cwd = yield* parentWorkspaceCwd(parent);
+          if (cwd === undefined) {
+            return yield* failure(
+              "invalid_request",
+              "This thread's checkout folder is unavailable, so there is nothing to push to the cloud.",
+            );
+          }
+          const preparation = yield* cloudDelegation.value
+            .prepareCloudChild({ cwd, projectId: parent.thread.projectId, branch })
+            .pipe(
+              Effect.mapError((error) =>
+                failure(
+                  error.reason === "refused" ? "invalid_request" : "orchestration_error",
+                  error.message,
+                ),
+              ),
+            );
+          workspaceStrategy = {
+            type: "provider_cloud",
+            providerDriver: cloudDriver,
+            baseRef: GitRefName.make(preparation.commit),
+            branch: GitRefName.make(preparation.branch),
+            ...(preparation.envDelivery === null
+              ? {}
+              : {
+                  envRef: preparation.envDelivery.ref,
+                  envFilesDelivered: [...preparation.envDelivery.files],
+                }),
+          };
+          delegatedTaskText = CloudDelegation.cloudChildTaskText({
+            providerDriver: cloudDriver,
+            branch: preparation.branch,
+            remoteUrl: preparation.remoteUrl,
+            envDelivery: preparation.envDelivery,
+            task: delegatedTaskText,
+          });
+        }
+      }
       if (
+        !wantsCloud &&
         input.isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
@@ -3352,7 +3485,7 @@ const make = Effect.gen(function* () {
           baseRef: parent.thread.branch ?? "HEAD",
           ...(repositories === undefined ? {} : { repositories }),
         };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+      } else if (!wantsCloud && input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({
@@ -3413,9 +3546,9 @@ const make = Effect.gen(function* () {
               parentThreadId: scope.thread.threadId,
               parentRunId: parentRun.id,
               parentNodeId,
-              task: taskPrompt(input),
+              task: delegatedTaskText,
               ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
+              modelSelection,
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
@@ -3707,6 +3840,12 @@ const make = Effect.gen(function* () {
           );
         }
         const parentNodeId = parentRun.rootNodeId;
+        if (input.threads.some((request) => request.target?.location === "cloud")) {
+          return yield* failure(
+            "invalid_request",
+            'target.location "cloud" is for delegate_task children. For a new top-level cloud thread, the user picks Cloud in the composer; omit location here.',
+          );
+        }
         const providers = yield* loadProviders;
         const cwd = yield* parentWorkspaceCwd(parent);
         const key = yield* requestKey(input.clientRequestId);

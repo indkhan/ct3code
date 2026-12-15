@@ -850,9 +850,9 @@ export type OrchestratorMcpThreadImportResult = typeof OrchestratorMcpThreadImpo
 
 export const OrchestratorMcpThreadHandoffInput = Schema.Struct({
   destination: Schema.optional(
-    Schema.Literals(["peer-environment", "provider-cloud"]).annotate({
+    Schema.Literals(["peer-environment", "provider-cloud", "cloud"]).annotate({
       description:
-        "'provider-cloud' moves the thread to the provider's cloud. Default: 'peer-environment'.",
+        "'cloud' (or 'provider-cloud') moves the thread to the provider's cloud. Default: 'peer-environment'.",
     }),
   ),
   providerDriver: Schema.optional(

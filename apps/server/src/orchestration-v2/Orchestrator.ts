@@ -11101,6 +11101,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.title === undefined ? {} : { title: command.title }),
         ordinal: (yield* subagentCount(command.parentThreadId)) + 1,
       });
+      const cloudStrategy =
+        command.workspaceStrategy?.type === "provider_cloud"
+          ? command.workspaceStrategy
+          : undefined;
       const childThread: OrchestrationV2AppThread = {
         ...makeSubagentChildThread({
           parentThread: parentProjection.thread,
@@ -11117,6 +11121,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
+        ...(cloudStrategy === undefined
+          ? {}
+          : {
+              branch: cloudStrategy.branch ?? null,
+              providerCloud: {
+                providerDriver: cloudStrategy.providerDriver,
+                branch: cloudStrategy.branch ?? null,
+                remoteUrl: null,
+                taskId: null,
+                ...(cloudStrategy.envRef === undefined ? {} : { envRef: cloudStrategy.envRef }),
+                ...(cloudStrategy.envFilesDelivered === undefined
+                  ? {}
+                  : { envFilesDelivered: [...cloudStrategy.envFilesDelivered] }),
+                status: "starting" as const,
+              },
+            }),
       };
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,
@@ -11638,6 +11658,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
             acceptedEnvironmentId: handoff.environmentId,
             acceptedLabel: handoff.label,
+            ...(handoff.destination === undefined
+              ? {}
+              : { acceptedDestination: handoff.destination }),
+            ...(handoff.providerDriver === undefined
+              ? {}
+              : { acceptedProviderDriver: handoff.providerDriver }),
             acceptedHandoffId: handoff.handoffId,
           },
         });
@@ -12672,6 +12698,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           type: "handoff_request",
           ...(command.environmentId === undefined ? {} : { environmentId: command.environmentId }),
           ...(command.label === undefined ? {} : { label: command.label }),
+          ...(command.destination === undefined ? {} : { destination: command.destination }),
+          ...(command.providerDriver === undefined
+            ? {}
+            : { providerDriver: command.providerDriver }),
           ...(command.projectId === undefined ? {} : { projectId: command.projectId }),
           ...(command.continuationPrompt === undefined
             ? {}
@@ -12681,6 +12711,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? {}
             : { acceptedEnvironmentId: command.acceptedEnvironmentId }),
           ...(command.acceptedLabel === undefined ? {} : { acceptedLabel: command.acceptedLabel }),
+          ...(command.acceptedDestination === undefined
+            ? {}
+            : { acceptedDestination: command.acceptedDestination }),
+          ...(command.acceptedProviderDriver === undefined
+            ? {}
+            : { acceptedProviderDriver: command.acceptedProviderDriver }),
         },
       });
     },

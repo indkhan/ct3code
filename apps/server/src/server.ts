@@ -116,6 +116,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as HandoffGit from "./peer/handoff/HandoffGit.ts";
 import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
+import * as CloudDelegation from "./peer/CloudDelegation.ts";
 import * as CloudHandoff from "./peer/handoff/CloudHandoff.ts";
 import * as CloudEnvRelay from "./peer/handoff/CloudEnvRelay.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
@@ -968,6 +969,14 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provide(NetService.layer),
 );
 
+const layerCloudEnvRelay = CloudEnvRelay.layer;
+
+const layerCloudHandoff = CloudHandoff.layer.pipe(Layer.provide(layerCloudEnvRelay));
+
+const layerCloudDelegation = CloudDelegation.layer.pipe(
+  Layer.provide(Layer.merge(layerCloudHandoff, layerCloudEnvRelay)),
+);
+
 const layerCommandReadiness = HttpRouter.middleware(
   (httpEffect) =>
     Effect.flatMap(ServerRuntimeStartup.ServerRuntimeStartup, (startup) =>
@@ -1047,9 +1056,13 @@ const layerMakeRoutes = Layer.mergeAll(
   // and applying one moved here (t3_thread_import).
   Layer.provide(
     Layer.mergeAll(
-      ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+      ThreadHandoff.layer.pipe(
+        Layer.provide(ProjectionStoreV2.layer),
+        Layer.provide(layerCloudHandoff),
+      ),
       HandoffImport.layer,
-      CloudHandoff.layer,
+      layerCloudHandoff,
+      layerCloudDelegation,
     ).pipe(Layer.provideMerge(HandoffGit.layer), Layer.provideMerge(CloudEnvRelay.layer)),
   ),
   // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
