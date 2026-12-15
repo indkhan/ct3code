@@ -219,13 +219,14 @@ export function buildCodexCloudExecArgs(input: {
   readonly launchArgs?: string | undefined;
 }): ReadonlyArray<string> {
   const filtered = codexExecLaunchArgs(input.launchArgs);
+  if (input.taskId) {
+    return ["exec", "resume", input.taskId, ...filtered, "--cloud", "--json", "-"];
+  }
   const modelArgs =
     input.model !== undefined && input.model !== null && input.model.trim().length > 0
       ? ["--model", input.model]
       : [];
-  return input.taskId
-    ? ["exec", "resume", input.taskId, ...filtered, "--cloud", "--json", ...modelArgs, "-"]
-    : ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
+  return ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
 }
 
 export function codexCloudOpeningPreamble(branch: string, envStep?: string | null): string {

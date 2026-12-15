@@ -1,10 +1,23 @@
 import {
   defaultInstanceIdForDriver,
   PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
+  ProviderDriverKind,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
+
+export function cloudProviderLogoDriver(driver: string | null | undefined) {
+  switch (driver) {
+    case "codex-cloud":
+      return ProviderDriverKind.make("codex");
+    case "claude-cloud":
+      return ProviderDriverKind.make("claudeAgent");
+    case "antigravity-cloud":
+      return ProviderDriverKind.make("antigravity");
+    default:
+      return undefined;
+  }
+}
 
 function humanizeSlug(slug: string): string {
   return slug

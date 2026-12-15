@@ -487,7 +487,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             extendEnv: true,
             stdin: "ignore",
             stdout: "pipe",
-            stderr: "pipe",
+            stderr: "ignore",
             shell: spawnCommand.shell,
           }),
         );

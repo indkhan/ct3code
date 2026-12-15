@@ -43,6 +43,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
 import { providerCloudVendorLabel } from "../modelPicker/providerCloud.ts";
+import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
@@ -104,9 +105,8 @@ function InlineControl(props: {
 }
 
 /** apps/mobile's NewTaskWorkspaceIcon: a folder, badged with a branch unless it is the project checkout. */
-function WorkspaceIcon(props: { readonly worktree: boolean; readonly cloud?: boolean }) {
+function WorkspaceIcon(props: { readonly worktree: boolean }) {
   const theme = useTheme();
-  if (props.cloud === true) return <Icon name="cloud" size={16} color={theme.iconMuted} />;
   const folder = <Icon name="folder" size={16} color={theme.iconMuted} />;
   if (!props.worktree) return folder;
   return (
@@ -375,7 +375,13 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const workspaceControls = (
     <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2 }}>
       <InlineControl
-        icon={<WorkspaceIcon worktree={worktree} cloud={cloud} />}
+        icon={
+          cloud ? (
+            <ProviderIcon driver={cloudProviderDriver} size={16} />
+          ) : (
+            <WorkspaceIcon worktree={worktree} />
+          )
+        }
         label={
           cloud
             ? m(msg`${{ vendor: providerCloudVendorLabel(cloudProviderDriver) }} cloud`)
@@ -413,7 +419,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           ].map((driver) => (
             <InlineControl
               key={driver}
-              icon="cloud"
+              icon={<ProviderIcon driver={driver} size={16} />}
               label={m(msg`${{ vendor: providerCloudVendorLabel(driver) }} cloud`)}
               onPress={() => {
                 updateNewChat({ workspaceMode: "cloud", cloudProviderDriver: driver });

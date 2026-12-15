@@ -87,8 +87,6 @@ describe("CodexCloudAdapterV2.parseCodexCloudExecLine", () => {
       "task-123",
       "--cloud",
       "--json",
-      "--model",
-      "gpt-test",
       "-",
     ]);
   });
@@ -326,16 +324,7 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
       yield* Deferred.await(secondTerminal).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
 
       expect(spawns).toHaveLength(2);
-      expect(spawns[1]?.args).toEqual([
-        "exec",
-        "resume",
-        "task-123",
-        "--cloud",
-        "--json",
-        "--model",
-        "gpt-test",
-        "-",
-      ]);
+      expect(spawns[1]?.args).toEqual(["exec", "resume", "task-123", "--cloud", "--json", "-"]);
       expect(spawns[1]?.stdinText).toBe("Follow up please");
       expect(spawns[1]?.stdinClosed).toBe(true);
     }),

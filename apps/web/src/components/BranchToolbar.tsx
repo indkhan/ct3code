@@ -44,6 +44,7 @@ import {
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useProject, useThreadShellsForProjectRefs } from "../state/entities";
@@ -307,7 +308,15 @@ const RunContextSelector = memo(function RunContextSelector({
           : workspaceLabel
       }
     >
-      <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"} />
+      {effectiveEnvMode === "cloud" && cloudProviderDriver ? (
+        <ProviderInstanceIcon
+          driverKind={cloudProviderDriver}
+          displayName={workspaceLabel}
+          iconClassName={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3"}
+        />
+      ) : (
+        <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"} />
+      )}
     </SharedTooltipTrigger>
   );
   const environmentIcon = (
@@ -563,7 +572,11 @@ const RunContextSelector = memo(function RunContextSelector({
                   closeOnClick
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <CloudIcon className="size-3" />
+                    <ProviderInstanceIcon
+                      driverKind={option.driverKind}
+                      displayName={option.label}
+                      iconClassName="size-3"
+                    />
                     <span className="min-w-0 truncate">{option.label}</span>
                   </span>
                 </MenuRadioItem>

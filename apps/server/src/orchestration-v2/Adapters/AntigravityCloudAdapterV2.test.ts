@@ -65,7 +65,7 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
     );
     expect(
       buildAntigravityCloudLaunchCommand("C:\\My Tools\\agy.exe", ["--remote-agent"], "win32"),
-    ).toBe("'C:\\My Tools\\agy.exe' --remote-agent");
+    ).toBe("& 'C:\\My Tools\\agy.exe' --remote-agent");
     expect(shellQuoteArg("/opt/my tools/agy", "linux")).toBe("'/opt/my tools/agy'");
     expect(shellQuoteArg("it's", "linux")).toBe("'it'\\''s'");
   });

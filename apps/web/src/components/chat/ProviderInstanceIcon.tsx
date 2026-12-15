@@ -1,6 +1,7 @@
 import { type CSSProperties, memo } from "react";
 
 import {
+  cloudProviderLogoDriver,
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceGlyphs,
@@ -55,6 +56,7 @@ const BUNDLED_LOGO_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>
 
 /** The logo's own color, or null for logos that swap between black and white per theme. */
 export function providerLogoColor(driverKind: ProviderDriverKind): string | null {
+  driverKind = cloudProviderLogoDriver(driverKind) ?? driverKind;
   const fill = providerClients.get(driverKind)?.icon?.fill;
   if (fill) return fill.light === fill.dark ? fill.light : null;
   return BUNDLED_LOGO_COLOR_BY_PROVIDER[driverKind] ?? null;
@@ -64,6 +66,7 @@ export function providerTextColor(driverKind: ProviderDriverKind): {
   readonly className?: string;
   readonly style?: CSSProperties;
 } {
+  driverKind = cloudProviderLogoDriver(driverKind) ?? driverKind;
   const icon = providerClients.get(driverKind)?.icon;
   if (icon) {
     return {
@@ -101,8 +104,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
-  const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const packageIcon = providerClients.get(props.driverKind)?.icon;
+  const logoDriver = cloudProviderLogoDriver(props.driverKind) ?? props.driverKind;
+  const Icon = PROVIDER_ICON_BY_PROVIDER[logoDriver] ?? null;
+  const packageIcon = providerClients.get(logoDriver)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor

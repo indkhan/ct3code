@@ -188,7 +188,9 @@ export function buildAntigravityCloudLaunchCommand(
   args: ReadonlyArray<string>,
   platform: NodeJS.Platform,
 ): string {
-  return [binaryPath, ...args].map((word) => shellQuoteArg(word, platform)).join(" ");
+  const executable = shellQuoteArg(binaryPath, platform);
+  const command = [executable, ...args.map((word) => shellQuoteArg(word, platform))].join(" ");
+  return platform === "win32" && executable !== binaryPath ? `& ${command}` : command;
 }
 
 /**
@@ -531,7 +533,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               extendEnv: true,
               stdin: "ignore",
               stdout: "pipe",
-              stderr: "pipe",
+              stderr: "ignore",
               shell: spawnCommand.shell,
             }),
           );

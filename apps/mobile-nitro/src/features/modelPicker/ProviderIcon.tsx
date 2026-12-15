@@ -1,4 +1,5 @@
 import {
+  cloudProviderLogoDriver,
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceInitials,
@@ -85,7 +86,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
       />
     );
   }
-  const icon = providerIcons[props.driver];
+  const icon = providerIcons[cloudProviderLogoDriver(props.driver) ?? props.driver];
   if (icon === undefined) {
     return <Icon name="cpu" size={props.size} color={theme.secondary} opacity={props.opacity} />;
   }

@@ -87,6 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { providerCloudVendorLabel } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
@@ -114,19 +115,13 @@ const SHORT_DRAFT_VIEWPORT_HEIGHT = 380;
 const HEADING_PROJECT_SLOT = "\uE000";
 
 function NewTaskWorkspaceIcon(props: {
+  readonly cloudDriver?: string;
   readonly workspaceMode: "local" | "worktree" | "cloud";
   readonly worktreePath: string | null;
   readonly size: number;
 }) {
   if (props.workspaceMode === "cloud") {
-    return (
-      <SymbolView
-        name="cloud"
-        size={props.size}
-        tintColorClassName="accent-icon-muted"
-        type="monochrome"
-      />
-    );
+    return <ProviderIcon provider={props.cloudDriver} size={props.size} />;
   }
   if (props.workspaceMode === "local" && props.worktreePath === null) {
     return (
@@ -956,6 +951,7 @@ export function NewTaskDraftScreen(props: {
         disabled={isComposerInteractionLocked || !(flow.isGitRepo || flow.tracksGitRepositories)}
         renderIcon={(size) => (
           <NewTaskWorkspaceIcon
+            cloudDriver={flow.cloudProviderDriver}
             workspaceMode={flow.workspaceMode}
             worktreePath={flow.selectedWorktreePath}
             size={size}
@@ -999,7 +995,7 @@ export function NewTaskDraftScreen(props: {
                 key={driver}
                 label={label}
                 accessibilityLabel={label}
-                icon="cloud"
+                renderIcon={(size) => <ProviderIcon provider={driver} size={size} />}
                 showChevron={false}
                 onPress={() => {
                   flow.setCloudProviderDriver(driver);
