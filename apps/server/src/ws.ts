@@ -3768,6 +3768,14 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(cloudHandoff.bringBack(input)),
           ),
+        [WS_METHODS.threadCloudMarkDone]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+            Effect.andThen(cloudHandoff.markCloudTurnDone(input)),
+          ),
+        [WS_METHODS.threadCloudRefreshStatus]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+            Effect.andThen(cloudHandoff.refreshCloudStatus(input)),
+          ),
         [WS_METHODS.serverGetSettings]: (_input) =>
           Effect.map(serverSettings.getSettings, (settings) =>
             ServerSettings.redactServerSettingsForClient(settings, settingsClient),

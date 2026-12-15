@@ -73,6 +73,7 @@ import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { codexCloudOpeningPreamble } from "./Adapters/CodexCloudAdapterV2.ts";
+import { claudeCloudOpeningPreamble } from "./Adapters/ClaudeCloudAdapterV2.ts";
 import * as CloudEnvRelay from "../peer/handoff/CloudEnvRelay.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
@@ -1702,7 +1703,9 @@ const make = Effect.gen(function* () {
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
               text:
                 workspaceStrategy.type === "provider_cloud"
-                  ? `${codexCloudOpeningPreamble(
+                  ? `${(workspaceStrategy.providerDriver === "claude-cloud"
+                      ? claudeCloudOpeningPreamble
+                      : codexCloudOpeningPreamble)(
                       workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId),
                       cloudEnvDelivery === null
                         ? null

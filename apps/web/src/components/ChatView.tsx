@@ -104,6 +104,7 @@ import {
   type MessageId,
   type ModelSelection,
   type PreviewAnnotationPayload,
+  ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
   type OrchestrationV2ProjectedTurnItem,
@@ -243,6 +244,8 @@ import {
   threadHandoffSendBlockReason,
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
+import { useProviderCloudBannerItem } from "./chat/ProviderCloudBanner";
+import { cloudProviderLabelForDriver } from "./BranchToolbar.logic";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -3101,6 +3104,33 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const providerCloudBannerItem = useProviderCloudBannerItem(activeThreadShell, activeThreadRef);
+  const cloudProviderOptions = providerStatuses
+    .filter((provider) => provider.executionLocation === "provider-cloud" && provider.enabled)
+    .map((provider) => ({
+      driverKind: provider.driver,
+      label: cloudProviderLabelForDriver(provider.driver, messages),
+    }))
+    .filter(
+      (option, index, options) =>
+        options.findIndex((candidate) => candidate.driverKind === option.driverKind) === index,
+    );
+  const onCloudProviderChange = (driverKind: ProviderDriverKind) => {
+    if (!isLocalDraftThread) return;
+    setDraftThreadContext(composerDraftTarget, {
+      envMode: "cloud",
+      cloudProviderDriver: driverKind,
+      workspaceExplicit: true,
+    });
+    const target = providerStatuses.find(
+      (provider) => provider.driver === driverKind && provider.enabled,
+    );
+    const model =
+      target?.models.find((candidate) => candidate.isDefault)?.slug ?? target?.models[0]?.slug;
+    if (target !== undefined && model !== undefined) {
+      onProviderModelSelectStable(target.instanceId, model);
+    }
+  };
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3171,6 +3201,7 @@ export default function ChatView(props: ChatViewProps) {
           ),
         ]
       : [];
+    const providerCloudItems = providerCloudBannerItem === null ? [] : [providerCloudBannerItem];
     if (!localCheckoutBranchMismatch || !showBranchMismatchBanner || !activeBranchMismatchKey) {
       return [
         ...feedbackBannerItems,
@@ -3183,6 +3214,7 @@ export default function ChatView(props: ChatViewProps) {
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
+        ...providerCloudItems,
       ];
     }
     return [
@@ -3196,6 +3228,7 @@ export default function ChatView(props: ChatViewProps) {
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
+      ...providerCloudItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,
@@ -4555,6 +4588,15 @@ export default function ChatView(props: ChatViewProps) {
                                   startFromOrigin={startFromOrigin}
                                   onStartFromOriginChange={onStartFromOriginChange}
                                   envMode={envMode}
+                                  {...(isLocalDraftThread && cloudProviderOptions.length > 0
+                                    ? {
+                                        cloudProviderOptions,
+                                        cloudProviderDriver:
+                                          draftThread?.cloudProviderDriver ??
+                                          ProviderDriverKind.make("codex-cloud"),
+                                        onCloudProviderChange,
+                                      }
+                                    : {})}
                                   {...(canOverrideServerThreadEnvMode
                                     ? {
                                         activeThreadBranchOverride: activeThreadBranch,
@@ -4690,6 +4732,15 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   onEnvModeChange={onEnvModeChangeStable}
                   envMode={envMode}
+                  {...(isLocalDraftThread && cloudProviderOptions.length > 0
+                    ? {
+                        cloudProviderOptions,
+                        cloudProviderDriver:
+                          draftThread?.cloudProviderDriver ??
+                          ProviderDriverKind.make("codex-cloud"),
+                        onCloudProviderChange,
+                      }
+                    : {})}
                   {...(canOverrideServerThreadEnvMode
                     ? {
                         activeThreadBranchOverride: activeThreadBranch,

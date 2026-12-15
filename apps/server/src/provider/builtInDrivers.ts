@@ -4,6 +4,7 @@ import {
 } from "@t3tools/provider-acp-registry/server";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
+import { ClaudeCloudDriver, type ClaudeCloudDriverEnv } from "./Drivers/ClaudeCloudDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
 import { CodexCloudDriver, type CodexCloudDriverEnv } from "./Drivers/CodexCloudDriver.ts";
 import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/server";
@@ -21,6 +22,7 @@ export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv
   | AntigravityDriverEnv
   | ClaudeDriverEnv
+  | ClaudeCloudDriverEnv
   | CodexDriverEnv
   | CodexCloudDriverEnv
   | CursorDriverEnv
@@ -34,6 +36,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   CodexDriver,
   CodexCloudDriver,
   ClaudeDriver,
+  ClaudeCloudDriver,
   CursorDriver,
   FxDriver,
   OpenCodeDriver,

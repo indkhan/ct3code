@@ -21893,5 +21893,28 @@
   "9bd31b8911a11607": "Bring back",
   "2249b761a335c70c": "Forward .env files to cloud sessions",
   "c01d28bfeb9fabea": "New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.",
-  "dbc97dada9264bbf": "Reset .env forwarding to default"
+  "dbc97dada9264bbf": "Reset .env forwarding to default",
+  "ef7038eacbf0bbee": "Codex",
+  "4c04a4d24e2ad838": "Claude Code",
+  "ea91b3f96a60b144": [["vendor"], " cloud"],
+  "acdb5b87e11fbdbc": "Cloud provider",
+  "155c6cc7ef3649b7": "Could not mark this cloud turn done",
+  "cbedf34c11958ac3": "Refresh / Mark done",
+  "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
+  "7180065946c9ed5b": "Claude Code cloud turn finished",
+  "2712789bc89f7849": "Claude Code cloud turn failed",
+  "b1e8feb87ea09811": "Claude Code cloud disconnected",
+  "9daf139148fc86ab": "Claude Code cloud is working on this",
+  "87c4ca172fdbd716": [
+    "Live progress is on claude.ai. T3 Code is watching ",
+    ["branch"],
+    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+  ],
+  "94982c3e30b4408c": [
+    "Its result is on ",
+    ["branch"],
+    ". Bring the branch back or open a PR from the side panel."
+  ],
+  "ec352ee12689f158": "Open on claude.ai",
+  "198376818cea3c45": "Refresh / Mark done"
 }

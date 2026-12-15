@@ -4,6 +4,7 @@ import { assert, describe, it } from "vite-plus/test";
 import {
   buildMenuItems,
   cloudDriverForLocalDriverKind,
+  providerCloudShowsMarkDone,
   providerCloudVendorLabel,
   pullRequestUrlForBranch,
   requiresDefaultBranchConfirmation,
@@ -219,6 +220,9 @@ describe("provider cloud panel helpers", () => {
     assert.isUndefined(cloudDriverForLocalDriverKind(null));
     assert.equal(providerCloudVendorLabel("codex-cloud"), "Codex");
     assert.equal(providerCloudVendorLabel("claude-cloud"), "Claude Code");
+    assert.isTrue(providerCloudShowsMarkDone("claude-cloud"));
+    assert.isFalse(providerCloudShowsMarkDone("codex-cloud"));
+    assert.isFalse(providerCloudShowsMarkDone(undefined));
   });
 
   it("builds the new-PR URL from common remote shapes", () => {

@@ -91,6 +91,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.threadHandoffAdopt]: "threadHandoff",
   [WS_METHODS.threadCloudMove]: "threadHandoff",
   [WS_METHODS.threadCloudBringBack]: "threadHandoff",
+  [WS_METHODS.threadCloudMarkDone]: "threadHandoff",
+  [WS_METHODS.threadCloudRefreshStatus]: "threadHandoff",
   [WS_METHODS.serverUpdateSettings]: "server",
   [WS_METHODS.serverSearchAcpRegistry]: "server",
   [WS_METHODS.serverPrepareAcpRegistryAgent]: "server",

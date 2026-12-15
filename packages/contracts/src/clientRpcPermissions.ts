@@ -114,6 +114,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Moving a thread to (or back from) its provider's cloud pushes code and runs agents there.
   [WS_METHODS.threadCloudMove]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadCloudBringBack]: AuthOrchestrationOperateScope,
+  [WS_METHODS.threadCloudMarkDone]: AuthOrchestrationOperateScope,
+  [WS_METHODS.threadCloudRefreshStatus]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
 } as const;

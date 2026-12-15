@@ -652,6 +652,8 @@ export const WS_METHODS = {
   threadHandoffAdopt: "threadHandoff.adopt",
   threadCloudMove: "threadCloud.move",
   threadCloudBringBack: "threadCloud.bringBack",
+  threadCloudMarkDone: "threadCloud.markDone",
+  threadCloudRefreshStatus: "threadCloud.refreshStatus",
   peerLinksLink: "peerLinks.link",
   peerLinksUnlink: "peerLinks.unlink",
   peerLinksAnswerRequest: "peerLinks.answerRequest",
@@ -1120,6 +1122,27 @@ const WsThreadCloudBringBackRpc = Rpc.make(WS_METHODS.threadCloudBringBack, {
     worktreePath: Schema.String,
     branch: Schema.String,
   }),
+  error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
+});
+
+const WsThreadCloudStatusResult = Schema.Struct({
+  threadId: ThreadId,
+  /** Whether origin held a new commit past what this machine knew. */
+  advanced: Schema.Boolean,
+  providerCloud: OrchestrationV2ProviderCloudState,
+});
+
+/** Marks a provider-cloud turn done for good, for turns (like Claude Q&A) that push no branch. */
+const WsThreadCloudMarkDoneRpc = Rpc.make(WS_METHODS.threadCloudMarkDone, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: WsThreadCloudStatusResult,
+  error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
+});
+
+/** Checks origin for a provider-cloud thread's new commits and completes its turn if one landed. */
+const WsThreadCloudRefreshStatusRpc = Rpc.make(WS_METHODS.threadCloudRefreshStatus, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: WsThreadCloudStatusResult,
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
 
@@ -2799,6 +2822,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadHandoffAdoptRpc,
   WsThreadCloudMoveRpc,
   WsThreadCloudBringBackRpc,
+  WsThreadCloudMarkDoneRpc,
+  WsThreadCloudRefreshStatusRpc,
   WsPeerLinksLinkRpc,
   WsPeerLinksUnlinkRpc,
   WsPeerLinksAnswerRequestRpc,

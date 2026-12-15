@@ -14,6 +14,8 @@ import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
+import type { CloudProviderOption } from "../BranchToolbarEnvModeSelector";
+import type { ProviderDriverKind } from "@t3tools/contracts";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T } from "gt-react";
@@ -86,6 +88,9 @@ interface ThreadDetailsPanelProps extends Pick<
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
+  cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
+  cloudProviderDriver?: ProviderDriverKind | undefined;
+  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
   activeThreadBranchOverride?: string | null;
   onActiveThreadBranchOverrideChange?: (branch: string | null) => void;
   startFromOrigin: boolean;
@@ -145,6 +150,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     startFromOrigin: props.startFromOrigin,
     onStartFromOriginChange: props.onStartFromOriginChange,
     envMode: props.envMode,
+    ...(props.cloudProviderOptions !== undefined
+      ? { cloudProviderOptions: props.cloudProviderOptions }
+      : {}),
+    ...(props.cloudProviderDriver !== undefined
+      ? { cloudProviderDriver: props.cloudProviderDriver }
+      : {}),
+    ...(props.onCloudProviderChange !== undefined
+      ? { onCloudProviderChange: props.onCloudProviderChange }
+      : {}),
     ...(props.activeThreadBranchOverride !== undefined
       ? { activeThreadBranchOverride: props.activeThreadBranchOverride }
       : {}),

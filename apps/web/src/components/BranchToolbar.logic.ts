@@ -120,6 +120,41 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
+/** The vendor clouds a Cloud composer can run on, in picker order. */
+export const CLOUD_PROVIDER_DRIVER_KINDS = ["codex-cloud", "claude-cloud"] as const;
+
+export function cloudProviderLabelForDriver(
+  driverKind: string,
+  resolve: MessageResolver = m,
+): string {
+  switch (driverKind) {
+    case "codex-cloud":
+      return resolve(msg("Codex"));
+    case "claude-cloud":
+      return resolve(msg("Claude Code"));
+    default:
+      return driverKind;
+  }
+}
+
+export function resolveCloudProviderLabel(
+  input: {
+    readonly cloudProviderDriver?: string | undefined;
+    readonly options?:
+      | ReadonlyArray<{ readonly driverKind: string; readonly label: string }>
+      | undefined;
+  },
+  resolve: MessageResolver = m,
+): string | null {
+  const option = input.options?.find(
+    (candidate) => candidate.driverKind === input.cloudProviderDriver,
+  );
+  if (option !== undefined) return option.label;
+  return input.cloudProviderDriver === undefined
+    ? null
+    : cloudProviderLabelForDriver(input.cloudProviderDriver, resolve);
+}
+
 export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = m): string {
   return mode === "worktree"
     ? resolve(msg("New worktree"))

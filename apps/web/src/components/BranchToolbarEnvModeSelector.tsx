@@ -2,14 +2,22 @@ import { ComposerSelectControl } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { CloudIcon, FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-react";
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+
+import type { ProviderDriverKind } from "@t3tools/contracts";
 
 import {
+  resolveCloudProviderLabel,
   resolveCurrentWorkspaceLabel,
   resolveEnvModeLabel,
   resolveLockedWorkspaceLabel,
   type EnvMode,
 } from "./BranchToolbar.logic";
+
+export interface CloudProviderOption {
+  readonly driverKind: ProviderDriverKind;
+  readonly label: string;
+}
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import { PreviousWorktreeItemContent } from "./PreviousWorktreeItemContent";
 import {
@@ -36,7 +44,13 @@ interface BranchToolbarEnvModeSelectorProps {
   previousWorktreeLabel?: string | null;
   previousWorktreeBranch?: string | null;
   onUsePreviousWorktree?: () => void;
+  /** Vendor clouds offered when the mode is Cloud. */
+  cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
+  cloudProviderDriver?: ProviderDriverKind | undefined;
+  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
+
+const CLOUD_PROVIDER_VALUE_PREFIX = "cloud-provider:";
 
 export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSelector({
   forceNewWorktree = false,
@@ -47,6 +61,9 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
   previousWorktreeLabel,
   previousWorktreeBranch = null,
   onUsePreviousWorktree,
+  cloudProviderOptions,
+  cloudProviderDriver,
+  onCloudProviderChange,
 }: BranchToolbarEnvModeSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -56,13 +73,21 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     "composer.workspace",
   );
   const showPreviousWorktree = Boolean(previousWorktreeLabel && onUsePreviousWorktree);
+  const cloudProviderLabel = resolveCloudProviderLabel(
+    { cloudProviderDriver, options: cloudProviderOptions },
+    m,
+  );
+  const cloudModeLabel =
+    effectiveEnvMode === "cloud" && cloudProviderLabel !== null
+      ? m(msg`${{ vendor: cloudProviderLabel }} cloud`)
+      : resolveEnvModeLabel("cloud", m);
   const envModeItems = [
     {
       value: "local",
       label: resolveCurrentWorkspaceLabel(activeWorktreePath, m),
     },
     { value: "worktree", label: resolveEnvModeLabel("worktree", m) },
-    { value: "cloud", label: resolveEnvModeLabel("cloud", m) },
+    { value: "cloud", label: cloudModeLabel },
     ...(showPreviousWorktree && previousWorktreeLabel
       ? [{ value: PREVIOUS_WORKTREE_SELECT_VALUE, label: previousWorktreeLabel }]
       : []),
@@ -92,7 +117,9 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
         <ComposerContextLabel>
           {forceNewWorktree
             ? resolveEnvModeLabel("worktree", m)
-            : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
+            : effectiveEnvMode === "cloud" && cloudProviderLabel !== null
+              ? m(msg`${{ vendor: cloudProviderLabel }} cloud`)
+              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
         </ComposerContextLabel>
       </span>
     );
@@ -119,6 +146,12 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           onUsePreviousWorktree?.();
           return;
         }
+        if (value !== null && value.startsWith(CLOUD_PROVIDER_VALUE_PREFIX)) {
+          onCloudProviderChange?.(
+            value.slice(CLOUD_PROVIDER_VALUE_PREFIX.length) as ProviderDriverKind,
+          );
+          return;
+        }
         onEnvModeChange(value as EnvMode);
       }}
       items={envModeItems}
@@ -139,7 +172,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
             {effectiveEnvMode === "worktree"
               ? resolveEnvModeLabel("worktree", m)
               : effectiveEnvMode === "cloud"
-                ? resolveEnvModeLabel("cloud", m)
+                ? cloudModeLabel
                 : resolveCurrentWorkspaceLabel(activeWorktreePath, m)}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
@@ -195,6 +228,29 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
             </SelectItem>
           ) : null}
         </SelectGroup>
+        {effectiveEnvMode === "cloud" &&
+        cloudProviderOptions !== undefined &&
+        cloudProviderOptions.length > 0 ? (
+          <SelectGroup>
+            <SelectGroupLabel>
+              <T>Cloud provider</T>
+            </SelectGroupLabel>
+            {cloudProviderOptions.map((option) => (
+              <SelectItem
+                key={option.driverKind}
+                value={`${CLOUD_PROVIDER_VALUE_PREFIX}${option.driverKind}`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <CloudIcon className="size-3" />
+                  {option.label}
+                  {option.driverKind === cloudProviderDriver ? (
+                    <span aria-hidden="true">✓</span>
+                  ) : null}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ) : null}
       </SelectPopup>
     </Select>
   );

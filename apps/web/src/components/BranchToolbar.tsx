@@ -11,7 +11,7 @@ import { readLocalApi } from "../localApi";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m as resolveMessage } from "../i18n/messages";
 import {
@@ -66,7 +66,10 @@ import {
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
 import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
-import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
+import {
+  BranchToolbarEnvModeSelector,
+  type CloudProviderOption,
+} from "./BranchToolbarEnvModeSelector";
 import { PreviousWorktreeItemContent } from "./PreviousWorktreeItemContent";
 import { WorktreeRepositoriesControl } from "./WorktreeRepositoriesControl";
 import { useWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
@@ -138,6 +141,10 @@ interface BranchToolbarProps {
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  /** Vendor clouds offered when the mode is Cloud. */
+  cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
+  cloudProviderDriver?: ProviderDriverKind | undefined;
+  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
 
 function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string) {
@@ -198,6 +205,9 @@ interface RunContextSelectorProps {
   onUsePreviousWorktree: () => void;
   addTargets: readonly AddProjectTarget[];
   onAddToMachine: (environmentId: EnvironmentId) => void;
+  cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
+  cloudProviderDriver?: ProviderDriverKind | undefined;
+  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
 
 const RunContextSelector = memo(function RunContextSelector({
@@ -222,6 +232,9 @@ const RunContextSelector = memo(function RunContextSelector({
   onUsePreviousWorktree,
   addTargets,
   onAddToMachine,
+  cloudProviderOptions,
+  cloudProviderDriver,
+  onCloudProviderChange,
 }: RunContextSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -248,6 +261,11 @@ const RunContextSelector = memo(function RunContextSelector({
         : activeWorktreePath && offersWorkspaceModes
           ? FolderGitIcon
           : FolderIcon;
+  const cloudProviderLabel =
+    cloudProviderDriver === undefined
+      ? null
+      : (cloudProviderOptions?.find((option) => option.driverKind === cloudProviderDriver)?.label ??
+        cloudProviderDriver);
   const workspaceLabel = forceNewWorktree
     ? resolveEnvModeLabel("worktree", m)
     : envModeLocked
@@ -255,7 +273,9 @@ const RunContextSelector = memo(function RunContextSelector({
       : effectiveEnvMode === "worktree"
         ? resolveEnvModeLabel("worktree", m)
         : effectiveEnvMode === "cloud"
-          ? resolveEnvModeLabel("cloud", m)
+          ? cloudProviderLabel !== null && cloudProviderLabel !== cloudProviderDriver
+            ? gt`${{ vendor: cloudProviderLabel }} cloud`
+            : resolveEnvModeLabel("cloud", m)
           : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
   const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
@@ -530,6 +550,29 @@ const RunContextSelector = memo(function RunContextSelector({
             </MenuRadioGroup>
           </MenuGroup>
         ) : null}
+        {showWorkspaceMenu &&
+        effectiveEnvMode === "cloud" &&
+        cloudProviderOptions !== undefined &&
+        cloudProviderOptions.length > 0 ? (
+          <MenuGroup>
+            <MenuGroupLabel>
+              <T>Cloud provider</T>
+            </MenuGroupLabel>
+            <MenuRadioGroup
+              value={cloudProviderDriver}
+              onValueChange={(value) => onCloudProviderChange?.(value as ProviderDriverKind)}
+            >
+              {cloudProviderOptions.map((option) => (
+                <MenuRadioItem key={option.driverKind} value={option.driverKind} closeOnClick>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CloudIcon className="size-3" />
+                    <span className="min-w-0 truncate">{option.label}</span>
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+        ) : null}
       </MenuPopup>
     </Menu>
   );
@@ -722,6 +765,9 @@ export const BranchToolbar = memo(function BranchToolbar({
   onComposerFocusRequest,
   availableEnvironments,
   onEnvironmentChange,
+  cloudProviderOptions,
+  cloudProviderDriver,
+  onCloudProviderChange,
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
@@ -824,6 +870,9 @@ export const BranchToolbar = memo(function BranchToolbar({
     onUsePreviousWorktree,
     addTargets,
     onAddToMachine,
+    cloudProviderOptions,
+    cloudProviderDriver,
+    onCloudProviderChange,
   } satisfies RunContextSelectorProps;
 
   if (layout === "panel") {
@@ -913,6 +962,9 @@ export const BranchToolbar = memo(function BranchToolbar({
               previousWorktreeLabel={previousWorktreeLabel}
               previousWorktreeBranch={previousWorktreeSeed?.branch ?? null}
               onUsePreviousWorktree={onUsePreviousWorktree}
+              cloudProviderOptions={cloudProviderOptions}
+              cloudProviderDriver={cloudProviderDriver}
+              onCloudProviderChange={onCloudProviderChange}
             />
           ) : null}
         </div>

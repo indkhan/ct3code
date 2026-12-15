@@ -44,6 +44,7 @@ import {
   InfoIcon,
   LockIcon,
   GlobeIcon,
+  RefreshCwIcon,
 } from "lucide-react";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup } from "~/components/ui/radio-group";
@@ -72,6 +73,7 @@ import {
   resolveQuickAction,
   resolveThreadBranchUpdate,
   cloudDriverForLocalDriverKind,
+  providerCloudShowsMarkDone,
   providerCloudVendorLabel,
   pullRequestUrlForBranch,
 } from "./GitActionsControl.logic";
@@ -1044,14 +1046,22 @@ function CheckoutGitActionsControl({
   const bringBackFromCloudCommand = useAtomCommand(threadHandoffEnvironment.bringBackFromCloud, {
     reportFailure: false,
   });
+  const markCloudDoneCommand = useAtomCommand(threadHandoffEnvironment.markCloudDone, {
+    reportFailure: false,
+  });
   const canMoveToCloud = useAtomValue(
     threadHandoffEnvironment.moveToCloud.permissionAtom(activeEnvironmentId),
   );
   const canBringBackFromCloud = useAtomValue(
     threadHandoffEnvironment.bringBackFromCloud.permissionAtom(activeEnvironmentId),
   );
+  const canMarkCloudDone = useAtomValue(
+    threadHandoffEnvironment.markCloudDone.permissionAtom(activeEnvironmentId),
+  );
   const openCloudLink = useOpenLink(activeThreadRef);
-  const [cloudActionPending, setCloudActionPending] = useState<"move" | "bringBack" | null>(null);
+  const [cloudActionPending, setCloudActionPending] = useState<
+    "move" | "bringBack" | "markDone" | null
+  >(null);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
     activeEnvironmentId,
@@ -1611,6 +1621,30 @@ function CheckoutGitActionsControl({
     })();
   };
 
+  const runMarkCloudDone = () => {
+    const threadId = owner?.threadId;
+    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
+      return;
+    setCloudActionPending("markDone");
+    void (async () => {
+      const result = await markCloudDoneCommand({
+        environmentId: activeEnvironmentId,
+        input: { threadId },
+      }).finally(() => setCloudActionPending(null));
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not mark this cloud turn done`,
+            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
+          }),
+        );
+      }
+    })();
+  };
+
   const cloudProviderCloud = cloud?.providerCloud;
   const cloudPrUrl = pullRequestUrlForBranch(
     cloudProviderCloud?.remoteUrl ?? null,
@@ -1636,6 +1670,22 @@ function CheckoutGitActionsControl({
       ) : null}
       {cloudProviderCloud !== undefined ? (
         <>
+          {providerCloudShowsMarkDone(cloudProviderCloud.providerDriver) ? (
+            <ThreadDetailsControl
+              type="button"
+              variant="ghost"
+              size="sm"
+              part="row"
+              disabled={!canMarkCloudDone || cloudActionPending !== null}
+              onClick={runMarkCloudDone}
+            >
+              <RefreshCwIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+              <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
+                <T>Refresh / Mark done</T>
+              </span>
+              {cloudActionPending === "markDone" ? <Spinner size="sm" aria-hidden /> : null}
+            </ThreadDetailsControl>
+          ) : null}
           <ThreadDetailsControl
             type="button"
             variant="ghost"

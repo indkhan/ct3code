@@ -3080,7 +3080,14 @@ it.layer(
           decodeServerSettings(
             deepMerge(encodedDefaultServerSettings, {
               providerInstances: {
-                ...disabledDefaultSlots("claudeAgent", "codex-cloud", "cursor", "grok", "opencode"),
+                ...disabledDefaultSlots(
+                  "claudeAgent",
+                  "claude-cloud",
+                  "codex-cloud",
+                  "cursor",
+                  "grok",
+                  "opencode",
+                ),
                 [ProviderInstanceId.make("codex")]: {
                   driver: ProviderDriverKind.make("codex"),
                   enabled: true,
@@ -3183,7 +3190,14 @@ it.layer(
           );
           yield* serverSettings.updateSettings({
             providerInstances: {
-              ...disabledDefaultSlots("claudeAgent", "codex-cloud", "cursor", "grok", "opencode"),
+              ...disabledDefaultSlots(
+                "claudeAgent",
+                "claude-cloud",
+                "codex-cloud",
+                "cursor",
+                "grok",
+                "opencode",
+              ),
               [ProviderInstanceId.make("codex")]: {
                 driver: ProviderDriverKind.make("codex"),
                 enabled: true,

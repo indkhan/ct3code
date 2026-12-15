@@ -233,6 +233,18 @@ export function createThreadHandoffEnvironmentAtoms<R, E>(
       tag: WS_METHODS.threadCloudBringBack,
       concurrency: sameThread,
     }),
+    /** Completes a provider-cloud turn for good, for turns that push no branch. */
+    markCloudDone: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-cloud:mark-done",
+      tag: WS_METHODS.threadCloudMarkDone,
+      concurrency: sameThread,
+    }),
+    /** Checks origin for a provider-cloud thread's new commits. */
+    refreshCloudStatus: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:thread-cloud:refresh-status",
+      tag: WS_METHODS.threadCloudRefreshStatus,
+      concurrency: sameThread,
+    }),
   };
 }
 

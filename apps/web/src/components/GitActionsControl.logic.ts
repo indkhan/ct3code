@@ -704,6 +704,11 @@ export function cloudDriverForLocalDriverKind(
   return driverKind == null ? undefined : LOCAL_TO_CLOUD_DRIVER_KINDS[driverKind];
 }
 
+/** Claude cloud turns can finish without pushing code, so they offer manual completion. */
+export function providerCloudShowsMarkDone(driverKind: string | null | undefined): boolean {
+  return driverKind === "claude-cloud";
+}
+
 export function providerCloudVendorLabel(driverKind: string): string {
   switch (driverKind) {
     case "codex-cloud":
