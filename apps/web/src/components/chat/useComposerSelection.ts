@@ -55,7 +55,11 @@ interface ComposerSelectionInput {
   readonly isLocalDraftThread: boolean;
   readonly canOverrideServerThreadEnvMode: boolean;
   readonly setPendingServerThreadEnvModeEntry: Dispatch<
-    SetStateAction<{ readonly threadId: ThreadId; readonly mode: DraftThreadEnvMode } | null>
+    SetStateAction<{
+      readonly threadId: ThreadId;
+      readonly mode: DraftThreadEnvMode;
+      readonly cloudProviderDriver?: ProviderDriverKind;
+    } | null>
   >;
   readonly setPendingServerThreadStartFromOriginByThreadId: Dispatch<
     SetStateAction<Record<string, boolean>>
@@ -249,11 +253,16 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
-  const onEnvModeChange = (mode: DraftThreadEnvMode) => {
+  const onEnvModeChange = (mode: DraftThreadEnvMode, cloudProviderDriver?: ProviderDriverKind) => {
     if (multipleModelSelections !== null) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
     if (canOverrideServerThreadEnvMode) {
-      if (activeThread) setPendingServerThreadEnvModeEntry({ threadId: activeThread.id, mode });
+      if (activeThread)
+        setPendingServerThreadEnvModeEntry({
+          threadId: activeThread.id,
+          mode,
+          ...(cloudProviderDriver ? { cloudProviderDriver } : {}),
+        });
       scheduleComposerFocus();
       return;
     }
@@ -263,7 +272,9 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         ...(mode === "cloud"
           ? {
               cloudProviderDriver:
-                draftThread?.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+                cloudProviderDriver ??
+                draftThread?.cloudProviderDriver ??
+                ProviderDriverKind.make("codex-cloud"),
             }
           : {}),
         workspaceExplicit: true,

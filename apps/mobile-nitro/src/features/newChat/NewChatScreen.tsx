@@ -42,10 +42,7 @@ import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
-import {
-  CLOUD_PROVIDER_DRIVER_KINDS,
-  providerCloudVendorLabel,
-} from "../modelPicker/providerCloud.ts";
+import { providerCloudVendorLabel } from "../modelPicker/providerCloud.ts";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
@@ -302,6 +299,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     ) : null;
 
   const worktree = workspaceMode === "worktree";
+  const [choosingWorkspace, setChoosingWorkspace] = useState(false);
   const cloud = workspaceMode === "cloud";
   const cloudProviderDriver = draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud");
   const pullRequest =
@@ -379,32 +377,51 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       <InlineControl
         icon={<WorkspaceIcon worktree={worktree} cloud={cloud} />}
         label={
-          cloud ? m(msg("Cloud")) : worktree ? m(msg("New worktree")) : m(msg("Current checkout"))
+          cloud
+            ? m(msg`${{ vendor: providerCloudVendorLabel(cloudProviderDriver) }} cloud`)
+            : worktree
+              ? m(msg("New worktree"))
+              : m(msg("Current checkout"))
         }
         {...(context.canWorktree
-          ? {
-              onPress: () =>
-                updateNewChat({
-                  workspaceMode: cloud ? "local" : worktree ? "cloud" : "worktree",
-                  ...(cloud ? {} : { cloudProviderDriver }),
-                }),
-            }
+          ? { onPress: () => setChoosingWorkspace(!choosingWorkspace) }
           : {})}
       />
-      {cloud ? (
-        <InlineControl
-          icon="cloud"
-          label={m(msg`${{ vendor: providerCloudVendorLabel(cloudProviderDriver) }} cloud`)}
-          onPress={() => {
-            const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
-              cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
-            );
-            const next =
-              CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
-              CLOUD_PROVIDER_DRIVER_KINDS[0]!;
-            updateNewChat({ cloudProviderDriver: ProviderDriverKind.make(next) });
-          }}
-        />
+      {choosingWorkspace && context.canWorktree ? (
+        <View
+          layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2 }}
+        >
+          {(["local", "worktree"] as const).map((mode) => (
+            <InlineControl
+              key={mode}
+              icon={<WorkspaceIcon worktree={mode === "worktree"} />}
+              label={mode === "local" ? m(msg("Current checkout")) : m(msg("New worktree"))}
+              onPress={() => {
+                updateNewChat({ workspaceMode: mode });
+                setChoosingWorkspace(false);
+              }}
+            />
+          ))}
+          {[
+            ...new Set(
+              (context.config?.providers ?? [])
+                .filter(
+                  (provider) => provider.enabled && provider.executionLocation === "provider-cloud",
+                )
+                .map((provider) => provider.driver),
+            ),
+          ].map((driver) => (
+            <InlineControl
+              key={driver}
+              icon="cloud"
+              label={m(msg`${{ vendor: providerCloudVendorLabel(driver) }} cloud`)}
+              onPress={() => {
+                updateNewChat({ workspaceMode: "cloud", cloudProviderDriver: driver });
+                setChoosingWorkspace(false);
+              }}
+            />
+          ))}
+        </View>
       ) : null}
       {worktree && (context.repositoryChoices?.length ?? 0) > 0 ? (
         <InlineControl

@@ -159,6 +159,7 @@ type NewTaskFlowContextValue = {
   readonly workspaceMode: WorkspaceMode;
   /** The vendor cloud the draft runs on when `workspaceMode` is "cloud". */
   readonly cloudProviderDriver: ProviderDriverKind;
+  readonly cloudDrivers: readonly ProviderDriverKind[];
   readonly setCloudProviderDriver: (driverKind: ProviderDriverKind) => void;
   readonly isGitRepo: boolean;
   readonly isGitRepoKnown: boolean;
@@ -494,13 +495,26 @@ export function NewTaskFlowProvider(
     storedStickyModelSelection,
     selectedProject?.id ?? null,
   );
-  const modelOptions = buildModelOptions(
-    selectedEnvironmentServerConfig,
-    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
-    undefined,
-    selectedProject?.id ?? null,
-    false,
-    { workspaceMode, cloudProviderDriver },
+  const modelProjectId = selectedProject?.id ?? null;
+  const preferredModel =
+    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection;
+  const modelOptions = React.useMemo(
+    () =>
+      buildModelOptions(
+        selectedEnvironmentServerConfig,
+        preferredModel,
+        undefined,
+        modelProjectId,
+        false,
+        { workspaceMode, cloudProviderDriver },
+      ),
+    [
+      selectedEnvironmentServerConfig,
+      preferredModel,
+      modelProjectId,
+      workspaceMode,
+      cloudProviderDriver,
+    ],
   );
 
   const selectedDefaultModel = resolveNewTaskModelSelection({
@@ -1061,6 +1075,13 @@ export function NewTaskFlowProvider(
     selectedModelKey,
     workspaceMode,
     cloudProviderDriver,
+    cloudDrivers: [
+      ...new Set(
+        (selectedEnvironmentServerConfig?.providers ?? [])
+          .filter((provider) => provider.enabled && provider.executionLocation === "provider-cloud")
+          .map((provider) => provider.driver),
+      ),
+    ],
     setCloudProviderDriver,
     isGitRepo,
     isGitRepoKnown: knownIsGitRepo !== null,

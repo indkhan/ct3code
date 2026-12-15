@@ -536,12 +536,6 @@ const RunContextSelector = memo(function RunContextSelector({
                   <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
                 </span>
               </MenuRadioItem>
-              <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <CloudIcon className="size-3" />
-                  <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
-                </span>
-              </MenuRadioItem>
               {previousWorktreeLabel ? (
                 <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
                   <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
@@ -551,7 +545,6 @@ const RunContextSelector = memo(function RunContextSelector({
           </MenuGroup>
         ) : null}
         {showWorkspaceMenu &&
-        effectiveEnvMode === "cloud" &&
         cloudProviderOptions !== undefined &&
         cloudProviderOptions.length > 0 ? (
           <MenuGroup>
@@ -559,11 +552,16 @@ const RunContextSelector = memo(function RunContextSelector({
               <T>Cloud provider</T>
             </MenuGroupLabel>
             <MenuRadioGroup
-              value={cloudProviderDriver}
+              value={effectiveEnvMode === "cloud" ? cloudProviderDriver : ""}
               onValueChange={(value) => onCloudProviderChange?.(value as ProviderDriverKind)}
             >
               {cloudProviderOptions.map((option) => (
-                <MenuRadioItem key={option.driverKind} value={option.driverKind} closeOnClick>
+                <MenuRadioItem
+                  disabled={envModeLocked}
+                  key={option.driverKind}
+                  value={option.driverKind}
+                  closeOnClick
+                >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <CloudIcon className="size-3" />
                     <span className="min-w-0 truncate">{option.label}</span>

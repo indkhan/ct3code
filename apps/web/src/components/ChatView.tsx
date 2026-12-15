@@ -104,7 +104,7 @@ import {
   type MessageId,
   type ModelSelection,
   type PreviewAnnotationPayload,
-  ProviderDriverKind,
+  type ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
   type OrchestrationV2ProjectedTurnItem,
@@ -940,6 +940,7 @@ export default function ChatView(props: ChatViewProps) {
   const [pendingServerThreadEnvModeEntry, setPendingServerThreadEnvModeEntry] = useState<{
     readonly threadId: ThreadId;
     readonly mode: DraftThreadEnvMode;
+    readonly cloudProviderDriver?: ProviderDriverKind;
   } | null>(null);
   const [pendingServerThreadBranchEntry, setPendingServerThreadBranchEntry] = useState<{
     readonly threadId: ThreadId;
@@ -1649,13 +1650,22 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
+  const pendingWorkspace =
+    pendingServerThreadEnvModeEntry?.threadId === activeThread?.id
+      ? pendingServerThreadEnvModeEntry
+      : null;
+  const effectiveCloudProviderDriver =
+    activeThread?.providerCloud?.providerDriver ??
+    pendingWorkspace?.cloudProviderDriver ??
+    draftThread?.cloudProviderDriver;
   const providerInstanceEntries = filterProviderInstanceEntriesForEnvMode(
     providerInstanceEntriesFor(providerStatuses, settings, activeProject?.id ?? null),
     {
       envMode:
-        activeThread?.providerCloud !== undefined ? "cloud" : (draftThread?.envMode ?? undefined),
-      cloudProviderDriver:
-        draftThread?.cloudProviderDriver ?? activeThread?.providerCloud?.providerDriver,
+        activeThread?.providerCloud !== undefined
+          ? "cloud"
+          : (pendingWorkspace?.mode ?? draftThread?.envMode ?? undefined),
+      cloudProviderDriver: effectiveCloudProviderDriver,
     },
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
@@ -2686,11 +2696,7 @@ export default function ChatView(props: ChatViewProps) {
     setPendingServerThreadEnvModeEntry(null);
     setPendingServerThreadBranchEntry(null);
   }
-  const pendingServerThreadEnvMode =
-    pendingServerThreadEnvModeEntry !== null &&
-    pendingServerThreadEnvModeEntry.threadId === activeThread?.id
-      ? pendingServerThreadEnvModeEntry.mode
-      : null;
+  const pendingServerThreadEnvMode = pendingWorkspace?.mode;
   const pendingServerThreadBranchEntryForThread =
     pendingServerThreadBranchEntry?.threadId === activeThread?.id
       ? pendingServerThreadBranchEntry
@@ -3122,22 +3128,13 @@ export default function ChatView(props: ChatViewProps) {
       (option, index, options) =>
         options.findIndex((candidate) => candidate.driverKind === option.driverKind) === index,
     );
-  const [pendingServerCloudProviderDriver, setPendingServerCloudProviderDriver] =
-    useState<ProviderDriverKind>(ProviderDriverKind.make("codex-cloud"));
-  const effectiveCloudProviderDriver = isLocalDraftThread
-    ? (draftThread?.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"))
-    : pendingServerCloudProviderDriver;
   const onCloudProviderChange = (driverKind: ProviderDriverKind) => {
-    if (!isLocalDraftThread && !canOverrideServerThreadEnvMode) return;
-    if (isLocalDraftThread) {
-      setDraftThreadContext(composerDraftTarget, {
-        envMode: "cloud",
-        cloudProviderDriver: driverKind,
-        workspaceExplicit: true,
-      });
-    } else {
-      setPendingServerCloudProviderDriver(driverKind);
-    }
+    if (
+      multipleModelSelections !== null ||
+      (!isLocalDraftThread && !canOverrideServerThreadEnvMode)
+    )
+      return;
+    onEnvModeChangeStable("cloud", driverKind);
     const target = providerStatuses.find(
       (provider) => provider.driver === driverKind && provider.enabled,
     );
@@ -3468,7 +3465,7 @@ export default function ChatView(props: ChatViewProps) {
         : serverConfig === null
           ? gt`Side chats are not ready yet. Try again in a moment.`
           : serverConfig.environment.capabilities.sideChats !== true
-            ? gt`Update this environment's T3 Code server to use side chats.`
+            ? gt`Update this environment's CT3 Code server to use side chats.`
             : poppedOut
               ? gt`Return to the main window to start a side chat.`
               : sideChatsOffered && !isServerThread
@@ -3579,8 +3576,7 @@ export default function ChatView(props: ChatViewProps) {
     phase,
     runtimeMode,
     sendEnvMode,
-    cloudProviderDriver:
-      draftThread?.cloudProviderDriver ?? activeThread?.providerCloud?.providerDriver,
+    cloudProviderDriver: effectiveCloudProviderDriver,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -4497,10 +4493,7 @@ export default function ChatView(props: ChatViewProps) {
                                 defaultRuntimeMode={defaultRuntimeMode}
                                 lockedProvider={modelPickerLockedProvider}
                                 envMode={envMode}
-                                cloudProviderDriver={
-                                  draftThread?.cloudProviderDriver ??
-                                  activeThread?.providerCloud?.providerDriver
-                                }
+                                cloudProviderDriver={effectiveCloudProviderDriver}
                                 providerStatuses={providerStatuses as ServerProvider[]}
                                 providerCatalogKnown={serverConfig !== null}
                                 activeProjectDefaultModelSelection={

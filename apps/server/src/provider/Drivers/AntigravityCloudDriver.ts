@@ -27,7 +27,6 @@ import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 import { antigravityAuthLabel } from "../antigravityAuthSupport.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
@@ -61,13 +60,12 @@ export type AntigravityCloudDriverEnv =
   | Digest.Digest
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
-  | ModelCatalog.ModelCatalog
   | Path.Path
   | ServerConfig.ServerConfig;
 
-const FALLBACK_MODEL: ServerProviderModel = {
+const REMOTE_MODEL: ServerProviderModel = {
   slug: ANTIGRAVITY_DEFAULT_MODEL,
-  name: "Antigravity default",
+  name: "Antigravity remote default",
   isCustom: false,
   isDefault: true,
   aliases: [ANTIGRAVITY_DEFAULT_MODEL],
@@ -77,7 +75,7 @@ const FALLBACK_MODEL: ServerProviderModel = {
 
 /**
  * Antigravity remote as a hidden child of the local Antigravity driver: it reuses the local
- * `agy` binary lookup, Google sign-in and model catalog, and stays out of Settings.
+ * `agy` binary lookup and Google sign-in and stays out of Settings.
  */
 export const AntigravityCloudDriver: ProviderDriver<
   AntigravitySettings,
@@ -100,7 +98,6 @@ export const AntigravityCloudDriver: ProviderDriver<
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const modelCatalog = yield* ModelCatalog.ModelCatalog;
     const installation = yield* AntigravityInstallation.AntigravityInstallation;
     const homeDirectory = yield* HostProcess.HomeDirectory;
     const hostEnvironment = yield* HostProcess.Environment;
@@ -132,17 +129,6 @@ export const AntigravityCloudDriver: ProviderDriver<
       setup: { canAuthenticate: false, canInstall: false },
     });
 
-    const cloudModels = Effect.fnUntraced(function* (): Effect.fn.Return<
-      ReadonlyArray<ServerProviderModel>
-    > {
-      const catalog = yield* modelCatalog.current(ANTIGRAVITY_CLOUD_PARENT_DRIVER);
-      if (catalog === undefined || catalog.models.length === 0) return [FALLBACK_MODEL];
-      return catalog.models.map((entry) => ({
-        ...ModelCatalog.catalogServerModel(catalog, entry),
-        supportsTextGeneration: false,
-      }));
-    });
-
     const hasSignInToken = Effect.fnUntraced(function* () {
       const tokenDir = path.join(userHome, ".gemini", "antigravity-cli");
       for (const name of ["antigravity-oauth-token", "antigravity-oauth-token-unified"]) {
@@ -160,7 +146,6 @@ export const AntigravityCloudDriver: ProviderDriver<
       readonly signedIn: boolean;
     }): Effect.fn.Return<ServerProviderDraft> {
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
-      const models = yield* cloudModels();
       const draft = buildServerProvider({
         presentation: {
           displayName: "Antigravity remote",
@@ -170,7 +155,8 @@ export const AntigravityCloudDriver: ProviderDriver<
         },
         enabled,
         checkedAt,
-        models,
+        // agy --remote-agent controls its own model independently of the local ACP catalog.
+        models: [REMOTE_MODEL],
         probe: {
           installed: input.installed,
           version: input.version,
@@ -265,7 +251,6 @@ export const AntigravityCloudDriver: ProviderDriver<
     );
 
     const checkProvider = Effect.gen(function* () {
-      yield* modelCatalog.refreshInBackground;
       const probe = yield* probeInstallation();
       const draft = yield* buildDraft(probe);
       return stampIdentity(draft);

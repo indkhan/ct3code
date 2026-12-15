@@ -62,10 +62,10 @@ export function ProviderCloudCard(props: { readonly thread: EnvironmentThreadShe
   const description = active
     ? isAntigravityCloud
       ? m(
-          msg`Live progress is in the terminal panel. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
+          msg`Live progress is in the terminal panel. CT3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
         )
       : m(
-          msg`Live progress is on claude.ai. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
+          msg`Live progress is on claude.ai. CT3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
         )
     : m(
         msg`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`,

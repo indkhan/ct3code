@@ -1,4 +1,5 @@
 import {
+  defaultInstanceIdForDriver,
   type EnvironmentId,
   type ModelSelection,
   type ServerSettings,
@@ -124,7 +125,7 @@ export const CHATGPT_WORKSPACE_USAGE_LIMIT_CODE =
   "subscription_sharing_workplace_individual_usage_limit_exceeded";
 /** OpenAI's partner guidelines fix this wording; the user sends it to their admin themselves. */
 export const CHATGPT_WORKSPACE_ADMIN_REQUEST =
-  "I've reached the limit for using my ChatGPT plan in T3 Code. Could you increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com → Workspace → Usage limits. Thank you!";
+  "I've reached the limit for using my ChatGPT plan in CT3 Code. Could you increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com → Workspace → Usage limits. Thank you!";
 
 export function usesChatGptSharing(provider: ServerProvider | null | undefined): boolean {
   return provider?.auth.status === "authenticated" && provider.auth.subscriptionSharing === true;
@@ -167,6 +168,7 @@ export function providersWithLimits(
   return providers.filter(
     (provider) =>
       provider.enabled &&
+      provider.parentDriver === undefined &&
       provider.installed &&
       isProviderAvailable(provider) &&
       provider.usageLimits !== undefined,
@@ -1044,11 +1046,14 @@ export function hasProviderUsageLimits(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
 ): boolean {
+  const accountDriver =
+    providers.find((provider) => provider.driver === driver)?.parentDriver ?? driver;
   return (
-    providersWithLimits(providers).some((provider) => provider.driver === driver) ||
+    providersWithLimits(providers).some((provider) => provider.driver === accountDriver) ||
     sources.some(
       (source) =>
-        source.accounts.some((account) => account.driver === driver) || unreadableHub(source),
+        source.accounts.some((account) => account.driver === accountDriver) ||
+        unreadableHub(source),
     )
   );
 }
@@ -1079,7 +1084,8 @@ export function withUsageLimitsCommands(
   ]);
   const unreadableSource = sources.some(unreadableHub);
   return providers.map((provider) => {
-    if (!unreadableSource && !supportedDrivers.has(provider.driver)) return provider;
+    if (!unreadableSource && !supportedDrivers.has(provider.parentDriver ?? provider.driver))
+      return provider;
     const commands = (items: readonly ServerProviderSlashCommand[]) => [
       ...items.filter((command) => command.name !== USAGE_LIMITS_COMMAND.name),
       USAGE_LIMITS_COMMAND,
@@ -1141,7 +1147,15 @@ export function collectProviderUsageLimits(
   now: number,
   model: string | null = null,
 ): UsageLimitsReport | null {
-  const selected = providers.find((provider) => provider.instanceId === instanceId);
+  const requested = providers.find((provider) => provider.instanceId === instanceId);
+  const parent = requested?.parentDriver;
+  const selected =
+    parent === undefined
+      ? requested
+      : providers.find(
+          (provider) =>
+            provider.instanceId === defaultInstanceIdForDriver(parent) && provider.enabled,
+        );
   if (!selected) return null;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
   const hubs = instanceHubs(selected, sources);

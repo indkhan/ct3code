@@ -98,7 +98,7 @@ export function decodeRecording(uri: string) {
   if (!native?.decodeRecording)
     throw new VoiceTranscriptionError({
       code: "unavailable",
-      message: m(msg("Update T3 Code to transcribe on an environment.")),
+      message: m(msg("Update CT3 Code to transcribe on an environment.")),
     });
   return native.decodeRecording(uri);
 }

@@ -13,7 +13,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -87,7 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import { CLOUD_PROVIDER_DRIVER_KINDS, providerCloudVendorLabel } from "../../lib/providerCloud";
+import { providerCloudVendorLabel } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -598,13 +598,17 @@ export function NewTaskDraftScreen(props: {
     },
     m,
   );
-  const workspaceLabel = resolveNewTaskWorkspaceLabel(
-    {
-      workspaceMode: flow.workspaceMode,
-      worktreePath: flow.selectedWorktreePath,
-    },
-    m,
-  );
+  const [choosingWorkspace, setChoosingWorkspace] = useState(false);
+  const workspaceLabel =
+    flow.workspaceMode === "cloud"
+      ? gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`
+      : resolveNewTaskWorkspaceLabel(
+          {
+            workspaceMode: flow.workspaceMode,
+            worktreePath: flow.selectedWorktreePath,
+          },
+          m,
+        );
   const showBranchLoading =
     environmentConnected && flow.branchesLoading && flow.availableBranches.length === 0;
 
@@ -948,13 +952,6 @@ export function NewTaskDraftScreen(props: {
   const workspaceControls = (
     <View className="flex-row flex-wrap items-center gap-x-1 px-2">
       <ComposerInlineControl
-        accessibilityHint={
-          flow.workspaceMode === "local"
-            ? gt`Switches to a new worktree`
-            : flow.workspaceMode === "worktree"
-              ? gt`Switches to the cloud`
-              : gt`Switches to the current checkout`
-        }
         accessibilityLabel={workspaceLabel}
         disabled={isComposerInteractionLocked || !(flow.isGitRepo || flow.tracksGitRepositories)}
         renderIcon={(size) => (
@@ -966,38 +963,51 @@ export function NewTaskDraftScreen(props: {
         )}
         label={workspaceLabel}
         maxWidth="100%"
-        onPress={() =>
-          flow.setWorkspaceMode(
-            flow.workspaceMode === "local"
-              ? "worktree"
-              : flow.workspaceMode === "worktree"
-                ? "cloud"
-                : "local",
-          )
-        }
-        showChevron={false}
+        onPress={() => setChoosingWorkspace(!choosingWorkspace)}
       />
-
-      {runsInCloud ? (
-        <View className="min-w-0 shrink">
-          <ComposerInlineControl
-            accessibilityHint={gt`Chooses the cloud provider`}
-            accessibilityLabel={gt`Cloud provider: ${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }}`}
-            disabled={isComposerInteractionLocked}
-            icon="cloud"
-            label={gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`}
-            maxWidth="100%"
-            onPress={() => {
-              const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
-                flow.cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
-              );
-              const next =
-                CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
-                CLOUD_PROVIDER_DRIVER_KINDS[0]!;
-              flow.setCloudProviderDriver(ProviderDriverKind.make(next));
-            }}
-            showChevron={false}
-          />
+      {choosingWorkspace && !isComposerInteractionLocked ? (
+        <View className="w-full flex-row flex-wrap items-center gap-1">
+          {(["local", "worktree"] as const).map((mode) => {
+            const label = resolveNewTaskWorkspaceLabel(
+              { workspaceMode: mode, worktreePath: flow.selectedWorktreePath },
+              m,
+            );
+            return (
+              <ComposerInlineControl
+                key={mode}
+                label={label}
+                accessibilityLabel={label}
+                renderIcon={(size) => (
+                  <NewTaskWorkspaceIcon
+                    workspaceMode={mode}
+                    worktreePath={flow.selectedWorktreePath}
+                    size={size}
+                  />
+                )}
+                showChevron={false}
+                onPress={() => {
+                  flow.setWorkspaceMode(mode);
+                  setChoosingWorkspace(false);
+                }}
+              />
+            );
+          })}
+          {flow.cloudDrivers.map((driver) => {
+            const label = gt`${{ vendor: providerCloudVendorLabel(driver) }} cloud`;
+            return (
+              <ComposerInlineControl
+                key={driver}
+                label={label}
+                accessibilityLabel={label}
+                icon="cloud"
+                showChevron={false}
+                onPress={() => {
+                  flow.setCloudProviderDriver(driver);
+                  setChoosingWorkspace(false);
+                }}
+              />
+            );
+          })}
         </View>
       ) : null}
 

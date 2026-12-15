@@ -60,8 +60,8 @@ export function ProviderCloudNotice(props: {
           : gt`Claude Code cloud is working on this`;
   const description = active
     ? isAntigravityCloud
-      ? gt`Live progress is in the terminal panel. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
-      : gt`Live progress is on claude.ai. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
+      ? gt`Live progress is in the terminal panel. CT3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
+      : gt`Live progress is on claude.ai. CT3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`
     : gt`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`;
   const envFiles =
     providerCloud.envFilesDelivered !== undefined && providerCloud.envFilesDelivered.length > 0
