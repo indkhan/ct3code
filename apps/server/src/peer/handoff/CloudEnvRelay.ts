@@ -16,7 +16,7 @@ import * as Scope from "effect/Scope";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 
 /** How long an encrypted env ref may live on origin before T3 deletes it unread. */
-export const CLOUD_ENV_RELAY_TTL_MS = 10 * 60_000;
+const CLOUD_ENV_RELAY_TTL_MS = 10 * 60_000;
 
 export const MAX_ENV_FILE_BYTES = 256 * 1024;
 const MAX_ENV_TOTAL_BYTES = 1024 * 1024;
@@ -100,7 +100,7 @@ export function isEnvFileName(fileName: string): boolean {
   return name === ".env" || name.startsWith(".env.");
 }
 
-export function isBinaryContents(contents: Uint8Array): boolean {
+function isBinaryContents(contents: Uint8Array): boolean {
   const limit = Math.min(contents.length, 8_192);
   for (let index = 0; index < limit; index++) {
     if (contents[index] === 0) return true;
@@ -213,7 +213,7 @@ export function decryptOpensslSalted(ciphertext: Uint8Array, password: string): 
   return Buffer.concat([decipher.update(bytes.subarray(16)), decipher.final()]);
 }
 
-export const cloudEnvRefForId = (envId: string): string => `refs/t3code/env/${envId}`;
+const cloudEnvRefForId = (envId: string): string => `refs/t3code/env/${envId}`;
 
 /** The decrypt step the opening prompt gives the cloud agent. */
 export function cloudEnvDecryptStep(ref: string, key: string): string {

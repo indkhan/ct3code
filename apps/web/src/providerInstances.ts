@@ -88,7 +88,7 @@ export function isProviderInstancePickerVisible(entry: ProviderInstanceEntry): b
   return entry.enabled;
 }
 
-export function isProviderCloudEntry(entry: ProviderInstanceEntry): boolean {
+function isProviderCloudEntry(entry: ProviderInstanceEntry): boolean {
   return entry.executionLocation === "provider-cloud" || entry.parentDriver !== undefined;
 }
 

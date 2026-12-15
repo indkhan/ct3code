@@ -40,13 +40,13 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import * as CloudEnvRelay from "./CloudEnvRelay.ts";
 
 /** The local driver each provider-cloud driver continues, for every vendor cloud. */
-export const LOCAL_TO_PROVIDER_CLOUD_DRIVERS: Readonly<Record<string, ProviderDriverKindType>> = {
+const LOCAL_TO_PROVIDER_CLOUD_DRIVERS: Readonly<Record<string, ProviderDriverKindType>> = {
   codex: ProviderDriverKind.make("codex-cloud"),
   claudeAgent: ProviderDriverKind.make("claude-cloud"),
   antigravity: ProviderDriverKind.make("antigravity-cloud"),
 };
 
-export const PROVIDER_CLOUD_TO_LOCAL_DRIVERS: Readonly<Record<string, ProviderDriverKindType>> = {
+const PROVIDER_CLOUD_TO_LOCAL_DRIVERS: Readonly<Record<string, ProviderDriverKindType>> = {
   "codex-cloud": ProviderDriverKind.make("codex"),
   "claude-cloud": ProviderDriverKind.make("claudeAgent"),
   "antigravity-cloud": ProviderDriverKind.make("antigravity"),

@@ -716,11 +716,6 @@ export const isProviderCloudThread = (
   thread: Pick<OrchestrationV2AppThread, "providerCloud">,
 ): boolean => thread.providerCloud !== undefined;
 
-export const isActiveProviderCloudThread = (
-  thread: Pick<OrchestrationV2AppThread, "providerCloud">,
-): boolean =>
-  thread.providerCloud?.status === "starting" || thread.providerCloud?.status === "running";
-
 /** A visit changes read state only, so its event leaves the rest of the thread out. */
 export const OrchestrationV2ThreadVisit = Schema.Struct({
   lastVisitedAt: OrchestrationV2AppThread.fields.lastVisitedAt,

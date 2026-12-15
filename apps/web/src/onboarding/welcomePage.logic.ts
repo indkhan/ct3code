@@ -81,7 +81,12 @@ export function groupWelcomeAgents(
 ) {
   const found: Array<{ readonly provider: ServerProvider; readonly state: FoundState }> = [];
   const available: ServerProvider[] = [];
-  const allowed = (providers ?? []).filter(isAllowed);
+  const allowed = (providers ?? []).filter(
+    (provider) =>
+      provider.executionLocation !== "provider-cloud" &&
+      provider.parentDriver === undefined &&
+      isAllowed(provider),
+  );
   const firstClass = firstClassAgents(allowed);
   let checking = providers == null;
   let readyCount = 0;

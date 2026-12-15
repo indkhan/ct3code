@@ -120,13 +120,6 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
-/** The vendor clouds a Cloud composer can run on, in picker order. */
-export const CLOUD_PROVIDER_DRIVER_KINDS = [
-  "codex-cloud",
-  "claude-cloud",
-  "antigravity-cloud",
-] as const;
-
 export function cloudProviderLabelForDriver(
   driverKind: string,
   resolve: MessageResolver = m,
