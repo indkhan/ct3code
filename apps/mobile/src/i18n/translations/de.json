@@ -92,6 +92,7 @@
   "35325225704f953e": "Fehlgeschlagenen Anhang erneut versuchen oder entfernen",
   "3b7e9f240a52a34f": "Dieser Server unterstützt keine Bild-Uploads.",
   "e2255e49d1938b75": "Dieser Server unterstützt keine Dateianhänge.",
+  "f18e7c514079a1a3": "Für ein Foto tippen oder für ein Video mit Ton gedrückt halten",
   "a8f24103897e078c": ["Du kannst bis zu ", ["max"], " Anhänge pro Nachricht anhängen."],
   "646d46d0975c2a7b": "Bilder konnten nicht eingefügt werden",
   "988da29897defaed": "Versuche es erneut.",
@@ -287,10 +288,10 @@
     ["reason"],
     " Für diesen Tab kannst du weiterhin den gestreamten Browser verwenden."
   ],
-  "96c8bad89ec2d3de": ["CT3 Code auf ", ["environment"], " aktualisieren"],
+  "dfeb121b3d5b58c6": ["T3 Code auf ", ["environment"], " aktualisieren"],
   "75468727bc97f171": ["Keine Verbindung zu ", ["environment"]],
   "ef0966762e0bc8a2": [["host"], " nicht erreichbar"],
-  "522e0463dfb914d2": [
+  "af5b12bdf2165f3d": [
     "Auf ",
     ["environment"],
     " läuft eine T3-Code-Version, die ihre localhost-Seiten nicht auf diesem Gerät öffnen kann. Aktualisiere sie dort und versuche es dann erneut."
@@ -351,13 +352,13 @@
     ],
     " angemeldet"
   ],
-  "004acafedd2ee61e": [
+  "dc169b011b0738a6": [
     ["device"],
     " hat sich über ",
     ["product"],
-    " verbunden. Warst du das nicht, entferne es in CT3 Code auf diesem Computer unter Einstellungen → Zugriff."
+    " verbunden. Warst du das nicht, entferne es in T3 Code auf diesem Computer unter Einstellungen → Zugriff."
   ],
-  "cac5ef97a20beecf": [
+  "c8b9648b261cadc6": [
     [
       "count",
       "plural",
@@ -368,15 +369,15 @@
     ],
     " sich über ",
     ["product"],
-    " verbunden. Warst du das nicht, entferne sie in CT3 Code auf diesem Computer unter Einstellungen → Zugriff."
+    " verbunden. Warst du das nicht, entferne sie in T3 Code auf diesem Computer unter Einstellungen → Zugriff."
   ],
-  "dda6a19a20a67e9a": [
+  "264a434905bff2fe": [
     ["device"],
     " hat sich über ",
     ["product"],
-    " verbunden. Warst du das nicht, entferne es in CT3 Code auf jedem Computer unter Einstellungen → Zugriff."
+    " verbunden. Warst du das nicht, entferne es in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
   ],
-  "b43c13f0df988b6c": [
+  "6d9f3fb9c7f97392": [
     [
       "count",
       "plural",
@@ -387,7 +388,7 @@
     ],
     " sich über ",
     ["product"],
-    " verbunden. Warst du das nicht, entferne sie in CT3 Code auf jedem Computer unter Einstellungen → Zugriff."
+    " verbunden. Warst du das nicht, entferne sie in T3 Code auf jedem Computer unter Einstellungen → Zugriff."
   ],
   "1b724aa461039271": "Ablehnen",
   "24cb27df6ff1c9fc": "Genehmigen",
@@ -648,10 +649,10 @@
   "20de429f218cecde": [["name"], " ist überlastet"],
   "cc68f10e6c5a1150": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt, und reagieren eventuell nicht mehr. Den größten Agent zu stoppen hilft den übrigen.",
   "86bfd4007360f1b2": "Agents schlagen fehl, sobald die Festplatte voll ist. Entferne Worktrees, die du nicht mehr brauchst.",
-  "79beffef59f50611": [
+  "54088d2b7b56b87b": [
     "Noch ",
     ["free"],
-    " frei, wo CT3 Code seine Daten und Worktrees speichert. Agents schlagen fehl, sobald der Speicher voll ist. Entferne Worktrees, die du nicht mehr brauchst."
+    " frei, wo T3 Code seine Daten und Worktrees speichert. Agents schlagen fehl, sobald der Speicher voll ist. Entferne Worktrees, die du nicht mehr brauchst."
   ],
   "79c1175191d93fb9": "Die Arbeit wartet die meiste Zeit auf eine freie CPU, daher laufen Agents und Builds langsam.",
   "a6932d527b6e3772": "Die Arbeit wartet die meiste Zeit auf Lese- und Schreibzugriffe der Festplatte, daher laufen Agents langsam.",
@@ -909,7 +910,7 @@
   "06f372b474ad4cc7": "Umgebung offline",
   "d499607681259951": "Verbinde dich erneut, um Issues zu laden.",
   "9d4dd7d1d3c2c1bf": "Issues nicht verfügbar",
-  "bd7ecdc20d31a68a": "Aktualisiere den T3-Code-Server der Umgebung, um Issues zu durchsuchen.",
+  "129754340233135d": "Aktualisiere den T3-Code-Server der Umgebung, um Issues zu durchsuchen.",
   "a20baba0c6f9c47f": "Umgebung verbinden",
   "6302509a41c43566": "Füge in den Einstellungen eine Umgebung hinzu, um ihre Issues zu durchsuchen.",
   "ee07a37a7d4fa36f": "Die nächste Seite konnte nicht geladen werden.",
@@ -2192,6 +2193,7 @@
   "3ec5fb24a1d31358": "Löschen",
   "2175b734b4bd7172": "Bericht",
   "8250168b4848d840": "Kamerazugriff erforderlich",
+  "48a6fa34da982072": "Erlaube in den Einstellungen den Mikrofonzugriff, um Videos mit Ton aufzunehmen.",
   "9d66c6d090b00f0d": "Der Kamerazugriff wurde für diese App verweigert. Öffne die Einstellungen, um ihn zu aktivieren.",
   "82d9625338708d43": "Einstellungen öffnen",
   "01b45ad6a6f25940": "Ungültiger QR-Code",
@@ -2399,7 +2401,7 @@
   "67b629d0f2dcabdb": "Wenn ich darum bitte",
   "0c642bfe7530bfda": "Wenn du darum bittest, siehst du einen kurzen Bericht und sendest ihn, wenn du zustimmst.",
   "7649181bd2173f19": "Automatisch",
-  "db300a1ec5145e07": "Agenten melden auch selbstständig Probleme mit CT3 Code, auf die sie stoßen.",
+  "1c3550ca6f3e631a": "Agenten melden auch selbstständig Probleme mit T3 Code, auf die sie stoßen.",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
   "852caba091be79ab": "Auf einem Mac neue Worktrees aus einem im T3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
@@ -2821,6 +2823,9 @@
   "330452831840724c": "Umgebungsübergreifend",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Standards für automatisches Erledigen anwenden",
+  "c3634a39f8c033a6": "Widerrufen",
+  "fffe0c4762768026": "Alle zurücksetzen",
+  "87fb3f6be3f8e816": ["Genehmigung für ", ["tool"], " widerrufen"],
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
   "a3fb8ed4e97fd182": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "35aeafc51ae40ad1": "Standard-Branch",
@@ -3496,6 +3501,7 @@
   "9291d0f6e8eeb956": "Fotomediathek",
   "bff221736dc3a885": "Dateien auswählen",
   "cfa7bb72203c70a8": "Anhang hinzufügen",
+  "d6515e16e908a762": "Foto oder Video aufnehmen",
   "a1aa5adb2216d8b8": ["Genehmigung von ", ["title"]],
   "fe3bfcfb45f5b2b3": "Wähle, wie diese Nachricht gesendet wird",
   "58340a699c9ec941": "Nebenchat",
@@ -3506,7 +3512,6 @@
   "63fb55da2b0d1aa9": "Eingereihte Nachricht wird bearbeitet",
   "13f7bdd4cffdd47c": "Modell nicht verfügbar. Modelleinstellungen öffnen.",
   "d718fdf33b5ef28a": "Deine nächste Nachricht startet eine neue Sitzung. Der Agent sieht frühere Nachrichten in diesem Thread nicht.",
-  "4fd2650e76e97386": "Wird transkribiert",
   "771962ef67527f6f": "Leertaste zum Übernehmen",
   "59d08d0655f9c685": "Diese Verbindung kann diese Aufgabe nicht steuern. Du kannst deinen Entwurf weiterhin bearbeiten.",
   "0fd616f271df36e3": "offen",
@@ -3633,7 +3638,7 @@
   "08ace06c89b1257e": "Anmeldung abschließen",
   "702686f194689cec": "Nicht mehr fragen",
   "688280f8a1e75025": "Deaktivieren",
-  "cc79e30fa3bda7a0": [["server"], " für Agenten in CT3 Code deaktivieren"],
+  "6a8ce5846e51d3bd": [["server"], " für Agenten in T3 Code deaktivieren"],
   "2f534072153fe558": "Deaktiviert",
   "a10f79215faceff5": [["preview"], ", deaktiviert"],
   "9fe86c1eda93d28b": ["Bild nicht verfügbar. ", ["detail"]],
@@ -3657,7 +3662,7 @@
   "6d49600afc9dede2": "Keine wartenden Nachrichten in dieser Warteschlange.",
   "509a461bc24d0107": "Anhänge",
   "7ac271fd763812bc": "Eingereihte Nachricht",
-  "5ee8db3b419343f7": "Von CT3 Code gesendet",
+  "202218c66cf95127": "Von T3 Code gesendet",
   "79dc8f0e03d92a29": "Wird bearbeitet",
   "a4a5a4c55a65e00d": ["Aktionen für eingereihte Nachricht ", ["number"]],
   "30acc752519ca54c": "Jetzt senden",
@@ -4052,56 +4057,7 @@
       }
     ]
   ],
-  "b3f11f03195b5d6b": "Wöchentlich",
-  "e55b6868eba798d4": "Sitzung",
-  "9cdef6d684681d39": "Monatlich",
-  "bc16681dd895f297": [["ready"], " von ", ["total"], " jetzt bereit"],
-  "1d3c43da6f19c73b": "Aktualisierung nötig",
-  "e3850871b1b234e2": "Unvollständige Daten",
-  "fc18083961f52b71": "Einige Modelle verfügbar",
-  "2b6ecc8373491465": ["Limit für ", ["limit"], " erreicht"],
-  "9977241166f6d901": "Jetzt bereit",
-  "8d5e528dbc9f8bd6": [["percent"], " % gesperrt"],
-  "6fbe3421e2527dd8": "Zeitpunkt der Rücksetzung unbekannt",
-  "c869bd16674a6906": [["ready"], " bereit · ", ["blocked"], " gesperrt"],
-  "c56ece1ac6850be6": [["current"], " von ", ["accounts"], " melden Daten"],
-  "ee67c737bd70c2ea": [["ready"], "/", ["accounts"], " bereit"],
-  "c89b3fb569acc63f": [["current"], " von ", ["accounts"], " aktuell"],
-  "d6139ba34dc6f626": [["percent"], " % verfügbar"],
-  "ccef55b7b4072319": [["amount"], " von ", ["capacity"], " ", ["plan"], "-Einheiten"],
-  "de16fd676666f667": [["amount"], "× das volle Kontingent"],
-  "306dd5e42c1a131d": "Nach Tarif gewichtet",
-  "3072c40642c7d8b0": [["current"], "/", ["accounts"], " aktuell"],
-  "97c571f70aed6998": "Letzte Meldung",
-  "0f0acb687c7477c6": ["Freigabe ", ["time"]],
-  "5fa0a44d11531c75": "Freigabezeit unbekannt",
-  "4bf6211e5871f29b": ["Auffüllung ", ["time"]],
-  "6bbf019322d4310a": "Limit von 0 $",
-  "bb6aa9672acc773d": "Rücksetzung später als üblich",
-  "864a3c4e018e6a72": "Wenig übrig",
-  "ee52e0a89639448b": "Verbrauch zu hoch",
-  "5cbeab7bc06cd98b": "Freigabe",
-  "9119efe941b9fc8c": "Gesperrt",
-  "276acd81f29d4716": "Vergangene Zeit",
-  "167d2f02c9a0f1d7": "Verbleibende Zeit",
-  "bf936b6d699babfd": [["provider"], " · Zeitplan"],
-  "52e452daee895624": "Zeitplan",
-  "5eb8c8980296dbfb": "Als Nächstes",
-  "1457610d73b621a6": "Ohne weiteren Verbrauch",
-  "b1f90e0f1b4b84fc": "Pool-Mittelwert",
-  "380fb413605f5c81": "Konto suchen",
-  "8f9fffc1bb483d73": [["count"], " Geräte"],
-  "194095a54a185d97": ["Neueste Daten von ", ["machine"]],
-  "ccb97879b506c43f": "Keine passenden Konten",
-  "e8a75e18a8125e39": ["Alle ", ["count"], " Konten anzeigen"],
-  "87d200a35fe8a47f": "E-Mail-Adressen ausblenden",
-  "1c398ff47bd0c86e": "E-Mail-Adressen anzeigen",
-  "77b53011404ee47b": "Verbraucht",
-  "4dfd4d0da31e7372": "Verbleibend",
-  "b56f8aa608e67c48": "Rücksetzung um",
-  "ea9e126a6642207e": "Countdown",
-  "82a7e6d3551f8e04": "Gezählt",
-  "56391cb324474b10": "Weitere Messung",
+  "95937b8d260b6a03": [["timeLeft"], " % des Zeitfensters übrig"],
   "5994784ab1680709": "Wird verwendet…",
   "490557ab1227b83b": "Ein Reset-Guthaben verwenden?",
   "29178d667d6088bb": "Guthaben verwenden",
@@ -4539,10 +4495,10 @@
   "ece7c59acc26a52f": "Deltas werden aufgelöst",
   "72ff7998c0bc5796": "Dateien werden ausgecheckt",
   "f999afca00c8768e": "Stockt",
-  "a632ce5e6f3c2bfe": [["organization"], " verwaltet die Updates von CT3 Code."],
-  "13d83e26b7d033a3": [
+  "1c0b60942485e277": [["organization"], " verwaltet die Updates von T3 Code."],
+  "3790963245580be2": [
     ["organization"],
-    " verwaltet die Updates von CT3 Code. Nur stabile Versionen können installiert werden."
+    " verwaltet die Updates von T3 Code. Nur stabile Versionen können installiert werden."
   ],
   "78f24f0bffc911e5": [["organization"], " beschränkt Threads auf „Beaufsichtigt“."],
   "3d01047596ba4f86": [
@@ -4577,10 +4533,12 @@
     ["organization"],
     " erlaubt keine Worktree-Layout-Befehle von Projekten."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Kontext vorbereiten, während der Agent mit ",
     ["providers"],
-    " arbeitet. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
+    " arbeitet. Für ",
+    ["openCode"],
+    " werden Änderungen beim nächsten Start des Servers durch T3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
   ],
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
@@ -4589,7 +4547,7 @@
   "173fdc5b4643db9d": "Auf diesem Rechner nicht installiert.",
   "844111bf06abda7b": "Benötigt Zugriff auf den Schlüsselbund, um die Cookies zu lesen.",
   "5200d1e06ba2b6af": "Kein Verschlüsselungsschlüssel in deinem Schlüsselbund. Melde dich einmal in diesem Browser an und versuche es dann erneut.",
-  "d25a0cbfde2c37f1": "Gib CT3 Code in Systemeinstellungen → Datenschutz & Sicherheit den Festplattenvollzugriff und versuche es dann erneut.",
+  "5ca851d41763ed6e": "Gib T3 Code in Systemeinstellungen → Datenschutz & Sicherheit den Festplattenvollzugriff und versuche es dann erneut.",
   "0014fd338f658c7e": "Beende zuerst den Browser, damit seine Cookie-Datenbank gelesen werden kann.",
   "a9c9b92f663fa340": "Der Import aus diesem Browser ist auf dieser Plattform nicht möglich.",
   "d8429a8868b599d8": "Auf den System-Schlüsselbund konnte nicht zugegriffen werden. Stelle sicher, dass der Schlüsselbund deines Desktops läuft und entsperrt ist, und versuche es dann erneut.",
@@ -4741,11 +4699,11 @@
   "883d489d2c10e9c0": ["Für ", ["machine"], " angenommen"],
   "9438f05ee269d191": "Abgelehnt",
   "d507ee6caf81d7fd": "Geschlossen",
-  "83f2d0c369df57a0": "macOS kann lokale Agenten und ihre Tools zum Speicherverbrauch von CT3 Code zählen.",
-  "e82653890200e547": [
+  "127f416f5b8ac336": "macOS kann lokale Agenten und ihre Tools zum Speicherverbrauch von T3 Code zählen.",
+  "0720c6a62e83b5b4": [
     "Lokale Agenten und ihre Tools nutzen etwa ",
     ["usage"],
-    ". macOS kann diesen Speicher zu CT3 Code zählen."
+    ". macOS kann diesen Speicher zu T3 Code zählen."
   ],
   "cd1f04ec5213bc69": ["hat dies als ", ["reason"], " geschlossen"],
   "37e7b53aa3d58048": "hat dies geschlossen",
@@ -7239,27 +7197,27 @@
     ["host"],
     " zu verbinden."
   ],
-  "79845ef31a55f1af": [
-    "Dieser Client benötigt einen neueren Server. Aktualisiere CT3 Code auf ",
+  "c74f5d4944999841": [
+    "Dieser Client benötigt einen neueren Server. Aktualisiere T3 Code auf ",
     ["host"],
     ", um dich zu verbinden."
   ],
   "061db4286660c980": "Dieses Gerät ist offline",
   "7ada273df5553bca": "Dieses Gerät lädt noch seine T3-Connect-Anmeldung",
   "bc1e9f13486ec3a5": [["host"], " wartet darauf, dass jemand dieses Gerät genehmigt"],
-  "dba49597f36644be": [["host"], " verwendet eine ältere T3-Code-Version"],
+  "48914c27b7c236c1": [["host"], " verwendet eine ältere T3-Code-Version"],
   "1264a8595d7f54c0": "Die Uhr dieses Geräts geht falsch",
   "7f1fbbeca06af652": [["host"], " ist nicht mit deinem T3-Connect-Konto verknüpft"],
   "a74cb03733de05dd": "T3 Connect hat einen Fehler zurückgegeben",
   "9cb566bb725d2984": ["Der Tunnel von ", ["host"], " wird noch eingerichtet"],
   "57dea97fc7fb406f": ["T3 Connect ist für ", ["host"], " nicht aktiviert"],
   "ec84381209552a7a": ["Der Tunnel von ", ["host"], " ist offline"],
-  "7f38ef6d148198dd": [
-    "Der Tunnel funktioniert, aber CT3 Code auf ",
+  "ff7dd3aab2eb7853": [
+    "Der Tunnel funktioniert, aber T3 Code auf ",
     ["host"],
     " hat nicht geantwortet"
   ],
-  "4adbc9441523acfb": ["CT3 Code auf ", ["host"], " hat eine unerwartete Antwort gesendet"],
+  "d5e292bd317ce0f5": ["T3 Code auf ", ["host"], " hat eine unerwartete Antwort gesendet"],
   "1eaee247ae41504e": ["Die Tunneladresse von ", ["host"], " konnte nicht aufgelöst werden"],
   "e10f24b8aaffb6cc": ["Sichere Verbindung zum Tunnel von ", ["host"], " fehlgeschlagen"],
   "89afd6fd3f7e1da0": ["Der Tunnel von ", ["host"], " hat die Verbindung abgelehnt"],
@@ -7269,16 +7227,16 @@
   "c987a6d0235cc6c4": "Dieses Gerät kann T3 Connect nicht erreichen",
   "8f820ec6dbabefd2": ["Dieses Gerät kann den Tunnel von ", ["host"], " nicht erreichen"],
   "5ec39810fe974f5c": ["T3 Connect konnte den Tunnel von ", ["host"], " nicht erreichen"],
-  "59908fac3ccd5489": ["CT3 Code auf ", ["host"], " hat dieses Gerät nicht akzeptiert"],
-  "147be5a5623cc6ea": ["CT3 Code auf ", ["host"], " hat nicht geantwortet"],
+  "51ae508ed80acee6": ["T3 Code auf ", ["host"], " hat dieses Gerät nicht akzeptiert"],
+  "0bdc021cb93821d7": ["T3 Code auf ", ["host"], " hat nicht geantwortet"],
   "bb54c41bcdcd711b": [
     "Prüfe auf ",
     ["host"],
     " Einstellungen > Freigabe & Zugriff oder führe `t3 connect status` aus."
   ],
-  "47e18cb62f293f58": "Verbinde dieses Gerät mit dem Internet. CT3 Code verbindet sich von selbst neu.",
-  "6961a84f7e97c8a9": "Warte einen Moment. CT3 Code versucht es von selbst erneut.",
-  "d43d3e0a0e732deb": "Wenn es weiter wartet, lade CT3 Code auf diesem Gerät neu oder starte es neu.",
+  "b3fb340aca1c3cf1": "Verbinde dieses Gerät mit dem Internet. T3 Code verbindet sich von selbst neu.",
+  "6c121f1343c70355": "Warte einen Moment. T3 Code versucht es von selbst erneut.",
+  "50aa3d832d08ed63": "Wenn es weiter wartet, lade T3 Code auf diesem Gerät neu oder starte es neu.",
   "d8acbd125d2486c5": [
     "Öffne auf einem Gerät, das bereits mit ",
     ["host"],
@@ -7298,7 +7256,7 @@
     ["host"],
     " aus."
   ],
-  "ff0ae372584248bd": ["Aktualisiere CT3 Code auf ", ["host"], "."],
+  "2cdb53a074eaf3e2": ["Aktualisiere T3 Code auf ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Aktiviere automatisches Datum und Uhrzeit auf diesem Gerät und auf ",
     ["host"],
@@ -7310,18 +7268,18 @@
     ["host"],
     " Einstellungen > Freigabe & Zugriff und aktiviere T3 Connect."
   ],
-  "dd55fb9248de1403": "Warte eine Minute. CT3 Code versucht es von selbst erneut.",
-  "7db7037d52732772": "Warte ein paar Minuten. CT3 Code versucht es von selbst erneut.",
+  "5aa542d96a0586e4": "Warte eine Minute. T3 Code versucht es von selbst erneut.",
+  "da20a85d67fc4a71": "Warte ein paar Minuten. T3 Code versucht es von selbst erneut.",
   "e3f82d69d5f4af68": "Wenn es weiter fehlschlägt, kopiere die Diagnosedaten und melde den Fehler.",
-  "fb8a172e16d61a25": ["Stelle sicher, dass ", ["host"], " wach ist und CT3 Code darauf läuft."],
+  "22c061bbf746d551": ["Stelle sicher, dass ", ["host"], " wach ist und T3 Code darauf läuft."],
   "39eb7a38b5f05efa": [
     "Ein VPN oder Tailscale-Exit-Node auf ",
     ["host"],
     " kann den Tunnel blockieren (Port 7844). Deaktiviere ihn oder lass den Tunnel zu."
   ],
-  "c20ad31501cc9e42": ["Öffne CT3 Code auf ", ["host"], " oder starte es neu."],
+  "3819e28f9f4791d8": ["Öffne T3 Code auf ", ["host"], " oder starte es neu."],
   "9bf7e48e6694d2cf": ["Stelle sicher, dass ", ["host"], " wach und online ist."],
-  "c4ef1ffef90cae76": "Starte CT3 Code auf diesem Gerät neu.",
+  "66be29976146fa46": "Starte T3 Code auf diesem Gerät neu.",
   "a06bdd94d9a766d7": [
     "Wenn es weiter fehlschlägt, entferne ",
     ["host"],
@@ -7339,10 +7297,10 @@
     ["host"],
     "."
   ],
-  "305c13e4c5797be2": ["Stelle sicher, dass CT3 Code auf ", ["host"], " läuft."],
+  "af6e26f55b8534f4": ["Stelle sicher, dass T3 Code auf ", ["host"], " läuft."],
   "908211dc25baaa25": "Versuche es erneut. Wenn es weiter fehlschlägt, kopiere die Diagnosedaten.",
   "febd60fc49e52e52": ["Tunnel von ", ["host"]],
-  "f6ca40be40361f86": ["CT3 Code auf ", ["host"]],
+  "77cf0dd437e97fc8": ["T3 Code auf ", ["host"]],
   "19525502f7f9d83d": "Ursache",
   "142615b813f083e3": "HTTP-Status",
   "5097e97ca9105f0b": "Versuche",
@@ -7356,8 +7314,8 @@
   "1a0b465bc6ae14a6": [["host"], " hat auf keiner gespeicherten Route geantwortet."],
   "f5ab5f07f6647836": ["Verbindungsprofil ", ["connectionId"], " ist nicht verfügbar."],
   "1b71a62f4551088c": ["Zugangsdaten der Verbindung ", ["connectionId"], " sind nicht verfügbar."],
-  "24e1a741d41222ae": [
-    "Unter dieser Adresse läuft jetzt eine andere CT3 Code-Installation (",
+  "14c3786a3f156c23": [
+    "Unter dieser Adresse läuft jetzt eine andere T3 Code-Installation (",
     ["actual"],
     ", nicht ",
     ["expected"],
@@ -7384,7 +7342,7 @@
     ],
     ")."
   ],
-  "c83bfa05bc53867c": ["CT3 Code auf ", ["host"], " war zu beschäftigt, um zu antworten."],
+  "c8b5aa11f271a13f": ["T3 Code auf ", ["host"], " war zu beschäftigt, um zu antworten."],
   "8abbb805af80b2a5": "Die Kopplungsdaten sind ungültig.",
   "f0d1a3ad1f6a872f": [
     "Diese Adresse führt zu ",
@@ -7394,12 +7352,12 @@
   "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
   "78b74c9039fcde9a": "Nur gespeicherte Bearer-Umgebungen können bearbeitet werden.",
   "3aebd53b885b54da": "Die gespeicherten Bearer-Zugangsdaten sind nicht verfügbar.",
-  "5a5aa4469c32d3de": [
-    "Aktualisiere CT3 Code auf ",
+  "b621c5f18bf15dbe": [
+    "Aktualisiere T3 Code auf ",
     ["host"],
     " manuell; es kann sich nicht selbst aktualisieren."
   ],
-  "c456d138fdc20af4": [
+  "eb5348123c451d7e": [
     ["host"],
     " ist nicht mit einer kompatiblen T3-Code-Version zurückgekommen."
   ],
@@ -7556,7 +7514,7 @@
   "95690dfe04bff138": ["Im Relay ist ein interner Fehler aufgetreten (", ["reason"], ")."],
   "451052f59781a678": "Zeitüberschreitung des Relays vor Abschluss der Anfrage (HTTP 504). Versuche es in ein paar Minuten erneut. Wenn es weiter fehlschlägt, kopiere beim Melden die Trace-ID.",
   "cd1b7f7fe4209f60": ["Das Relay hat unerwartet HTTP ", ["status"], " zurückgegeben."],
-  "6d6b5965f5653e2c": "Eine Weile offline, daher wurde der T3-Connect-Tunnel entfernt. Starte CT3 Code auf diesem Computer und aktualisiere es auf die neueste Version, um die Verbindung wiederherzustellen.",
+  "9aaa21da01497d8d": "Eine Weile offline, daher wurde der T3-Connect-Tunnel entfernt. Starte T3 Code auf diesem Computer und aktualisiere es auf die neueste Version, um die Verbindung wiederherzustellen.",
   "2047a3b7ca77f365": "Der DPoP-Nachweisschlüssel des Relays konnte nicht geladen werden.",
   "9516251633488486": "Zeitüberschreitung beim Austausch des DPoP-Zugriffstokens des Relays.",
   "1860144bdea16f13": "Zeitüberschreitung beim Auflisten der Relay-Umgebungen.",
@@ -7949,12 +7907,12 @@
   "94e485621988ab44": ["Pfad: ", ["path"]],
   "ff56417bdb195448": ["Umgebung: ", ["environment"]],
   "d4c2ae84e841347e": ["Dadurch werden ", ["count"], " gruppierte Projekteinträge entfernt."],
-  "f95132840230cf7e": "Diese Threads und alle archivierten Threads werden aus CT3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
-  "b85ba4edbe4fcae0": "Alle archivierten Threads werden aus CT3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
+  "883dcb0264d65bf1": "Diese Threads und alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
+  "f8991a490732b907": "Alle archivierten Threads werden aus T3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
   "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
   "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
-  "778e3a245ed839d2": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende CT3 Code und öffne es erneut.",
+  "fc2ffe5f298d89fa": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende T3 Code und öffne es erneut.",
   "f35ed412353e4761": "Die Umgebung hat nicht auf die PR-Anfrage geantwortet.",
   "fbd8f6c6e68baa18": "Die Umgebung wurde entfernt.",
   "d08ccb18ce9f350f": "Die HTTP-Verbindung der Umgebung ist nicht bereit.",
@@ -8016,6 +7974,8 @@
     " erneut zu versuchen."
   ],
   "bea831d808c58a30": "Server-Update fehlgeschlagen:",
+  "806f44c2bf6a1aa6": "T3 Code-Tools",
+  "4794fd5ae2302a97": [["count"], " immer erlaubt"],
   "7d58eea9b7b3617b": "Die Umgebungsdaten konnten nicht synchronisiert werden.",
   "1f18ce565b54190e": [
     [
@@ -8129,13 +8089,7 @@
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
   "1bd9dfcadea4c554": ["Führt ", ["groups"], " aus"],
   "5caab9cd43475707": ["Wartet auf dich · ", ["kind"]],
-  "ece450a743ee54dc": [
-    "Wartet auf dich · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "ece450a743ee54dc": ["Wartet auf dich · ", { "i": 1, "v": "v" }],
   "3e1325a7c4923f84": "Braucht dich",
   "94d9357656f20c22": ["Wartet auf dich · ", ["tasks"]],
   "d0a56145cb89b208": "Wartet auf einen Subagenten",
@@ -8190,12 +8144,13 @@
     ]
   ],
   "a413c99814db28ad": "Genehmigung für Push-Hooks",
+  "c28f422543af48ca": "In diesem Projekt immer erlauben",
   "a27e1df3756e7612": "Push-Hooks dieses Repositorys ausführen?",
   "cd0fd292769f4198": "Hook-Datei",
   "86fd5e56fce46f08": "Konfigurierter Hook",
   "983f531acc51c3c2": "Warum werde ich das gefragt?",
   "2f74dfe54d8347e3": "Vollzugriff überspringt Genehmigungen, aber eine Nachfrageregel in den Einstellungen des Agenten trifft auf diese Aktion zu, daher fragt er trotzdem. Entferne diese Regel oder schränke sie ein, um diese Nachfragen zu beenden.",
-  "3faf7ca097c1f262": "Vollzugriff überspringt Genehmigungen, aber der Agent hält trotzdem für einige eigene Sicherheitsprüfungen an, die keine Einstellung überspringen kann, etwa beim Löschen eines Pfads, den er nicht prüfen kann. CT3 Code kann diese nicht abschalten. Prüfe also die Anfrage und genehmige sie, wenn sie deinen Erwartungen entspricht.",
+  "ec72bcb7a2beb08b": "Vollzugriff überspringt Genehmigungen, aber der Agent hält trotzdem für einige eigene Sicherheitsprüfungen an, die keine Einstellung überspringen kann, etwa beim Löschen eines Pfads, den er nicht prüfen kann. T3 Code kann diese nicht abschalten. Prüfe also die Anfrage und genehmige sie, wenn sie deinen Erwartungen entspricht.",
   "1c7d050a23500052": [
     [
       "count",
@@ -10250,15 +10205,15 @@
   "b6696b946a92478c": [["name"], " (Setup, beim Erledigen)"],
   "28876a1af0f91aaf": [["name"], " (Setup)"],
   "88cabe9d3d76aa3c": [["name"], " (beim Erledigen)"],
-  "52001e1caf475e55": [
+  "1d532ae8b2574e59": [
     "Dieser Prompt ist länger als ",
     ["maxLength"],
-    " Zeichen, daher hat CT3 Code ihn nicht geöffnet."
+    " Zeichen, daher hat T3 Code ihn nicht geöffnet."
   ],
-  "a7831fc0bb4c6d99": "Dieser Prompt enthielt nur unsichtbare Zeichen und ist daher möglicherweise schädlich. CT3 Code hat ihn nicht geöffnet.",
-  "efd9b782c35d0656": "Dieser Link verweist auf einen Pull Request, den CT3 Code nicht lesen kann.",
+  "6c259b0d84925fb1": "Dieser Prompt enthielt nur unsichtbare Zeichen und ist daher möglicherweise schädlich. T3 Code hat ihn nicht geöffnet.",
+  "5ce2e1997e265e92": "Dieser Link verweist auf einen Pull Request, den T3 Code nicht lesen kann.",
   "7e2a2a42f64ae9aa": "Dieser Link enthält keinen Prompt.",
-  "d1329f0e95061f78": "Dieser Link verweist auf ein Repository, das CT3 Code nicht lesen kann.",
+  "a1c2c8fb58478ef7": "Dieser Link verweist auf ein Repository, das T3 Code nicht lesen kann.",
   "f6dd82054d2c8b75": [
     "Wenn du stoppst, sendet ",
     ["environment"],
@@ -10513,7 +10468,7 @@
   "359a378d204fef31": "Dev",
   "5d4dcc8a1fbee6bf": "Vorschau",
   "72204cfcf2944f48": "Mobile Steuerung für deine laufenden Coding-Umgebungen",
-  "34fe7ffcae8a368e": "CT3 Code, Threads",
+  "4dff75c6cde64b6e": "T3 Code, Threads",
   "fef8fba3d31d6e90": ["Hochladen von ", ["name"], " wiederholen"],
   "c487d01b5d9e8bf4": [["name"], " wird hochgeladen, ", ["percent"], " %"],
   "b7fc3c8b11777d62": [["name"], " öffnen"],
@@ -11204,6 +11159,7 @@
       "t": "s"
     }
   },
+  "bb42e5259b4a0da4": "Hilft dem T3 Code-Team, Verbindungsprobleme zu beheben. Traces enthalten Zeiten, Fehlertypen, eine ID für diese App-Sitzung und die App-Version, nie deine Threads, Prompts oder deinen Code. Du kannst das unter Einstellungen > Über T3 Code > Diagnose ändern.",
   "303f9e0e53a6ce33": ["Aktionen für ", ["environment"]],
   "380ac33a4ff9f22e": "Umgebungen werden geladen",
   "5db99c0d6e154509": "Verbindungen auf diesem Gerät werden in den Einstellungen verwaltet.",
@@ -11366,8 +11322,14 @@
   "7464b878a45eda77": "Aufzeichnungen über Abstürze beim Start werden nur in Store- und TestFlight-Builds gespeichert.",
   "b769ecfb64585798": "Absturzberichte",
   "dc7bb245682702c3": "Absturzberichte senden",
+  "e98d7b1583b5057c": [
+    "Wenn die App über ",
+    ["product"],
+    " eine Verbindung zu einem Computer herstellt, sendet sie dem T3 Code-Team, wie lange jeder Schritt gedauert hat, den Fehlertyp, eine ID für diese App-Sitzung und die App-Version. Traces enthalten nie deine Threads, Prompts oder deinen Code."
+  ],
   "93eb8ae0bf209025": "Absturzprotokoll wird gelesen…",
   "4429ccae147b2b2f": "Füge den Bericht in ein GitHub-Issue ein. Er enthält die App-Version, die JavaScript-Fehlermeldung und den Komponenten-Stack. Fehlermeldungen können Werte aus der App zitieren, also lies ihn vor dem Teilen durch.",
+  "58df920ec2681250": "Wenn die App abstürzt oder auf einen Fehler stößt, sendet sie die Fehlermeldung, den Stacktrace, die App-Version sowie Gerätemodell und Betriebssystemversion an das T3-Code-Team. Jeder Start sendet außerdem Startzeiten. Berichte tragen eine zufällige ID für diese Installation.",
   "1dd993097b000338": "Diff konnte nicht angezeigt werden",
   "9f5803fbf9c4c9f2": "Versuch, die Diff-Ansicht erneut zu laden.",
   "6303d25312581389": "Diff erneut laden",
@@ -12664,6 +12626,8 @@
   "b36dbdd5a03a16ad": "Warte, bis der Import der geteilten Inhalte abgeschlossen ist.",
   "e6c73e602ae27cbf": "Öffnet die Projektauswahl",
   "55c1f1fbda09abfe": ["Projekt: ", ["project"]],
+  "38b8880647a409b9": "Wechselt zu einem neuen Worktree",
+  "7c5f3c52380bc996": "Wechselt zum aktuellen Checkout",
   "53d01f19a9e8e793": "Wählt die Repositorys aus, die der neue Worktree enthält",
   "720e66619feea1db": ["Repositorys im neuen Worktree: ", ["selection"]],
   "d9c09b63603efb6d": ["Basis-Branch: ", ["branch"]],
@@ -12763,7 +12727,10 @@
   "7f26d39b2e4645a9": "Wird geladen",
   "b655b62eded46c1a": "Ältere Threads konnten nicht geladen werden. Erneut versuchen",
   "aa485acaeb072b16": "Ziehen zum Neuanordnen, Anheften oder Erledigen. Änderungen werden beim Loslassen gespeichert.",
-  "f23bdd9e60895d3b": ["Subagent ", ["label"], " öffnen"],
+  "9a471246c0b75e69": "Subagenten",
+  "9aea90dd2673afd1": "Höhe der Befehlsausgabe ändern",
+  "a97a2bca7216d622": "Genehmigung öffnen",
+  "820ab9da43259b4a": "Frage öffnen",
   "c3ae82e703d6e80b": "Im Hintergrund läuft nichts.",
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
@@ -13230,12 +13197,70 @@
   ],
   "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "411d9136c9e0dae3": "Agenten-Nutzung anzeigen?",
-  "0d8516db5e8a2a02": "CT3 Code liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
+  "b8621dc367f22530": "T3 Code liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
   "16d1331d666983ae": "Du kannst das für jeden Agenten in den Web- oder Desktop-Einstellungen unter Anbieter ändern.",
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "Erlauben",
   "25c7d7571a5d3ccf": "Nicht erlauben",
+  "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % übrig"],
+  "10dd7f02db88e9bd": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["remaining"],
+    " % übrig, ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig"
+  ],
   "94cdb67e3a37baf6": "Kontodetails anzeigen",
+  "4dc2eff55b627972": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["remaining"],
+    " % übrig, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " Reset-Guthaben angespart"],
+        "other": [["credits"], " Reset-Guthaben angespart"]
+      }
+    ]
+  ],
+  "b25a746a5575150c": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["remaining"],
+    " % übrig, ",
+    ["resetsIn"]
+  ],
+  "c305b8ae86a6c84e": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["remaining"],
+    " % übrig, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " Reset-Guthaben angespart"],
+        "other": [["credits"], " Reset-Guthaben angespart"]
+      }
+    ]
+  ],
   "d0fa717d49d42313": "Konto-E-Mail ausblenden",
   "9028c87074e02483": "Konto-E-Mail anzeigen",
   "ef6f24ec951d5f6b": [
@@ -13252,6 +13277,30 @@
       "v": "v"
     },
     " % übrig"
+  ],
+  "1d5449700a1a967e": [
+    "Zurückgesetzt",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d0c561575b60fb4c": [
+    "Gleichmäßiges Tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % sollten jetzt übrig sein"
+  ],
+  "f0dc6d49a7bbbd01": [
+    "Stellt ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % des Kontingents wieder her"
   ],
   "427c46cf712e8cb6": "Reset-Guthaben",
   "79846f578813afa9": "Kontobezeichnung ausblenden",
@@ -13300,7 +13349,7 @@
   "7b24d6356be51736": "Diktieren starten",
   "6cd19936ba9f9f89": "Diktieren wiederholen",
   "136e886dfbe5951a": "Die Sprachaufnahme ist nicht bereit. Versuch es erneut.",
-  "e62d345d8bf3a473": "Aktualisiere CT3 Code, um in einer Umgebung zu transkribieren.",
+  "8aa3e3ac3bbc5255": "Aktualisiere T3 Code, um in einer Umgebung zu transkribieren.",
   "60fbd9ca94b40a70": ["Begründung für ", ["title"]],
   "5609160185fd6322": [
     "gefragt",
@@ -13618,25 +13667,9 @@
   "9f93cd2411723c4a": "Halte einen Thread gedrückt. Wähle „Mehr“ → „Zu Gruppe hinzufügen“ oder bei gruppierten Threads „Mehr“ → „Gruppe“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
   "3842b7c563d94e76": "Halte einen Thread gedrückt. Wähle unter „Mehr“ (ggf. „Organisieren“) „Zu Gruppe hinzufügen“ oder „In Gruppe verschieben“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
   "47cd1f3aafc890ef": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["shown"], " Thread"],
-        "other": [["shown"], " Threads"]
-      }
-    ]
+    ["count", "plural", { "one": [["shown"], " Thread"], "other": [["shown"], " Threads"] }]
   ],
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["shown"], " Thread mit Pull Request"],
-        "other": [["shown"], " Threads mit Pull Request"]
-      }
-    ]
-  ],
+  "5ca008b1629ffacb": ["Pull Requests: ", ["count"]],
   "3e9a8eef15d24479": "Zeigt die Threads der Gruppe.",
   "5de57696f3ecc2e5": "Blendet die Threads der Gruppe aus.",
   "1055bdbfa8f7525f": "Threads einer Gruppe stehen zusammen, auch über Projekte und Rechner hinweg.",
@@ -13661,14 +13694,10 @@
   "d026e4c5624bd14c": [["title"], " anheften"],
   "4b3c32488aeb6888": ["Die Sitzung dieses Geräts auf ", ["host"], " ist abgelaufen"],
   "4f999b756625e3c9": ["Der Zugriff dieses Geräts auf ", ["host"], " wurde widerrufen"],
-  "80bb9ca894bf0768": [
-    "CT3 Code auf ",
-    ["host"],
-    " hat die Anmeldung dieses Geräts nicht erhalten"
-  ],
+  "2c0262f6931c8c4d": ["T3 Code auf ", ["host"], " hat die Anmeldung dieses Geräts nicht erhalten"],
   "96b19540d3b0d48b": "T3 Connect hat den Anmeldenachweis dieses Geräts abgelehnt",
-  "a6e40a074918cf65": [
-    "CT3 Code auf ",
+  "133b5b6c6db541b9": [
+    "T3 Code auf ",
     ["host"],
     " hat den Anmeldenachweis dieses Geräts abgelehnt"
   ],
@@ -13724,8 +13753,8 @@
     ["host"],
     ", der die benötigten Berechtigungen enthält."
   ],
-  "92a00ecc9ca121b8": [
-    "CT3 Code auf ",
+  "a424fe10a4cfed9d": [
+    "T3 Code auf ",
     ["host"],
     " hat die Anmeldung dieses Geräts nicht akzeptiert. Versuche es erneut oder melde dich bei T3 Connect ab und wieder an."
   ],
@@ -13802,7 +13831,7 @@
   "06159fe223ae0433": "Codeblöcke überspringen",
   "95be9183d2878d55": "Vorschau beenden",
   "92d17671e6a4dff8": "Vorschau abspielen",
-  "bc336a3d230596a8": "Das ist CT3 Code. Die Antwort Ihres Agenten kann jetzt vorgelesen werden.",
+  "184c28e16922152d": "Das ist T3 Code. Die Antwort Ihres Agenten kann jetzt vorgelesen werden.",
   "8ed56457c94b3078": "Läuft in der ausgewählten Umgebung, sodass Antworten vorgelesen werden, ohne sie zu verlassen.",
   "635dac88b4f0e978": ["Download von ", ["name"], " abbrechen"],
   "f3df412f1662e110": [["percent"], " % heruntergeladen"],
@@ -14035,14 +14064,17 @@
   "aee6ee218f9a6d73": "Hebt die Auswahl dieses Threads auf.",
   "7e2ae05570ad9a39": "Wählt diesen Thread aus.",
   "56ef974c72b05473": "Foto aufnehmen",
+  "140118abcfb24271": "Videoaufnahme läuft",
+  "551ac50634a4b00e": "Video aufnehmen",
+  "3191668c53a48a74": "Videoaufnahme beenden",
   "b3e9819921187846": "Die Kamera konnte nicht geöffnet werden.",
   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
-  "c1eac33abfb097b7": "Erlaube CT3 Code in den Einstellungen, Fotos hinzuzufügen.",
+  "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "a00650204a67f954": "Nur eine Adresse, die T3 Connect gefunden hat, kann direkt gekoppelt werden.",
   "3706b4712aa54731": "Verbinde dich mit dieser Umgebung, bevor du direkt koppelst.",
-  "53ac4e8c30e6b36b": "Aktualisiere CT3 Code in dieser Umgebung, um direkt zu koppeln.",
+  "19ec7f443ee94399": "Aktualisiere T3 Code in dieser Umgebung, um direkt zu koppeln.",
   "2f27f3ecb9bf8c15": ["Die Umgebung konnte keinen Kopplungscode ausstellen: ", ["cause"]],
   "fdf05ae83a79abfe": "Diese Umgebung ist nicht mehr gespeichert.",
   "515cd49a93147b17": "Dieses Gerät konnte die Kopplungsanfrage nicht signieren.",
@@ -14067,6 +14099,64 @@
     },
     "% verbraucht"
   ],
+  "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % verbraucht"],
+  "97ae0f5d60afd341": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % verbraucht, ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig"
+  ],
+  "9bf9b364249a5911": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % verbraucht, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " Reset-Guthaben angespart"],
+        "other": [["credits"], " Reset-Guthaben angespart"]
+      }
+    ]
+  ],
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % verbraucht, ",
+    ["resetsIn"]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", ",
+    ["used"],
+    " % verbraucht, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " Reset-Guthaben angespart"],
+        "other": [["credits"], " Reset-Guthaben angespart"]
+      }
+    ]
+  ],
   "1eeeba74738311e6": "verbrauchte nutzung anzeigen",
   "772245fdd12318ab": "nutzungsbalken",
   "71c594e13438765f": "balkenrichtung",
@@ -14076,6 +14166,14 @@
   "d3763974939986f2": "prozent",
   "0f31682a17c49180": [["used"], " % verbraucht"],
   "c7f781342da64658": ["Gleichmäßiges Tempo: jetzt ", ["elapsed"], " % verbraucht"],
+  "e38451cf750023a4": [
+    "Gleichmäßiges Tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % sollten jetzt verbraucht sein"
+  ],
   "675ace56292fd9f2": "Nach Projekt filtern",
   "291741e84bb0c0fd": "Bildanhänge skalieren",
   "602d54948e55dfc7": "Angehängte Bilder an der längsten Seite auf höchstens 2000px skalieren. Deaktivieren, um die Originalgröße bis 10 MB beizubehalten; manche Anbieter lehnen sehr große Bilder in langen Threads ab.",
@@ -14113,8 +14211,8 @@
   "36f90da0385c22bf": ["Verbindung zu ", ["target"], " wird hergestellt…"],
   "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
   "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
-  "e06f6b3751daddcd": [["target"], " ist in CT3 Code nicht online."],
-  "3c561215b9807942": "Starte CT3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
+  "308d0f4d21435be5": [["target"], " ist in T3 Code nicht online."],
+  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "652e3e4292197762": "Nur wenn ein Thread dich braucht",
   "c484a6192b725afd": "Genehmigungen, Fragen und Fehler. Fertige Durchläufe bleiben still.",
   "733b1f24386eec96": "Benachrichtigungen konnten nicht aktualisiert werden",
@@ -14165,64 +14263,178 @@
   "21b356f469c39669": "Ungelesen",
   "32f0cde520fa2f89": "Automatisierung öffnen",
   "280f5129804c69ed": [["label"], " (optional)"],
-  "ad975058d307782b": "Could not move to the cloud",
-  "76446bcfe1746664": "Could not bring this thread back",
-  "155c6cc7ef3649b7": "Could not mark this cloud turn done",
-  "c85c142028803b5c": "Move to Antigravity remote",
-  "3cc006406760c29e": ["Move to ", ["vendor"], " cloud"],
-  "198376818cea3c45": "Refresh / Mark done",
-  "805922f84025a949": "Bring back",
-  "dd229ea5a5a19c23": "Open PR",
-  "dc2a6d999d0f1c18": "Cloud",
-  "ea91b3f96a60b144": [["vendor"], " cloud"],
-  "4f8c21c80adcdd39": "Cloud sessions",
-  "2249b761a335c70c": "Forward .env files to cloud sessions",
-  "c01d28bfeb9fabea": "New cloud sessions receive this project's .env files, encrypted through a temporary ref on the remote and deleted once the session confirms receipt (or after 10 minutes). On a public repository, that encrypted blob is visible to anyone who can fetch the ref until it is deleted.",
-  "9c5d0d18f3338f13": "Antigravity remote turn finished",
-  "7ccc76ba9fd706b7": "Antigravity remote turn failed",
-  "7d720c062e594541": "Antigravity remote disconnected",
-  "b442af4d7271cf0f": "Antigravity remote is working on this",
-  "7180065946c9ed5b": "Claude Code cloud turn finished",
-  "2712789bc89f7849": "Claude Code cloud turn failed",
-  "b1e8feb87ea09811": "Claude Code cloud disconnected",
-  "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "f654bde8f9577b88": [
-    "Live progress is in the terminal panel. CT3 Code is watching ",
-    ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
-  ],
-  "31f48f05d12d9fa5": [
-    "Live progress is on claude.ai. CT3 Code is watching ",
-    ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
-  ],
-  "94982c3e30b4408c": [
-    "Its result is on ",
-    ["branch"],
-    ". Bring the branch back or open a PR from the side panel."
-  ],
-  "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
-  "d53a4f4def547734": "Open live terminal",
-  "ec352ee12689f158": "Open on claude.ai",
-  "eac42471ec10bea0": ["Env files sent: ", ["files"]],
-  "59a44dd08b2a2349": "Cloud thread",
-  "1030fe6878d90052": [
-    "Open ",
+  "025dcc42eb22e58a": "Threads bei deiner letzten Nachricht öffnen",
+  "3b2d9ef9d4799c03": "Threads öffnen",
+  "a4b4399b75cd2179": "Zeigt deine letzte Nachricht oben und die Antwort darunter, statt ans Ende zu springen.",
+  "d181b3bad4079daa": [
     [
-      "term",
-      "select",
+      "count",
+      "plural",
       {
-        "cr": "CR",
-        "mr": "MR",
-        "other": "PR"
+        "one": [["count"], " T3-Feedbackbericht verfasst"],
+        "other": [["count"], " T3-Feedbackberichte verfasst"]
       }
     ]
   ],
-  "bb42e5259b4a0da4": "Hilft dem T3 Code-Team, Verbindungsprobleme zu beheben. Traces enthalten Zeiten, Fehlertypen, eine ID für diese App-Sitzung und die App-Version, nie deine Threads, Prompts oder deinen Code. Du kannst das unter Einstellungen > Über T3 Code > Diagnose ändern.",
-  "e98d7b1583b5057c": [
-    "Wenn die App über ",
-    ["product"],
-    " eine Verbindung zu einem Computer herstellt, sendet sie dem T3 Code-Team, wie lange jeder Schritt gedauert hat, den Fehlertyp, eine ID für diese App-Sitzung und die App-Version. Traces enthalten nie deine Threads, Prompts oder deinen Code."
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " T3-Feedbackbericht zu verfassen"],
+        "other": ["Versucht, ", ["count"], " T3-Feedbackberichte zu verfassen"]
+      }
+    ]
   ],
-  "58df920ec2681250": "Wenn die App abstürzt oder auf einen Fehler stößt, sendet sie die Fehlermeldung, den Stacktrace, die App-Version sowie Gerätemodell und Betriebssystemversion an das T3-Code-Team. Jeder Start sendet außerdem Startzeiten. Berichte tragen eine zufällige ID für diese Installation."
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Feedback verfasst",
+        "declined": "Verfassen von T3-Feedback abgelehnt",
+        "failed": "T3-Feedback konnte nicht verfasst werden",
+        "inProgress": "T3-Feedback wird verfasst",
+        "other": "T3-Feedback wird verfasst",
+        "stopped": "Verfassen von T3-Feedback abgebrochen"
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["T3-Tools ", ["count"], "-mal durchsucht"],
+        "other": ["T3-Tools ", ["count"], "-mal durchsucht"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"],
+        "other": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Tools durchsucht",
+        "declined": "Durchsuchen von T3-Tools abgelehnt",
+        "failed": "T3-Tools konnten nicht durchsucht werden",
+        "inProgress": "T3-Tools werden durchsucht",
+        "other": "T3-Tools werden durchsucht",
+        "stopped": "Durchsuchen von T3-Tools abgebrochen"
+      }
+    ]
+  ],
+  "5743338afcf5b9ca": "Bitte einen Agenten in T3 Code, ein Widget zu erstellen",
+  "16c8e9fab922a117": "Dieses Widget wurde gelöscht",
+  "78ec8705c8d14b46": "Aktualisiert {time}",
+  "90edb9eecfedfd91": "Home-Bildschirm-Widgets",
+  "ae51556a21bc11d2": "Bitte einen Agenten um ein Widget, etwa „ein Widget mit meinen offenen PRs“. Füge dann das T3 Code-Widget zu deinem Home-Bildschirm hinzu und wähle es aus.",
+  "c543325e531ea56f": "Die Verbindung wurde getrennt, bevor die Widgets geladen wurden.",
+  "4d7489f5c0d58939": "Der Server dieser Umgebung unterstützt noch keine Home-Bildschirm-Widgets.",
+  "1a6d5148c6afc7b2": "Widgets werden geladen…",
+  "ddec2a75ea2105f3": "Noch keine Widgets.",
+  "872dfeaefa15511e": "Widget löschen?",
+  "d0851f9b44862d3e": "Widget konnte nicht gelöscht werden",
+  "e4d992a3791defa9": "widget",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Home-Bildschirm-Widget ", ["count"], "-mal festgelegt"],
+        "other": ["Home-Bildschirm-Widgets ", ["count"], "-mal festgelegt"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ein Home-Bildschirm-Widget ", ["count"], "-mal festzulegen"],
+        "other": ["Versucht, Home-Bildschirm-Widgets ", ["count"], "-mal festzulegen"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Home-Bildschirm-Widgets ", ["count"], "-mal aufgelistet"],
+        "other": ["Home-Bildschirm-Widgets ", ["count"], "-mal aufgelistet"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, Home-Bildschirm-Widgets ", ["count"], "-mal aufzulisten"],
+        "other": ["Versucht, Home-Bildschirm-Widgets ", ["count"], "-mal aufzulisten"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Home-Bildschirm-Widget ", ["count"], "-mal gelöscht"],
+        "other": ["Home-Bildschirm-Widgets ", ["count"], "-mal gelöscht"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ein Home-Bildschirm-Widget ", ["count"], "-mal zu löschen"],
+        "other": ["Versucht, Home-Bildschirm-Widgets ", ["count"], "-mal zu löschen"]
+      }
+    ]
+  ],
+  "c2b9464a71145c2c": "Widget auswählen",
+  "25bccb6a4e3571f5": "Dieser Thread wurde nicht geladen. Prüfe, ob seine Umgebung verbunden ist.",
+  "159da61a487ae4d0": ["An ", ["title"], " gesendet."],
+  "200b4b8a0e780bff": "Dieses Projekt wurde nicht geladen. Prüfe, ob seine Umgebung verbunden ist.",
+  "bde35a67a94a3e42": [
+    "Chat in ",
+    ["project"],
+    " gespeichert. Er startet, sobald die Umgebung verbunden ist."
+  ],
+  "6310de4b0aa9e385": ["Chat in ", ["project"], " gestartet."],
+  "af14d98ea14638ce": [["title"], " gestartet."],
+  "96443cf98fb8d972": "T3 Code konnte das nicht ausführen.",
+  "d1ff4e050cceab22": "Das hat zu lange gedauert, daher hat T3 Code es nicht ausgeführt. Versuch es noch einmal.",
+  "62fbb03140bb2a52": "T3 Code konnte die Branches des Projekts nicht lesen. Versuch es noch einmal.",
+  "f4b11cba3f95acdb": "Home-Bildschirm-Widget",
+  "3de27c47288a73e8": "Widget wird geladen…",
+  "79660b93d914e497": "Dieses Widget wurde gelöscht.",
+  "c9dfe145a351c5d0": "Home-Bildschirm-Widget",
+  "2c8c9a369371dbc7": "Home-Bildschirm-Widgets werden in dieser App nicht unterstützt.",
+  "6759f4c70136add9": "Zum Home-Bildschirm",
+  "24efeff49e81ac53": [
+    "Halte eine freie Stelle auf deinem Home-Bildschirm gedrückt, tippe auf „Bearbeiten“ und dann auf „Widget hinzufügen“. Suche nach T3 Code und füge „Custom Widget“ hinzu. Halte es dann gedrückt, tippe auf „Widget bearbeiten“ und wähle „",
+    ["title"],
+    "“."
+  ],
+  "4db0f99622091c2c": "Dieses Widget konnte nicht geladen werden. Prüfe, ob seine Umgebung verbunden ist.",
+  "443675ffe9650859": [
+    "Halte eine freie Stelle auf deinem Startbildschirm gedrückt, tippe auf „Widgets“ und füge „Custom Widget“ von T3 Code hinzu. Wähle dann „",
+    ["title"],
+    "“."
+  ]
 }

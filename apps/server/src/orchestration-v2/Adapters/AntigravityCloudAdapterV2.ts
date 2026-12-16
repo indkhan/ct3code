@@ -284,7 +284,7 @@ interface AntigravityTerminalSession {
 }
 
 interface ActiveAntigravityCloudTurn {
-  readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   interrupted: boolean;
   terminalEmitted: boolean;
@@ -366,7 +366,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
         detail,
       });
 
-    return ProviderAdapter.ProviderAdapterV2.of({
+    return ProviderAdapter.ProviderAdapter.of({
       instanceId: input.instanceId,
       driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
       getCapabilities: Effect.fn("AntigravityCloudAdapterV2.getCapabilities")(function () {
@@ -394,8 +394,8 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           lastError: null,
         };
         const events = yield* Queue.unbounded<
-          ProviderAdapter.ProviderAdapterV2Event,
-          ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+          ProviderAdapter.ProviderAdapterEvent,
+          ProviderAdapter.ProviderAdapterError | Cause.Done
         >();
         yield* Effect.addFinalizer(() => Queue.shutdown(events));
         const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
@@ -435,7 +435,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           yield* Effect.addFinalizer(() => Effect.sync(stop));
         }
 
-        const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
 
         const providerRef = (nativeId: string, strength: "strong" | "weak") => ({
@@ -456,7 +456,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
         });
 
         const emitProviderCloudState = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           update: {
             readonly taskId: string | null;
             readonly status: "running" | "completed" | "failed" | "disconnected";
@@ -483,7 +483,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           });
         });
 
-        const ensureThread: ProviderAdapter.ProviderAdapterV2SessionRuntime["ensureThread"] =
+        const ensureThread: ProviderAdapter.ProviderAdapterSessionRuntime["ensureThread"] =
           Effect.fn("AntigravityCloudAdapterV2.ensureThread")(function* (ensureInput) {
             if (ensureInput.existingProviderThread !== undefined) {
               const existing = {
@@ -655,7 +655,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           });
         });
 
-        const startTurn: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"] = Effect.fn(
+        const startTurn: ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"] = Effect.fn(
           "AntigravityCloudAdapterV2.startTurn",
         )(function* (turnInput) {
           const startedAt = yield* DateTime.now;
@@ -1144,7 +1144,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               cause: protocolError("Antigravity remote threads cannot be forked."),
             });
           }),
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
       }),
     });
   },

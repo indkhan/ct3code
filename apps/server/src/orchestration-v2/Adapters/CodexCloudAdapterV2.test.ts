@@ -223,7 +223,7 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
         ),
       );
 
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
         runtimeMode: "auto",
         interactionMode: "default",
         cwd: null,
@@ -237,7 +237,7 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
 
       const firstTerminal = yield* Deferred.make<void>();
       const secondTerminal = yield* Deferred.make<void>();
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
       yield* session.events.pipe(
         Stream.runForEach((event) =>
           Effect.sync(() => {
