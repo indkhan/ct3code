@@ -222,6 +222,7 @@ export function cloudEnvDecryptStep(ref: string, key: string): string {
 
 interface PendingEnvDelivery {
   readonly ref: string;
+  readonly key: string;
   readonly threadId?: ThreadId;
   readonly deleteRef: Effect.Effect<void, CloudEnvRelayError>;
   fiber: Fiber.Fiber<void, CloudEnvRelayError> | null;
@@ -229,6 +230,15 @@ interface PendingEnvDelivery {
 
 const pendingByRef = new Map<string, PendingEnvDelivery>();
 const pendingRefByThread = new Map<string, string>();
+
+/**
+ * The decrypt step for a delivered ref while it is still pending, or null once it expired or was
+ * confirmed. The key lives only here, never in the stored thread, so clients never receive it.
+ */
+export function cloudEnvDecryptStepForRef(ref: string | undefined): string | null {
+  const entry = ref === undefined ? undefined : pendingByRef.get(ref);
+  return entry === undefined ? null : cloudEnvDecryptStep(entry.ref, entry.key);
+}
 
 const takePending = (entry: PendingEnvDelivery): void => {
   pendingByRef.delete(entry.ref);
@@ -421,6 +431,7 @@ const make = Effect.gen(function* () {
 
       const entry: PendingEnvDelivery = {
         ref,
+        key,
         ...(threadId === undefined ? {} : { threadId }),
         deleteRef: deleteRef(cwd, ref),
         fiber: null,

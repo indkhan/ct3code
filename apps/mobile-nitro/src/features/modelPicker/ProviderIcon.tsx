@@ -3,6 +3,7 @@ import {
   providerAccentForegroundColor,
   providerInstanceInitials,
   providerInstanceTabMetrics,
+  providerLogoDriver,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
 import { memo } from "react";
@@ -48,6 +49,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
   readonly iconUrl?: string | null | undefined;
   readonly opacity?: number;
 }) {
+  const driver = providerLogoDriver(props.driver);
   const theme = useTheme();
   const sizeLayout = boxLayout(props.size);
   const opacityStyle =
@@ -59,7 +61,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
           ? OPACITY_STYLE_03
           : { opacity: props.opacity };
   const acpIconUrl =
-    props.driver === "acpRegistry" ? resolveOfficialAcpRegistryIconUrl(props.iconUrl) : null;
+    driver === "acpRegistry" ? resolveOfficialAcpRegistryIconUrl(props.iconUrl) : null;
   if (acpIconUrl !== null) {
     return (
       <Image
@@ -70,7 +72,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
       />
     );
   }
-  const icon = providerIcons[props.driver];
+  const icon = providerIcons[driver];
   if (icon === undefined) {
     return <Icon name="cpu" size={props.size} color={theme.secondary} opacity={props.opacity} />;
   }

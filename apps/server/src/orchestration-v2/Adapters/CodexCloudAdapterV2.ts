@@ -33,7 +33,10 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
-import { confirmPendingEnvDelivery } from "../../peer/handoff/CloudEnvRelay.ts";
+import {
+  cloudEnvDecryptStepForRef,
+  confirmPendingEnvDelivery,
+} from "../../peer/handoff/CloudEnvRelay.ts";
 
 export const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
 export const CODEX_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("codex");
@@ -535,10 +538,21 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           model: turnInput.modelSelection.model,
           launchArgs,
         });
+        const providerCloud = turnInput.appThread.providerCloud;
+        // The opening preamble (code checkout, env key) goes to the provider only; the stored
+        // message stays exactly what the user typed.
+        const openingPreamble =
+          taskId === undefined && providerCloud?.branch
+            ? codexCloudOpeningPreamble(
+                providerCloud.branch,
+                cloudEnvDecryptStepForRef(providerCloud.envRef),
+              )
+            : "";
         const promptText =
-          turnInput.message.text.trim().length > 0
+          openingPreamble +
+          (turnInput.message.text.trim().length > 0
             ? turnInput.message.text
-            : "Continue where you left off.";
+            : "Continue where you left off.");
         const turnScope = yield* Scope.fork(scope, "sequential");
 
         const handleLine = Effect.fnUntraced(function* (line: string) {

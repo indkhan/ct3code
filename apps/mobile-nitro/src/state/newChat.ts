@@ -31,6 +31,7 @@ import { randomUUID } from "../platform/native.ts";
 import type { DraftAttachment } from "./composerAttachments.ts";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { readPreferences, savePreferences } from "./preferences.ts";
+import { defaultCloudProviderDriver } from "../features/modelPicker/providerCloud.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { takeReviewComments } from "./reviewComments.ts";
@@ -245,7 +246,8 @@ export async function startNewChat(input: {
   const workspaceMode = canWorktree
     ? (draft.workspaceMode ?? defaultWorkspaceMode(config, project))
     : "local";
-  const cloudProviderDriver = draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud");
+  const cloudProviderDriver =
+    draft.cloudProviderDriver ?? defaultCloudProviderDriver(config?.providers ?? []);
   const envFilter: ModelOptionsEnvFilter =
     workspaceMode === "cloud" ? { workspaceMode, cloudProviderDriver } : { workspaceMode };
   const cloudOptions =
@@ -303,7 +305,9 @@ export async function startNewChat(input: {
     projectTitle: project.title,
     projectCwd: project.workspaceRoot,
     workspaceMode,
-    ...(workspaceMode === "cloud" ? { cloudProviderDriver } : {}),
+    ...(workspaceMode === "cloud" && cloudProviderDriver !== undefined
+      ? { cloudProviderDriver }
+      : {}),
     branch,
     startFromOrigin,
     ...(workspaceMode === "worktree" && draft.repositories !== null

@@ -41,6 +41,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as TerminalManager from "../../terminal/Manager.ts";
+import { cloudEnvDecryptStepForRef } from "../../peer/handoff/CloudEnvRelay.ts";
 import * as AntigravityInstallation from "../../provider/AntigravityInstallation.ts";
 import { cloudBranchAdvanced, parseLsRemoteRefs, stripAnsiCodes } from "./ClaudeCloudAdapterV2.ts";
 
@@ -318,9 +319,10 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
     const fileSystem = yield* FileSystem.FileSystem;
     // Optional so driver construction never needs the terminal or installation layers; only a
     // cloud turn does, and it fails with launch guidance where they are absent.
-    const terminals = Option.getOrUndefined(
+    const terminalService = Option.getOrUndefined(
       yield* Effect.serviceOption(TerminalManager.TerminalManager),
     );
+    const terminalHandle = yield* TerminalManager.TerminalManagerHandle;
     const installation = Option.getOrUndefined(
       yield* Effect.serviceOption(AntigravityInstallation.AntigravityInstallation),
     );
@@ -401,6 +403,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
         >();
         yield* Effect.addFinalizer(() => Queue.shutdown(events));
         const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
+        const terminals = terminalService ?? terminalHandle.current;
         const activeTurns = new Map<string, ActiveAntigravityCloudTurn>();
         const terminalSessions = new Map<string, AntigravityTerminalSession>();
         const terminalSessionKey = (threadId: string, terminalId: string) =>
@@ -607,6 +610,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               threadId: turnInput.threadId,
               providerTurn: { ...turn.providerTurn, status: "failed", completedAt },
             });
+            yield* emitProviderCloudState(turnInput, { taskId, status: "failed" });
             yield* emit({
               type: "turn.terminal",
               driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
@@ -618,7 +622,6 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               failure,
               threadDisposition: "reusable",
             });
-            yield* emitProviderCloudState(turnInput, { taskId, status: "failed" });
             return;
           }
           yield* emit({
@@ -691,7 +694,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             updatedAt: startedAt,
           });
 
-          const promptText =
+          const messagePrompt =
             turnInput.message.text.trim().length > 0
               ? turnInput.message.text
               : "Continue where you left off.";
@@ -976,6 +979,17 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               turnInput.appThread.providerCloud?.taskId ??
               session?.taskId ??
               null;
+            // The opening preamble (clone/checkout, env key) goes to the provider only; the
+            // stored message stays exactly what the user typed.
+            const providerCloud = turnInput.appThread.providerCloud;
+            const promptText =
+              knownTaskId === null && providerCloud?.branch
+                ? antigravityCloudOpeningPreamble(
+                    providerCloud.branch,
+                    cloudEnvDecryptStepForRef(providerCloud.envRef),
+                    providerCloud.remoteUrl,
+                  ) + messagePrompt
+                : messagePrompt;
             const live = yield* ensureLiveTerminal(knownTaskId);
             if (turn.interrupted) {
               yield* finishTurn(turn, { status: "interrupted" });
@@ -985,6 +999,17 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               return yield* launchError(
                 "This server has no terminal to run the Antigravity remote session in.",
               );
+            }
+            // agy 1.6 opens with a dismissable notice that swallows input until Escape clears it.
+            if (live.outputTail.includes("esc to dismiss")) {
+              yield* terminals
+                .write({
+                  threadId: turnInput.threadId,
+                  terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
+                  data: "\u001b",
+                })
+                .pipe(Effect.ignore);
+              yield* Effect.sleep(Duration.millis(500));
             }
             // Bracketed paste keeps a multi-line prompt in the TUI editor until Enter submits it.
             yield* terminals

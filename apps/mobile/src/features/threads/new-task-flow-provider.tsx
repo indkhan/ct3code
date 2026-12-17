@@ -22,7 +22,6 @@ import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
-  ProviderDriverKind as ProviderDriverKindSchema,
   repositoryGroupingKeyOf,
   ThreadId,
 } from "@t3tools/contracts";
@@ -35,6 +34,7 @@ import { useProjects, useServerConfigs, useThreadShells } from "../../state/enti
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
+import { defaultCloudProviderDriver } from "../../lib/providerCloud";
 import {
   buildModelOptions,
   groupByProvider,
@@ -158,7 +158,9 @@ type NewTaskFlowContextValue = {
   readonly selectedModelKey: string | null;
   readonly workspaceMode: WorkspaceMode;
   /** The vendor cloud the draft runs on when `workspaceMode` is "cloud". */
-  readonly cloudProviderDriver: ProviderDriverKind;
+  readonly cloudProviderDriver: ProviderDriverKind | undefined;
+  /** The selected environment's provider statuses, for choosing among enabled clouds. */
+  readonly serverProviders: ReadonlyArray<ServerProvider>;
   readonly setCloudProviderDriver: (driverKind: ProviderDriverKind) => void;
   readonly isGitRepo: boolean;
   readonly isGitRepoKnown: boolean;
@@ -445,8 +447,6 @@ export function NewTaskFlowProvider(
     });
   const workspaceSelection = resolveWorkspaceSelection(selectedProjectDraft.workspaceSelection);
   const workspaceMode = workspaceSelection.mode;
-  const cloudProviderDriver =
-    workspaceSelection.cloudProviderDriver ?? ProviderDriverKindSchema.make("codex-cloud");
   const selectedBranchName = workspaceSelection.branch;
   const selectedWorktreePath = workspaceSelection.worktreePath;
   // A new worktree does not exist yet, so the project root stands in for it.
@@ -458,6 +458,9 @@ export function NewTaskFlowProvider(
     projectDefaults.serverConfig,
     workspaceCwd,
   );
+  const cloudProviderDriver =
+    workspaceSelection.cloudProviderDriver ??
+    defaultCloudProviderDriver(selectedEnvironmentServerConfig?.providers ?? []);
   // Keep the user's explicit choice separate from the resolved display value:
   // only the explicit flag is ever written back to the draft, so the resolved
   // value keeps tracking the server setting when the config loads late.
@@ -940,12 +943,9 @@ export function NewTaskFlowProvider(
         projectTitle: selectedProject.title,
         projectCwd: selectedProject.workspaceRoot,
         workspaceMode: mode,
-        ...(mode === "cloud"
-          ? {
-              cloudProviderDriver:
-                workspaceSelection.cloudProviderDriver ??
-                ProviderDriverKindSchema.make("codex-cloud"),
-            }
+        ...(mode === "cloud" &&
+        (workspaceSelection.cloudProviderDriver ?? cloudProviderDriver) !== undefined
+          ? { cloudProviderDriver: workspaceSelection.cloudProviderDriver ?? cloudProviderDriver }
           : {}),
         ...(mode === "worktree" && workspaceSelection?.pullRequestReference
           ? { pullRequestReference: workspaceSelection.pullRequestReference }
@@ -1061,6 +1061,7 @@ export function NewTaskFlowProvider(
     selectedModelKey,
     workspaceMode,
     cloudProviderDriver,
+    serverProviders: selectedEnvironmentServerConfig?.providers ?? [],
     setCloudProviderDriver,
     isGitRepo,
     isGitRepoKnown: knownIsGitRepo !== null,

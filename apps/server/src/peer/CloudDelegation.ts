@@ -4,9 +4,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { antigravityCloudOpeningPreamble } from "../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
-import { claudeCloudOpeningPreamble } from "../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
-import { codexCloudOpeningPreamble } from "../orchestration-v2/Adapters/CodexCloudAdapterV2.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudEnvRelay from "./handoff/CloudEnvRelay.ts";
 import * as CloudHandoff from "./handoff/CloudHandoff.ts";
@@ -45,27 +42,6 @@ export class CloudDelegation extends Context.Service<
     }) => Effect.Effect<CloudChildPreparation, ThreadHandoffError>;
   }
 >()("t3/peer/CloudDelegation") {}
-
-/** The child's opening text: the cloud's own preamble (code, env, how to finish), then the task. */
-export function cloudChildTaskText(input: {
-  readonly providerDriver: string;
-  readonly branch: string;
-  readonly remoteUrl?: string | null;
-  readonly envDelivery?: CloudEnvRelay.CloudEnvDelivery | null;
-  readonly task: string;
-}): string {
-  const envStep =
-    input.envDelivery == null
-      ? null
-      : CloudEnvRelay.cloudEnvDecryptStep(input.envDelivery.ref, input.envDelivery.key);
-  const preamble =
-    input.providerDriver === "claude-cloud"
-      ? claudeCloudOpeningPreamble(input.branch, envStep)
-      : input.providerDriver === "antigravity-cloud"
-        ? antigravityCloudOpeningPreamble(input.branch, envStep, input.remoteUrl ?? null)
-        : codexCloudOpeningPreamble(input.branch, envStep);
-  return `${preamble}\n${input.task}`;
-}
 
 const make = Effect.gen(function* () {
   const cloudHandoff = yield* CloudHandoff.CloudHandoff;

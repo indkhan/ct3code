@@ -10,7 +10,6 @@ import {
   type ModelSelection,
   type ProjectId,
   type ProviderOptionDescriptor,
-  ProviderDriverKind,
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -79,6 +78,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
+import { defaultCloudProviderDriver } from "./providerCloud.ts";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -133,7 +133,7 @@ export function useThreadPicks(ref: ThreadRef | null) {
         ? {
             workspaceMode: "cloud" as const,
             cloudProviderDriver:
-              draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+              draft.cloudProviderDriver ?? defaultCloudProviderDriver(config?.providers ?? []),
           }
         : { workspaceMode: (draft.workspaceMode ?? "local") as "local" | "worktree" }
       : undefined;

@@ -5036,5 +5036,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   });
 });
 
+/** Filled when the terminal layer builds: provider drivers sit below it in the layer graph. */
+export class TerminalManagerHandle extends Context.Reference<{
+  current: TerminalManager["Service"] | undefined;
+}>("t3/terminal/TerminalManagerHandle", { defaultValue: () => ({ current: undefined }) }) {}
+
 export const layer = (deriveConfigMap: typeof deriveProviderInstanceConfigMap) =>
-  Layer.effect(TerminalManager, make(deriveConfigMap)).pipe(Layer.provide(ProcessRunner.layer));
+  Layer.effect(
+    TerminalManager,
+    Effect.gen(function* () {
+      const manager = yield* make(deriveConfigMap);
+      (yield* TerminalManagerHandle).current = manager;
+      return manager;
+    }),
+  ).pipe(Layer.provide(ProcessRunner.layer));

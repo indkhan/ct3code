@@ -6,6 +6,7 @@ import {
   providerAccentForegroundColor,
   providerInstanceInitials,
   providerInstanceTabMetrics,
+  providerLogoDriver,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useId, useState } from "react";
 
@@ -75,7 +76,11 @@ function AcpRegistryProviderIcon(props: {
   );
 }
 
-export function ProviderIcon(props: ProviderIconProps) {
+export function ProviderIcon({ provider: rawProvider, ...rest }: ProviderIconProps) {
+  const props = {
+    ...rest,
+    provider: rawProvider == null ? rawProvider : providerLogoDriver(rawProvider),
+  };
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
   const gradientId = useId();

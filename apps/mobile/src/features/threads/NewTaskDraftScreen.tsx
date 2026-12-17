@@ -13,7 +13,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -87,7 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import { CLOUD_PROVIDER_DRIVER_KINDS, providerCloudVendorLabel } from "../../lib/providerCloud";
+import { nextCloudProviderDriver, providerCloudVendorLabel } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -989,13 +989,8 @@ export function NewTaskDraftScreen(props: {
             label={gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`}
             maxWidth="100%"
             onPress={() => {
-              const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
-                flow.cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
-              );
-              const next =
-                CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
-                CLOUD_PROVIDER_DRIVER_KINDS[0]!;
-              flow.setCloudProviderDriver(ProviderDriverKind.make(next));
+              const next = nextCloudProviderDriver(flow.serverProviders, flow.cloudProviderDriver);
+              if (next !== undefined) flow.setCloudProviderDriver(next);
             }}
             showChevron={false}
           />

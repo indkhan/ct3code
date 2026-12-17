@@ -39,6 +39,7 @@ import { createDebugLogger } from "../lib/debugLog";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { buildProjectThreadStartTurnInput } from "../lib/projectThreadStartTurn";
+import { defaultCloudProviderDriver } from "../lib/providerCloud";
 import { serializeComposerMessageForServer, uploadedComposerContext } from "../lib/composerContext";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import {
@@ -1252,9 +1253,14 @@ export function createThreadOutboxDelivery(): {
           runtimeMode: sendSettings.runtimeMode,
           interactionMode: sendSettings.interactionMode,
           workspaceMode: workspace.workspaceMode,
-          ...(workspace.cloudProviderDriver === undefined
+          ...(workspace.workspaceMode !== "cloud"
             ? {}
-            : { cloudProviderDriver: workspace.cloudProviderDriver }),
+            : (() => {
+                const driver =
+                  workspace.cloudProviderDriver ??
+                  defaultCloudProviderDriver(serverConfig.providers);
+                return driver === undefined ? {} : { cloudProviderDriver: driver };
+              })()),
           branch: workspace.branch,
           worktreePath: workspace.worktreePath,
           startFromOrigin: workspace.startFromOrigin ?? false,

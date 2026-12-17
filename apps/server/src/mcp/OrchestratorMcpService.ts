@@ -3420,7 +3420,7 @@ const make = Effect.gen(function* () {
       const wantsCloud = input.target?.location === "cloud";
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       let modelSelection = target.modelSelection;
-      let delegatedTaskText = taskPrompt(input);
+      const delegatedTaskText = taskPrompt(input);
       if (wantsCloud) {
         if (input.isolation === "worktree") {
           return yield* failure(
@@ -3508,6 +3508,7 @@ const make = Effect.gen(function* () {
             providerDriver: cloudDriver,
             baseRef: GitRefName.make(preparation.commit),
             branch: GitRefName.make(preparation.branch),
+            ...(preparation.remoteUrl === null ? {} : { remoteUrl: preparation.remoteUrl }),
             ...(preparation.envDelivery === null
               ? {}
               : {
@@ -3515,13 +3516,6 @@ const make = Effect.gen(function* () {
                   envFilesDelivered: [...preparation.envDelivery.files],
                 }),
           };
-          delegatedTaskText = CloudDelegation.cloudChildTaskText({
-            providerDriver: cloudDriver,
-            branch: preparation.branch,
-            remoteUrl: preparation.remoteUrl,
-            envDelivery: preparation.envDelivery,
-            task: delegatedTaskText,
-          });
         }
       }
       const childRepositories = Effect.fn("OrchestratorMcpService.childRepositories")(function* () {

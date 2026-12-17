@@ -57,6 +57,7 @@ import {
   type EnvMode,
   type EnvironmentOption,
   type PreviousWorktreeSeed,
+  resolveCloudProviderLabel,
   resolveContextStripLabelsCompact,
   resolveCurrentWorkspaceLabel,
   resolveEnvModeLabel,
@@ -300,21 +301,22 @@ const RunContextSelector = memo(function RunContextSelector({
         : activeWorktreePath && offersWorkspaceModes
           ? FolderGitIcon
           : FolderIcon;
-  const cloudProviderLabel =
-    cloudProviderDriver === undefined
-      ? null
-      : (cloudProviderOptions?.find((option) => option.driverKind === cloudProviderDriver)?.label ??
-        cloudProviderDriver);
+  const cloudProviderLabel = resolveCloudProviderLabel(
+    { cloudProviderDriver, options: cloudProviderOptions },
+    m,
+  );
+  const cloudModeLabel =
+    cloudProviderLabel !== null
+      ? gt`${{ vendor: cloudProviderLabel }} cloud`
+      : resolveEnvModeLabel("cloud", m);
   const workspaceLabel = forceNewWorktree
     ? resolveEnvModeLabel("worktree", m)
-    : envModeLocked
-      ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)
-      : effectiveEnvMode === "worktree"
-        ? resolveEnvModeLabel("worktree", m)
-        : effectiveEnvMode === "cloud"
-          ? cloudProviderLabel !== null && cloudProviderLabel !== cloudProviderDriver
-            ? gt`${{ vendor: cloudProviderLabel }} cloud`
-            : resolveEnvModeLabel("cloud", m)
+    : effectiveEnvMode === "cloud"
+      ? cloudModeLabel
+      : envModeLocked
+        ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)
+        : effectiveEnvMode === "worktree"
+          ? resolveEnvModeLabel("worktree", m)
           : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
   const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
@@ -585,12 +587,14 @@ const RunContextSelector = memo(function RunContextSelector({
                   <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
                 </span>
               </MenuRadioItem>
-              <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <CloudIcon className="size-3" />
-                  <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
-                </span>
-              </MenuRadioItem>
+              {cloudProviderOptions === undefined || cloudProviderOptions.length === 0 ? (
+                <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CloudIcon className="size-3" />
+                    <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
+                  </span>
+                </MenuRadioItem>
+              ) : null}
               {previousWorktreeLabel ? (
                 <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
                   <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
@@ -600,26 +604,36 @@ const RunContextSelector = memo(function RunContextSelector({
           </MenuGroup>
         ) : null}
         {showWorkspaceMenu &&
-        effectiveEnvMode === "cloud" &&
         cloudProviderOptions !== undefined &&
         cloudProviderOptions.length > 0 ? (
           <MenuGroup>
-            <MenuGroupLabel>
-              <T>Cloud provider</T>
-            </MenuGroupLabel>
-            <MenuRadioGroup
-              value={cloudProviderDriver}
-              onValueChange={(value) => onCloudProviderChange?.(value as ProviderDriverKind)}
-            >
-              {cloudProviderOptions.map((option) => (
-                <MenuRadioItem key={option.driverKind} value={option.driverKind} closeOnClick>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <CloudIcon className="size-3" />
-                    <span className="min-w-0 truncate">{option.label}</span>
+            <MenuSub>
+              <MenuSubTrigger disabled={envModeLocked}>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CloudIcon className="size-3" />
+                  <span className="min-w-0 truncate">
+                    {effectiveEnvMode === "cloud"
+                      ? workspaceLabel
+                      : resolveEnvModeLabel("cloud", m)}
                   </span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+                </span>
+              </MenuSubTrigger>
+              <MenuSubPopup {...(!isPanel ? composerFloatingLayerProps : {})}>
+                <MenuRadioGroup
+                  value={effectiveEnvMode === "cloud" ? (cloudProviderDriver ?? null) : null}
+                  onValueChange={(value) => {
+                    if (effectiveEnvMode !== "cloud") onEnvModeChange("cloud");
+                    onCloudProviderChange?.(value as ProviderDriverKind);
+                  }}
+                >
+                  {cloudProviderOptions.map((option) => (
+                    <MenuRadioItem key={option.driverKind} value={option.driverKind} closeOnClick>
+                      <span className="min-w-0 truncate">{option.label}</span>
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubPopup>
+            </MenuSub>
           </MenuGroup>
         ) : null}
       </MenuPopup>

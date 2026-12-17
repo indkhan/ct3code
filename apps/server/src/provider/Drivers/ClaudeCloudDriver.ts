@@ -16,7 +16,11 @@ import {
   type ClaudeCloudAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
-import { checkClaudeProviderStatus, makePendingClaudeProvider } from "../ClaudeProvider.ts";
+import {
+  checkClaudeProviderStatus,
+  makePendingClaudeProvider,
+  probeClaudeCapabilities,
+} from "../ClaudeProvider.ts";
 import { resolveClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -80,6 +84,7 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
       .current(CLAUDE_CLOUD_PARENT_DRIVER)
       .pipe(Effect.map(resolveClaudeModelCatalog));
     const homeDirectory = yield* HostProcess.HomeDirectory;
+    const { stateDir } = yield* ServerConfig.ServerConfig;
     const processEnv = yield* mergeClaudeProcessEnvironment(
       { ...config, enabled },
       environment,
@@ -133,9 +138,15 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
           Effect.flatMap((catalog) =>
             checkClaudeProviderStatus(
               effectiveConfig,
-              undefined,
+              // Same sign-in probe as the local Claude driver; without it auth never verifies.
+              () =>
+                probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
+                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, pathService),
+                ),
               processEnv,
-              undefined,
+              stateDir,
               catalog,
             ).pipe(Effect.provideService(Scope.Scope, providerScope), Effect.map(stampIdentity)),
           ),

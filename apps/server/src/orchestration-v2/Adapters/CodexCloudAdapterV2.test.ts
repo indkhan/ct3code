@@ -29,6 +29,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   buildCodexCloudExecArgs,
   CODEX_CLOUD_DRIVER_KIND,
+  codexCloudOpeningPreamble,
   createCodexCloudAdapterV2,
   parseCodexCloudExecLine,
 } from "./CodexCloudAdapterV2.ts";
@@ -285,7 +286,9 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
       yield* Deferred.await(firstTerminal).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
       expect(spawns).toHaveLength(1);
       expect(spawns[0]?.args).toEqual(["exec", "--cloud", "--json", "--model", "gpt-test", "-"]);
-      expect(spawns[0]?.stdinText).toBe("Fix the bug");
+      expect(spawns[0]?.stdinText).toBe(
+        codexCloudOpeningPreamble("t3code/cloud/abcd1234") + "Fix the bug",
+      );
       expect(spawns[0]?.stdinClosed).toBe(true);
 
       const messages = events.flatMap((event) =>

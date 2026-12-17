@@ -16,6 +16,40 @@ export function isProviderCloudProvider(
   return provider.executionLocation === "provider-cloud" || provider.parentDriver !== undefined;
 }
 
+/** Enabled vendor clouds the server offers, first-seen order, one per driver. */
+export function enabledCloudProviderDrivers(
+  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "enabled" | "executionLocation">>,
+): ReadonlyArray<ServerProvider["driver"]> {
+  const drivers: Array<ServerProvider["driver"]> = [];
+  for (const provider of providers) {
+    if (
+      provider.enabled &&
+      provider.executionLocation === "provider-cloud" &&
+      !drivers.includes(provider.driver)
+    ) {
+      drivers.push(provider.driver);
+    }
+  }
+  return drivers;
+}
+
+/** The cloud driver a Cloud draft uses without an explicit pick: the first enabled one, never assumed. */
+export function defaultCloudProviderDriver(
+  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "enabled" | "executionLocation">>,
+): ServerProvider["driver"] | undefined {
+  return enabledCloudProviderDrivers(providers)[0];
+}
+
+/** The next enabled cloud driver after `current`, wrapping; undefined when none is enabled. */
+export function nextCloudProviderDriver(
+  providers: ReadonlyArray<Pick<ServerProvider, "driver" | "enabled" | "executionLocation">>,
+  current: string | null | undefined,
+): ServerProvider["driver"] | undefined {
+  const drivers = enabledCloudProviderDrivers(providers);
+  const index = current == null ? -1 : drivers.findIndex((driver) => driver === current);
+  return drivers[(index + 1) % drivers.length];
+}
+
 /** The cloud driver each local driver can move a thread to. Mirrors apps/mobile's providerCloud. */
 export const LOCAL_TO_CLOUD_DRIVER_KINDS: Readonly<Record<string, string>> = {
   codex: "codex-cloud",
@@ -38,7 +72,7 @@ export function providerCloudShowsMarkDone(driverKind: string | null | undefined
   return driverKind === "claude-cloud" || driverKind === "antigravity-cloud";
 }
 
-export function providerCloudVendorLabel(driverKind: string): string {
+export function providerCloudVendorLabel(driverKind: string | null | undefined): string {
   switch (driverKind) {
     case "codex-cloud":
       return "Codex";

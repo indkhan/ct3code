@@ -11335,7 +11335,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               providerCloud: {
                 providerDriver: cloudStrategy.providerDriver,
                 branch: cloudStrategy.branch ?? null,
-                remoteUrl: null,
+                remoteUrl: cloudStrategy.remoteUrl ?? null,
                 taskId: null,
                 ...(cloudStrategy.envRef === undefined ? {} : { envRef: cloudStrategy.envRef }),
                 ...(cloudStrategy.envFilesDelivered === undefined

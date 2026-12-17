@@ -174,7 +174,8 @@ export const AntigravityCloudDriver: ProviderDriver<
         probe: {
           installed: input.installed,
           version: input.version,
-          status: !input.installed ? "error" : input.signedIn ? "ready" : "warning",
+          // Sign-in is only known to the remote session, so an installed CLI must stay selectable.
+          status: input.installed ? "ready" : "error",
           auth: {
             status: input.signedIn ? "authenticated" : "unknown",
             type: config.authMethod,

@@ -6,6 +6,17 @@ import {
 } from "@t3tools/contracts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 
+const PROVIDER_CLOUD_PARENT_DRIVERS: Readonly<Record<string, string>> = {
+  "codex-cloud": "codex",
+  "claude-cloud": "claudeAgent",
+  "antigravity-cloud": "antigravity",
+};
+
+/** The driver whose vendor logo a driver shows: a provider-cloud child wears its parent's. */
+export function providerLogoDriver<T extends string>(driver: T): T | string {
+  return PROVIDER_CLOUD_PARENT_DRIVERS[driver] ?? driver;
+}
+
 function humanizeSlug(slug: string): string {
   return slug
     .replace(/([a-z])([A-Z])/g, "$1 $2")

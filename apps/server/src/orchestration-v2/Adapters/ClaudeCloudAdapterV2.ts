@@ -17,6 +17,7 @@ import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/sel
 import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import { resolveClaudeSdkExecutablePath } from "../../provider/Drivers/ClaudeExecutable.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -31,6 +32,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { cloudEnvDecryptStepForRef } from "../../peer/handoff/CloudEnvRelay.ts";
 
 import {
   makeClaudeEnvironment,
@@ -558,6 +560,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             threadId: turnInput.threadId,
             providerTurn: { ...turn.providerTurn, status: "failed", completedAt },
           });
+          yield* emitProviderCloudState(turnInput, { taskId, remoteUrl, status: "failed" });
           yield* emit({
             type: "turn.terminal",
             driver: CLAUDE_CLOUD_DRIVER_KIND,
@@ -569,7 +572,6 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             failure,
             threadDisposition: "reusable",
           });
-          yield* emitProviderCloudState(turnInput, { taskId, remoteUrl, status: "failed" });
           return;
         }
         yield* emit({
@@ -645,10 +647,22 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           updatedAt: startedAt,
         });
 
+        const providerCloud = turnInput.appThread.providerCloud;
+        // The opening preamble (env key) goes to the provider only; the stored message stays
+        // exactly what the user typed.
+        const openingPreamble =
+          (turnInput.providerThread.nativeThreadRef?.nativeId ?? providerCloud?.taskId) ===
+            undefined && providerCloud?.branch
+            ? claudeCloudOpeningPreamble(
+                providerCloud.branch,
+                cloudEnvDecryptStepForRef(providerCloud.envRef),
+              )
+            : "";
         const promptText =
-          turnInput.message.text.trim().length > 0
+          openingPreamble +
+          (turnInput.message.text.trim().length > 0
             ? turnInput.message.text
-            : "Continue where you left off.";
+            : "Continue where you left off.");
         const turnCwd = turnInput.runtimePolicy.cwd ?? cwd;
         const branch = turnInput.appThread.providerCloud?.branch ?? null;
         const turnScope = yield* Scope.fork(scope, "sequential");
@@ -831,8 +845,13 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
                 "This server has no terminal to launch `claude --cloud` through. Claude cloud turns can only start where T3 Code runs a terminal.",
               );
             }
+            // node-pty on Windows does no PATH/PATHEXT lookup, so a bare `claude` fails to spawn.
+            const ptyBinaryPath = yield* resolveClaudeSdkExecutablePath(
+              binaryPath,
+              processEnvironment,
+            );
             const process = yield* ptyAdapter.spawn({
-              shell: binaryPath,
+              shell: ptyBinaryPath,
               args: ["--cloud", promptText],
               cwd: worktreePath,
               cols: 120,

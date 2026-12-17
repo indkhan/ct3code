@@ -19,48 +19,6 @@ describe("cloudBranchForCommandId", () => {
   });
 });
 
-describe("cloudChildTaskText", () => {
-  const task = "Fix the billing webhook.";
-  it("opens each cloud with its own first step, the env step, and the task", () => {
-    const envDelivery = {
-      ref: "refs/t3code/env/abc123",
-      envId: "abc123",
-      key: "deadbeef",
-      files: [".env"],
-    };
-    const codex = CloudDelegation.cloudChildTaskText({
-      providerDriver: "codex-cloud",
-      branch: "t3code/cloud/abcd1234",
-      envDelivery,
-      task,
-    });
-    assert.include(codex, "git fetch origin t3code/cloud/abcd1234");
-    assert.include(codex, "refs/t3code/env/abc123");
-    assert.include(codex, task);
-
-    const claude = CloudDelegation.cloudChildTaskText({
-      providerDriver: "claude-cloud",
-      branch: "t3code/cloud/abcd1234",
-      envDelivery: null,
-      task,
-    });
-    assert.include(claude, "already on t3code/cloud/abcd1234");
-    assert.notInclude(claude, "refs/t3code/env");
-    assert.include(claude, task);
-
-    const antigravity = CloudDelegation.cloudChildTaskText({
-      providerDriver: "antigravity-cloud",
-      branch: "t3code/cloud/abcd1234",
-      remoteUrl: "https://github.com/acme/app.git",
-      envDelivery: null,
-      task,
-    });
-    assert.include(antigravity, "git clone https://github.com/acme/app.git");
-    assert.include(antigravity, "git fetch origin t3code/cloud/abcd1234");
-    assert.include(antigravity, task);
-  });
-});
-
 describe("CloudDelegation.prepareCloudChild", () => {
   it.effect("snapshots the parent checkout and delivers env files when forwarding is on", () =>
     Effect.gen(function* () {

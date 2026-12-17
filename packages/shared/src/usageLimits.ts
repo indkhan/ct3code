@@ -227,6 +227,8 @@ export function providersWithLimits(
 ): readonly ServerProvider[] {
   return providers.filter(
     (provider) =>
+      // Cloud children share their parent's plan limits; the parent's row stands for both.
+      provider.parentDriver === undefined &&
       provider.enabled &&
       provider.installed &&
       isProviderAvailable(provider) &&

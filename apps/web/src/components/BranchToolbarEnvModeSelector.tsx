@@ -72,6 +72,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     useAtomValue(primaryServerKeybindingsAtom),
     "composer.workspace",
   );
+  const hasCloudProviders = cloudProviderOptions !== undefined && cloudProviderOptions.length > 0;
   const showPreviousWorktree = Boolean(previousWorktreeLabel && onUsePreviousWorktree);
   const cloudProviderLabel = resolveCloudProviderLabel(
     { cloudProviderDriver, options: cloudProviderOptions },
@@ -147,6 +148,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           return;
         }
         if (value !== null && value.startsWith(CLOUD_PROVIDER_VALUE_PREFIX)) {
+          if (effectiveEnvMode !== "cloud") onEnvModeChange("cloud");
           onCloudProviderChange?.(
             value.slice(CLOUD_PROVIDER_VALUE_PREFIX.length) as ProviderDriverKind,
           );
@@ -216,24 +218,24 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
               {resolveEnvModeLabel("worktree", m)}
             </span>
           </SelectItem>
-          <SelectItem value="cloud">
-            <span className="inline-flex items-center gap-1.5">
-              <CloudIcon className="size-3" />
-              {resolveEnvModeLabel("cloud", m)}
-            </span>
-          </SelectItem>
+          {hasCloudProviders ? null : (
+            <SelectItem value="cloud">
+              <span className="inline-flex items-center gap-1.5">
+                <CloudIcon className="size-3" />
+                {resolveEnvModeLabel("cloud", m)}
+              </span>
+            </SelectItem>
+          )}
           {showPreviousWorktree && previousWorktreeLabel ? (
             <SelectItem value={PREVIOUS_WORKTREE_SELECT_VALUE}>
               <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
             </SelectItem>
           ) : null}
         </SelectGroup>
-        {effectiveEnvMode === "cloud" &&
-        cloudProviderOptions !== undefined &&
-        cloudProviderOptions.length > 0 ? (
+        {hasCloudProviders ? (
           <SelectGroup>
             <SelectGroupLabel>
-              <T>Cloud provider</T>
+              <T>Cloud</T>
             </SelectGroupLabel>
             {cloudProviderOptions.map((option) => (
               <SelectItem
@@ -243,7 +245,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
                 <span className="inline-flex w-full items-center gap-1.5">
                   <CloudIcon className="size-3 shrink-0" />
                   <span className="truncate">{option.label}</span>
-                  {option.driverKind === cloudProviderDriver ? (
+                  {effectiveEnvMode === "cloud" && option.driverKind === cloudProviderDriver ? (
                     <span className="ml-auto pl-2 text-muted-foreground" aria-hidden="true">
                       ✓
                     </span>

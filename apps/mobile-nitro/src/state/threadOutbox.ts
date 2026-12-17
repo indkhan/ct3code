@@ -37,7 +37,8 @@ import { discardAttachmentFiles, uploadAttachmentsForSend } from "./composerAtta
 import { environmentShell } from "./environments.ts";
 import { alert } from "../ui/uikit.ts";
 import { appAtomRegistry } from "./registry.ts";
-import { environmentSession, sessionHasScope } from "./server.ts";
+import { environmentSession, serverEnvironment, sessionHasScope } from "./server.ts";
+import { defaultCloudProviderDriver } from "../features/modelPicker/providerCloud.ts";
 import { workspaceConnections } from "./threadList.ts";
 import {
   environmentThreadShells,
@@ -347,6 +348,11 @@ async function deliver(chat: QueuedNewChat) {
     if (workspace === null) return;
     const isWorktree = workspace.workspaceMode === "worktree";
     const isCloud = workspace.workspaceMode === "cloud";
+    const cloudProviderDriver =
+      chat.cloudProviderDriver ??
+      defaultCloudProviderDriver(
+        appAtomRegistry.get(serverEnvironment.configValueAtom(chat.environmentId))?.providers ?? [],
+      );
     const result = await runAtomCommand(
       appAtomRegistry,
       threadEnvironment.startTurn,
@@ -378,13 +384,8 @@ async function deliver(chat: QueuedNewChat) {
               worktreePath: isCloud ? null : workspace.worktreePath,
               createdAt: chat.createdAt,
             },
-            ...(isCloud
-              ? {
-                  prepareProviderCloud: {
-                    providerDriver:
-                      chat.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
-                  },
-                }
+            ...(isCloud && cloudProviderDriver !== undefined
+              ? { prepareProviderCloud: { providerDriver: cloudProviderDriver } }
               : {}),
             ...(isWorktree
               ? {

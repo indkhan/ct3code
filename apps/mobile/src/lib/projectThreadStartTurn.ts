@@ -36,7 +36,7 @@ export interface ProjectThreadStartTurnSpec {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly workspaceMode: "local" | "worktree" | "cloud";
-  /** The vendor cloud driver when `workspaceMode` is "cloud"; defaults to Codex cloud. */
+  /** The vendor cloud driver when `workspaceMode` is "cloud"; a cloud launch without one is not prepared as cloud. */
   readonly cloudProviderDriver?: ProviderDriverKind;
   readonly branch: string | null;
   readonly worktreePath: string | null;
@@ -81,12 +81,8 @@ export function buildProjectThreadStartTurnInput(
         worktreePath: isWorktree || isCloud ? null : spec.worktreePath,
         createdAt: spec.createdAt,
       },
-      ...(isCloud
-        ? {
-            prepareProviderCloud: {
-              providerDriver: spec.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
-            },
-          }
+      ...(isCloud && spec.cloudProviderDriver !== undefined
+        ? { prepareProviderCloud: { providerDriver: spec.cloudProviderDriver } }
         : {}),
       ...(isWorktree
         ? {
