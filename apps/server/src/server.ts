@@ -863,10 +863,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       );
     }),
   ),
-  // Cleans up temporary cloud branches of settled provider-cloud threads.
-  Layer.effectDiscard(
-    CloudHandoff.CloudHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
-  ),
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
@@ -1049,6 +1045,10 @@ const layerMakeRoutes = Layer.mergeAll(
   // Runs moves that waited for a turn to end, and settles any a restart cut short.
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
+  ),
+  // Cleans up temporary cloud branches of settled provider-cloud threads.
+  Layer.effectDiscard(
+    CloudHandoff.CloudHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
   ),
   // Shares the WebSocket's ProviderMaintenanceRunner, so its updates queue behind manual ones.
   ProviderAutoUpdate.layer,

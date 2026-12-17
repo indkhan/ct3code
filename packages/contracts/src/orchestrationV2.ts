@@ -519,9 +519,7 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
   runtimePolicy: OrchestrationV2RuntimePolicyCapabilities.pipe(
     Schema.withDecodingDefault(Effect.succeed({ enforcement: "client-boundary" as const })),
   ),
-  executionLocation: OrchestrationV2ExecutionLocation.pipe(
-    Schema.withDecodingDefault(Effect.succeed("local" as const)),
-  ),
+  executionLocation: Schema.optional(OrchestrationV2ExecutionLocation),
   parentDriver: Schema.optional(ProviderDriverKind),
 });
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;

@@ -114,6 +114,7 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
+export function cloudProviderLabelForDriver(
   driverKind: string,
   resolve: MessageResolver = mSource,
 ): string {
@@ -146,12 +147,6 @@ export function resolveCloudProviderLabel(
     ? null
     : cloudProviderLabelForDriver(input.cloudProviderDriver, resolve);
 }
-
-  return mode === "worktree"
-    ? resolve(msg("New worktree"))
-    : mode === "cloud"
-      ? resolve(msg("Cloud"))
-      : resolve(msg("Current checkout"));
 
 export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = mSource): string {
   return mode === "worktree"

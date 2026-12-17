@@ -1,542 +1,1962 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cloud agents in T3 Code</title>
-<meta name="claude:search" content="A visual plan for running T3 Code threads and sub-agents on Codex cloud, Claude Code cloud and Antigravity remote agents: the system diagram, the Cloud then provider then model picker, what each cloud supports, the Move to cloud button in the side panel, env file delivery and one-time domain setup, cloud sub-agents, the exact prompt changes, build layers, laptop test results and rollout. An architecture overview or design doc.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0a0a0b);--s1:light-dark(#fafafa,#111113);--s2:light-dark(#f4f4f5,#18181b);
---ink:light-dark(#09090b,#fafafa);--mute:light-dark(#52525b,#a1a1aa);--faint:light-dark(#71717a,#8b8b94);
---line:light-dark(#e4e4e7,#232327);--line2:light-dark(#d4d4d8,#2e2e33);
---acc:light-dark(#c026d3,#e879f9);--acc2:light-dark(#7c3aed,#a78bfa);
---cx:#10a37f;--cl:#d97757;--ag:#4f8cff;
---ok:light-dark(#047857,#34d399);--okbg:light-dark(#ecfdf5,rgba(52,211,153,.1));
---part:light-dark(#b45309,#fbbf24);--partbg:light-dark(#fffbeb,rgba(251,191,36,.1));
---mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
-a{color:inherit}
-.wrap{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
-code,.mono{font-family:var(--mono);font-size:.86em}
-code{background:var(--s2);border:1px solid var(--line);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
-svg{display:block;width:100%;height:auto}
-svg text{font-family:Geist,system-ui,sans-serif}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cloud agents in T3 Code</title>
+    <meta
+      name="claude:search"
+      content="A visual plan for running T3 Code threads and sub-agents on Codex cloud, Claude Code cloud and Antigravity remote agents: the system diagram, the Cloud then provider then model picker, what each cloud supports, the Move to cloud button in the side panel, env file delivery and one-time domain setup, cloud sub-agents, the exact prompt changes, build layers, laptop test results and rollout. An architecture overview or design doc."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#ffffff, #0a0a0b);
+        --s1: light-dark(#fafafa, #111113);
+        --s2: light-dark(#f4f4f5, #18181b);
+        --ink: light-dark(#09090b, #fafafa);
+        --mute: light-dark(#52525b, #a1a1aa);
+        --faint: light-dark(#71717a, #8b8b94);
+        --line: light-dark(#e4e4e7, #232327);
+        --line2: light-dark(#d4d4d8, #2e2e33);
+        --acc: light-dark(#c026d3, #e879f9);
+        --acc2: light-dark(#7c3aed, #a78bfa);
+        --cx: #10a37f;
+        --cl: #d97757;
+        --ag: #4f8cff;
+        --ok: light-dark(#047857, #34d399);
+        --okbg: light-dark(#ecfdf5, rgba(52, 211, 153, 0.1));
+        --part: light-dark(#b45309, #fbbf24);
+        --partbg: light-dark(#fffbeb, rgba(251, 191, 36, 0.1));
+        --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.6 Geist,
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: clip;
+      }
+      a {
+        color: inherit;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 max(4vw, 16px);
+      }
+      code,
+      .mono {
+        font-family: var(--mono);
+        font-size: 0.86em;
+      }
+      code {
+        background: var(--s2);
+        border: 1px solid var(--line);
+        padding: 1px 6px;
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      svg text {
+        font-family: Geist, system-ui, sans-serif;
+      }
 
-/* nav */
-nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;gap:22px;height:56px;overflow-x:auto;white-space:nowrap}
-nav b{font-weight:600;display:flex;align-items:center;gap:8px;flex:none}
-nav b i{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--acc),var(--acc2));flex:none}
-nav a{color:var(--mute);text-decoration:none;font-size:14px;flex:none;padding:12px 0}
-nav a:hover,nav a:focus-visible{color:var(--ink)}
+      /* nav */
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      nav .wrap {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        height: 56px;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      nav b {
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: none;
+      }
+      nav b i {
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        background: linear-gradient(135deg, var(--acc), var(--acc2));
+        flex: none;
+      }
+      nav a {
+        color: var(--mute);
+        text-decoration: none;
+        font-size: 14px;
+        flex: none;
+        padding: 12px 0;
+      }
+      nav a:hover,
+      nav a:focus-visible {
+        color: var(--ink);
+      }
 
-/* hero */
-.hero{position:relative;padding:88px 0 40px;text-align:center;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:-200px 0 auto;height:620px;background:radial-gradient(50% 50% at 50% 50%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 70%);pointer-events:none}
-.badge{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--s1);border-radius:99px;padding:5px 14px 5px 10px;font-size:13.5px;color:var(--mute);position:relative}
-.badge i{width:7px;height:7px;border-radius:50%;background:var(--acc)}
-h1{font-size:clamp(40px,6.6vw,74px);line-height:1.02;letter-spacing:-.045em;font-weight:600;margin:22px auto 18px;max-width:18ch;position:relative}
-h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lede{font-size:clamp(17px,1.6vw,19px);color:var(--mute);max-width:52ch;margin:0 auto;position:relative}
-.stage{margin-top:52px;border:1px solid var(--line);border-radius:20px;background:var(--s1);background-image:radial-gradient(var(--line2) 1px,transparent 1px);background-size:22px 22px;padding:clamp(12px,3vw,36px);position:relative}
-.scroll{overflow-x:auto}
-.scroll>svg{min-width:720px}
+      /* hero */
+      .hero {
+        position: relative;
+        padding: 88px 0 40px;
+        text-align: center;
+        overflow: hidden;
+      }
+      .hero::before {
+        content: "";
+        position: absolute;
+        inset: -200px 0 auto;
+        height: 620px;
+        background: radial-gradient(
+          50% 50% at 50% 50%,
+          color-mix(in srgb, var(--acc) 16%, transparent),
+          transparent 70%
+        );
+        pointer-events: none;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--line2);
+        background: var(--s1);
+        border-radius: 99px;
+        padding: 5px 14px 5px 10px;
+        font-size: 13.5px;
+        color: var(--mute);
+        position: relative;
+      }
+      .badge i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--acc);
+      }
+      h1 {
+        font-size: clamp(40px, 6.6vw, 74px);
+        line-height: 1.02;
+        letter-spacing: -0.045em;
+        font-weight: 600;
+        margin: 22px auto 18px;
+        max-width: 18ch;
+        position: relative;
+      }
+      h1 span {
+        background: linear-gradient(90deg, var(--acc), var(--acc2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .lede {
+        font-size: clamp(17px, 1.6vw, 19px);
+        color: var(--mute);
+        max-width: 52ch;
+        margin: 0 auto;
+        position: relative;
+      }
+      .stage {
+        margin-top: 52px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: var(--s1);
+        background-image: radial-gradient(var(--line2) 1px, transparent 1px);
+        background-size: 22px 22px;
+        padding: clamp(12px, 3vw, 36px);
+        position: relative;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      .scroll > svg {
+        min-width: 720px;
+      }
 
-/* sections */
-section{padding:96px 0;border-top:1px solid var(--line)}
-.eyebrow{font-family:var(--mono);font-size:13px;color:var(--acc);letter-spacing:.02em;margin-bottom:14px;display:block}
-h2{font-size:clamp(28px,3.6vw,42px);line-height:1.08;letter-spacing:-.035em;font-weight:600;margin:0 0 14px;max-width:22ch}
-.sub{color:var(--mute);font-size:17.5px;max-width:58ch;margin:0 0 44px}
-h3{font-size:18px;letter-spacing:-.01em;font-weight:600;margin:0 0 6px}
-.note{color:var(--faint);font-size:14px}
+      /* sections */
+      section {
+        padding: 96px 0;
+        border-top: 1px solid var(--line);
+      }
+      .eyebrow {
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--acc);
+        letter-spacing: 0.02em;
+        margin-bottom: 14px;
+        display: block;
+      }
+      h2 {
+        font-size: clamp(28px, 3.6vw, 42px);
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+        font-weight: 600;
+        margin: 0 0 14px;
+        max-width: 22ch;
+      }
+      .sub {
+        color: var(--mute);
+        font-size: 17.5px;
+        max-width: 58ch;
+        margin: 0 0 44px;
+      }
+      h3 {
+        font-size: 18px;
+        letter-spacing: -0.01em;
+        font-weight: 600;
+        margin: 0 0 6px;
+      }
+      .note {
+        color: var(--faint);
+        font-size: 14px;
+      }
 
-/* T3 app mocks (always dark, like the app) */
-.app{background:#0b0b0c;color:#e7e7ea;border:1px solid #232327;border-radius:14px;padding:14px;font-size:13.5px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 20px 40px -24px rgba(0,0,0,.5);color-scheme:dark}
-.comp{border:1px solid #2a2a2f;border-radius:12px;background:#121214;padding:12px 12px 10px}
-.comp .ph{color:#7a7a83;min-height:34px}
-.comp .ph.typed{color:#e7e7ea}
-.comp .row{display:flex;align-items:center;gap:8px}
-.chipm{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:3px 8px;color:#c9c9cf;font-size:12.5px;white-space:nowrap}
-.chipm.on{background:#1f1f24;color:#fff;outline:1px solid #34343b}
-.chipm .lo{color:#7a7a83}
-.send{margin-left:auto;width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#8b5cf6,#d946ef);display:grid;place-items:center;color:#fff;font-size:14px;flex:none}
-.tool{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.menu{margin-top:8px;border:1px solid #2a2a2f;border-radius:10px;background:#141417;padding:5px;box-shadow:0 14px 30px -12px rgba(0,0,0,.7)}
-.menu .h{font-size:11.5px;color:#7a7a83;padding:6px 9px 4px}
-.menu div.i{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;color:#d4d4d8}
-.menu div.i.sel{background:#232329;color:#fff}
-.menu .k{margin-left:auto;color:#7a7a83;font-size:12px}
-.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
-.ic{width:15px;text-align:center;color:#8b8b94;flex:none}
+      /* T3 app mocks (always dark, like the app) */
+      .app {
+        background: #0b0b0c;
+        color: #e7e7ea;
+        border: 1px solid #232327;
+        border-radius: 14px;
+        padding: 14px;
+        font-size: 13.5px;
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.04) inset,
+          0 20px 40px -24px rgba(0, 0, 0, 0.5);
+        color-scheme: dark;
+      }
+      .comp {
+        border: 1px solid #2a2a2f;
+        border-radius: 12px;
+        background: #121214;
+        padding: 12px 12px 10px;
+      }
+      .comp .ph {
+        color: #7a7a83;
+        min-height: 34px;
+      }
+      .comp .ph.typed {
+        color: #e7e7ea;
+      }
+      .comp .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .chipm {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 8px;
+        padding: 3px 8px;
+        color: #c9c9cf;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .chipm.on {
+        background: #1f1f24;
+        color: #fff;
+        outline: 1px solid #34343b;
+      }
+      .chipm .lo {
+        color: #7a7a83;
+      }
+      .send {
+        margin-left: auto;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #8b5cf6, #d946ef);
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font-size: 14px;
+        flex: none;
+      }
+      .tool {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      .menu {
+        margin-top: 8px;
+        border: 1px solid #2a2a2f;
+        border-radius: 10px;
+        background: #141417;
+        padding: 5px;
+        box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.7);
+      }
+      .menu .h {
+        font-size: 11.5px;
+        color: #7a7a83;
+        padding: 6px 9px 4px;
+      }
+      .menu div.i {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 9px;
+        border-radius: 7px;
+        color: #d4d4d8;
+      }
+      .menu div.i.sel {
+        background: #232329;
+        color: #fff;
+      }
+      .menu .k {
+        margin-left: auto;
+        color: #7a7a83;
+        font-size: 12px;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex: none;
+        display: inline-block;
+      }
+      .ic {
+        width: 15px;
+        text-align: center;
+        color: #8b8b94;
+        flex: none;
+      }
 
-.steps3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-@media(max-width:900px){.steps3{grid-template-columns:minmax(0,1fr)}}
-.sh{display:flex;align-items:center;gap:10px;font-weight:500;margin-bottom:12px;font-size:15px}
-.n{font-family:var(--mono);font-size:12px;width:24px;height:24px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mute);flex:none;background:var(--bg)}
+      .steps3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      @media (max-width: 900px) {
+        .steps3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .sh {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
+        margin-bottom: 12px;
+        font-size: 15px;
+      }
+      .n {
+        font-family: var(--mono);
+        font-size: 12px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 1px solid var(--line2);
+        display: grid;
+        place-items: center;
+        color: var(--mute);
+        flex: none;
+        background: var(--bg);
+      }
 
-/* table */
-.tbl{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg)}
-.tbl table{width:100%;border-collapse:collapse;font-size:15px}
-.tbl th,.tbl td{padding:15px 20px;text-align:left;border-bottom:1px solid var(--line)}
-.tbl tr:last-child td{border-bottom:0}
-.tbl thead th{background:var(--s1);font-weight:600}
-.tbl thead th small{display:block;font:400 12.5px var(--mono);color:var(--faint);margin-top:2px}
-.tbl td:first-child{color:var(--mute)}
-.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:3px 10px;border-radius:99px;white-space:nowrap}
-.pill.y{color:var(--ok);background:var(--okbg)}
-.pill.p{color:var(--part);background:var(--partbg)}
-.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+      /* table */
+      .tbl {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .tbl table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      .tbl th,
+      .tbl td {
+        padding: 15px 20px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      .tbl tr:last-child td {
+        border-bottom: 0;
+      }
+      .tbl thead th {
+        background: var(--s1);
+        font-weight: 600;
+      }
+      .tbl thead th small {
+        display: block;
+        font: 400 12.5px var(--mono);
+        color: var(--faint);
+        margin-top: 2px;
+      }
+      .tbl td:first-child {
+        color: var(--mute);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 3px 10px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .pill.y {
+        color: var(--ok);
+        background: var(--okbg);
+      }
+      .pill.p {
+        color: var(--part);
+        background: var(--partbg);
+      }
+      .pill::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .legend {
+        display: flex;
+        gap: 18px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
 
-/* move */
-.mv{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:start}
-@media(max-width:900px){.mv{grid-template-columns:minmax(0,1fr)}}
-.side .r{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:9px;color:#d4d4d8}
-.side .r .cv{margin-left:auto;color:#6b6b74}
-.side hr{border:0;border-top:1px solid #232327;margin:6px 0}
-.side .new{background:linear-gradient(90deg,rgba(16,163,127,.16),rgba(16,163,127,.04));outline:1px solid rgba(16,163,127,.55);color:#fff;font-weight:500;position:relative}
-.side .new::after{content:"New";position:absolute;right:-8px;top:-9px;font:600 10.5px var(--mono);background:#e879f9;color:#1a0420;padding:1px 6px;border-radius:5px}
-.add{color:#4ade80}.del{color:#f87171}
-.tl{list-style:none;margin:0;padding:0;position:relative}
-.tl li{position:relative;padding:0 0 26px 44px}
-.tl li::before{content:"";position:absolute;left:11.5px;top:26px;bottom:2px;width:1px;background:var(--line2)}
-.tl li:last-child::before{display:none}
-.tl .n{position:absolute;left:0;top:0}
-.tl b{font-weight:600;display:block}
-.tl span{color:var(--mute);font-size:15px}
-.back{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
-.btnm{border-radius:12px;padding:14px 16px;border:1px solid var(--line2);background:var(--s1)}
-.btnm b{display:block;font-weight:600}
-.btnm span{color:var(--mute);font-size:14px}
-.btnm.pr{border-color:color-mix(in srgb,var(--cx) 55%,transparent)}
-.vend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:48px}
-@media(max-width:800px){.vend{grid-template-columns:minmax(0,1fr)}}
-.vend>div{background:var(--bg);padding:20px 22px}
-.vend h3{display:flex;align-items:center;gap:8px;font-size:15.5px}
-.vend p{margin:0;color:var(--mute);font-size:15px}
+      /* move */
+      .mv {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: 40px;
+        align-items: start;
+      }
+      @media (max-width: 900px) {
+        .mv {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .side .r {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 10px;
+        border-radius: 9px;
+        color: #d4d4d8;
+      }
+      .side .r .cv {
+        margin-left: auto;
+        color: #6b6b74;
+      }
+      .side hr {
+        border: 0;
+        border-top: 1px solid #232327;
+        margin: 6px 0;
+      }
+      .side .new {
+        background: linear-gradient(90deg, rgba(16, 163, 127, 0.16), rgba(16, 163, 127, 0.04));
+        outline: 1px solid rgba(16, 163, 127, 0.55);
+        color: #fff;
+        font-weight: 500;
+        position: relative;
+      }
+      .side .new::after {
+        content: "New";
+        position: absolute;
+        right: -8px;
+        top: -9px;
+        font: 600 10.5px var(--mono);
+        background: #e879f9;
+        color: #1a0420;
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+      .add {
+        color: #4ade80;
+      }
+      .del {
+        color: #f87171;
+      }
+      .tl {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        position: relative;
+      }
+      .tl li {
+        position: relative;
+        padding: 0 0 26px 44px;
+      }
+      .tl li::before {
+        content: "";
+        position: absolute;
+        left: 11.5px;
+        top: 26px;
+        bottom: 2px;
+        width: 1px;
+        background: var(--line2);
+      }
+      .tl li:last-child::before {
+        display: none;
+      }
+      .tl .n {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      .tl b {
+        font-weight: 600;
+        display: block;
+      }
+      .tl span {
+        color: var(--mute);
+        font-size: 15px;
+      }
+      .back {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 6px;
+      }
+      .btnm {
+        border-radius: 12px;
+        padding: 14px 16px;
+        border: 1px solid var(--line2);
+        background: var(--s1);
+      }
+      .btnm b {
+        display: block;
+        font-weight: 600;
+      }
+      .btnm span {
+        color: var(--mute);
+        font-size: 14px;
+      }
+      .btnm.pr {
+        border-color: color-mix(in srgb, var(--cx) 55%, transparent);
+      }
+      .vend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+        margin-top: 48px;
+      }
+      @media (max-width: 800px) {
+        .vend {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .vend > div {
+        background: var(--bg);
+        padding: 20px 22px;
+      }
+      .vend h3 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15.5px;
+      }
+      .vend p {
+        margin: 0;
+        color: var(--mute);
+        font-size: 15px;
+      }
 
-/* env */
-.setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
-@media(max-width:800px){.setup{grid-template-columns:minmax(0,1fr)}}
-.card{background:#121214;border:1px solid #2a2a2f;border-radius:12px;padding:16px 18px}
-.card .t{display:flex;align-items:center;gap:8px;font-weight:600;color:#fff}
-.card .t small{margin-left:auto;font:500 11px var(--mono);color:#a1a1aa;border:1px solid #34343b;border-radius:5px;padding:1px 6px}
-.card ol{margin:10px 0 14px;padding-left:20px;color:#c4c4cc;font-size:13.5px}
-.card ol li{margin:3px 0}
-.card .dom{font-family:var(--mono);font-size:12.5px;background:#0b0b0c;border:1px solid #2a2a2f;border-radius:7px;padding:6px 9px;color:#e879f9;margin-bottom:12px}
-.card .b{display:inline-block;background:#fafafa;color:#09090b;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
-.when{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:40px}
-@media(max-width:800px){.when{grid-template-columns:minmax(0,1fr)}}
-.when div{border-top:1px solid var(--line2);padding-top:14px}
-.when b{display:block;font-weight:600;margin-bottom:4px}
-.when span{color:var(--mute);font-size:15px}
-.callout{margin-top:28px;border:1px dashed var(--line2);border-radius:14px;padding:16px 18px;color:var(--mute);font-size:15px;display:flex;gap:12px;align-items:flex-start}
-.callout i{font-style:normal;font:600 11px var(--mono);color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:5px;padding:2px 6px;flex:none;margin-top:2px}
+      /* env */
+      .setup {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        margin-top: 20px;
+      }
+      @media (max-width: 800px) {
+        .setup {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .card {
+        background: #121214;
+        border: 1px solid #2a2a2f;
+        border-radius: 12px;
+        padding: 16px 18px;
+      }
+      .card .t {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        color: #fff;
+      }
+      .card .t small {
+        margin-left: auto;
+        font: 500 11px var(--mono);
+        color: #a1a1aa;
+        border: 1px solid #34343b;
+        border-radius: 5px;
+        padding: 1px 6px;
+      }
+      .card ol {
+        margin: 10px 0 14px;
+        padding-left: 20px;
+        color: #c4c4cc;
+        font-size: 13.5px;
+      }
+      .card ol li {
+        margin: 3px 0;
+      }
+      .card .dom {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        background: #0b0b0c;
+        border: 1px solid #2a2a2f;
+        border-radius: 7px;
+        padding: 6px 9px;
+        color: #e879f9;
+        margin-bottom: 12px;
+      }
+      .card .b {
+        display: inline-block;
+        background: #fafafa;
+        color: #09090b;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .when {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+        margin-top: 40px;
+      }
+      @media (max-width: 800px) {
+        .when {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .when div {
+        border-top: 1px solid var(--line2);
+        padding-top: 14px;
+      }
+      .when b {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .when span {
+        color: var(--mute);
+        font-size: 15px;
+      }
+      .callout {
+        margin-top: 28px;
+        border: 1px dashed var(--line2);
+        border-radius: 14px;
+        padding: 16px 18px;
+        color: var(--mute);
+        font-size: 15px;
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .callout i {
+        font-style: normal;
+        font: 600 11px var(--mono);
+        color: var(--acc);
+        border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+        border-radius: 5px;
+        padding: 2px 6px;
+        flex: none;
+        margin-top: 2px;
+      }
 
-/* prompts as diffs */
-.diff{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:18px;background:var(--bg)}
-.diff .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px 10px 16px;background:var(--s1);border-bottom:1px solid var(--line)}
-.diff .hd .path{font:13px var(--mono);color:var(--ink)}
-.diff .hd .kind{font-size:12.5px;color:var(--mute)}
-.diff .hd .plus{font:12px var(--mono);color:var(--ok)}
-.copy{margin-left:auto;font:500 13px Geist,sans-serif;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);cursor:pointer}
-.copy:hover{background:var(--s2)}
-.diff pre{margin:0;padding:14px 0;font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--okbg)}
-.diff pre span{display:block;padding:0 18px 0 40px;position:relative}
-.diff pre span::before{content:"+";position:absolute;left:18px;color:var(--ok)}
-.diff .ctx{padding:10px 18px 10px 40px;font:13px var(--mono);color:var(--faint);border-bottom:1px solid var(--line)}
+      /* prompts as diffs */
+      .diff {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        margin-bottom: 18px;
+        background: var(--bg);
+      }
+      .diff .hd {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 12px 10px 16px;
+        background: var(--s1);
+        border-bottom: 1px solid var(--line);
+      }
+      .diff .hd .path {
+        font: 13px var(--mono);
+        color: var(--ink);
+      }
+      .diff .hd .kind {
+        font-size: 12.5px;
+        color: var(--mute);
+      }
+      .diff .hd .plus {
+        font: 12px var(--mono);
+        color: var(--ok);
+      }
+      .copy {
+        margin-left: auto;
+        font:
+          500 13px Geist,
+          sans-serif;
+        min-height: 36px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--line2);
+        background: var(--bg);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .copy:hover {
+        background: var(--s2);
+      }
+      .diff pre {
+        margin: 0;
+        padding: 14px 0;
+        font: 13px/1.65 var(--mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: var(--okbg);
+      }
+      .diff pre span {
+        display: block;
+        padding: 0 18px 0 40px;
+        position: relative;
+      }
+      .diff pre span::before {
+        content: "+";
+        position: absolute;
+        left: 18px;
+        color: var(--ok);
+      }
+      .diff .ctx {
+        padding: 10px 18px 10px 40px;
+        font: 13px var(--mono);
+        color: var(--faint);
+        border-bottom: 1px solid var(--line);
+      }
 
-/* build */
-.layers{display:grid;gap:12px}
-.layer{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:var(--bg);display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:center}
-@media(max-width:700px){.layer{grid-template-columns:minmax(0,1fr)}}
-.layer>b{font-weight:600}
-.layer>b small{display:block;font-weight:400;color:var(--faint);font-size:13px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips span{border:1px solid var(--line2);background:var(--s1);border-radius:9px;padding:6px 11px;font-size:14px}
-.chips span small{color:var(--faint);margin-left:6px;font-size:12.5px}
-details{margin-top:20px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
-summary{cursor:pointer;font-weight:500;min-height:48px;display:flex;align-items:center;padding:0 18px;list-style:none}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";margin-left:auto;font:18px var(--mono);color:var(--mute)}
-details[open] summary::after{content:"−"}
-details ul{margin:0;padding:4px 18px 18px 38px;columns:2 340px;column-gap:40px;font-size:14.5px;color:var(--mute)}
-details li{margin:4px 0;break-inside:avoid}
+      /* build */
+      .layers {
+        display: grid;
+        gap: 12px;
+      }
+      .layer {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 18px 20px;
+        background: var(--bg);
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr);
+        gap: 16px;
+        align-items: center;
+      }
+      @media (max-width: 700px) {
+        .layer {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .layer > b {
+        font-weight: 600;
+      }
+      .layer > b small {
+        display: block;
+        font-weight: 400;
+        color: var(--faint);
+        font-size: 13px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chips span {
+        border: 1px solid var(--line2);
+        background: var(--s1);
+        border-radius: 9px;
+        padding: 6px 11px;
+        font-size: 14px;
+      }
+      .chips span small {
+        color: var(--faint);
+        margin-left: 6px;
+        font-size: 12.5px;
+      }
+      details {
+        margin-top: 20px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--bg);
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 500;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        padding: 0 18px;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary::after {
+        content: "+";
+        margin-left: auto;
+        font: 18px var(--mono);
+        color: var(--mute);
+      }
+      details[open] summary::after {
+        content: "−";
+      }
+      details ul {
+        margin: 0;
+        padding: 4px 18px 18px 38px;
+        columns: 2 340px;
+        column-gap: 40px;
+        font-size: 14.5px;
+        color: var(--mute);
+      }
+      details li {
+        margin: 4px 0;
+        break-inside: avoid;
+      }
 
-/* stats */
-.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--line);gap:1px}
-@media(max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.stats div{background:var(--bg);padding:22px 20px}
-.stats b{display:block;font-size:34px;letter-spacing:-.04em;font-weight:600;line-height:1.1;white-space:nowrap}
-.stats span{color:var(--mute);font-size:14px;display:block;margin-top:8px}
+      /* stats */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+        background: var(--line);
+        gap: 1px;
+      }
+      @media (max-width: 900px) {
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .stats div {
+        background: var(--bg);
+        padding: 22px 20px;
+      }
+      .stats b {
+        display: block;
+        font-size: 34px;
+        letter-spacing: -0.04em;
+        font-weight: 600;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      .stats span {
+        color: var(--mute);
+        font-size: 14px;
+        display: block;
+        margin-top: 8px;
+      }
 
-/* rollout */
-.ro{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;counter-reset:ph}
-@media(max-width:900px){.ro{grid-template-columns:minmax(0,1fr)}}
-.ro div{border-top:2px solid var(--line2);padding:16px 14px 0 0;position:relative}
-.ro div::before{content:"";position:absolute;top:-6px;left:0;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--c,var(--line2))}
-.ro div:first-child{border-top-color:var(--acc)}
-.ro div:first-child::before{background:var(--acc);border-color:var(--acc)}
-.ro b{display:block;font-weight:600;font-size:15px}
-.ro span{color:var(--mute);font-size:13.5px}
-.ro small{font:12px var(--mono);color:var(--faint);display:block;margin-bottom:4px}
+      /* rollout */
+      .ro {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0;
+        counter-reset: ph;
+      }
+      @media (max-width: 900px) {
+        .ro {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .ro div {
+        border-top: 2px solid var(--line2);
+        padding: 16px 14px 0 0;
+        position: relative;
+      }
+      .ro div::before {
+        content: "";
+        position: absolute;
+        top: -6px;
+        left: 0;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 2px solid var(--c, var(--line2));
+      }
+      .ro div:first-child {
+        border-top-color: var(--acc);
+      }
+      .ro div:first-child::before {
+        background: var(--acc);
+        border-color: var(--acc);
+      }
+      .ro b {
+        display: block;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .ro span {
+        color: var(--mute);
+        font-size: 13.5px;
+      }
+      .ro small {
+        font: 12px var(--mono);
+        color: var(--faint);
+        display: block;
+        margin-bottom: 4px;
+      }
 
-.dec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin-top:20px}
-@media(max-width:800px){.dec{grid-template-columns:minmax(0,1fr)}}
-.dec div{border-bottom:1px solid var(--line);padding:14px 16px 14px 0;display:flex;gap:12px}
-.dec b{font-weight:500;color:var(--faint);min-width:96px;font-size:14px;padding-top:1px}
-footer{padding:40px 0 80px;color:var(--faint);font-size:14px;border-top:1px solid var(--line)}
+      .dec {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border-top: 1px solid var(--line);
+        margin-top: 20px;
+      }
+      @media (max-width: 800px) {
+        .dec {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .dec div {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 16px 14px 0;
+        display: flex;
+        gap: 12px;
+      }
+      .dec b {
+        font-weight: 500;
+        color: var(--faint);
+        min-width: 96px;
+        font-size: 14px;
+        padding-top: 1px;
+      }
+      footer {
+        padding: 40px 0 80px;
+        color: var(--faint);
+        font-size: 14px;
+        border-top: 1px solid var(--line);
+      }
 
-@media (prefers-reduced-motion:no-preference){.flow{animation:dash 1.6s linear infinite}.pulse{animation:pulse 2.4s ease-in-out infinite}}
-@keyframes dash{to{stroke-dashoffset:-24}}
-@keyframes pulse{50%{opacity:.35}}
-</style>
-</head>
-<body>
+      @media (prefers-reduced-motion: no-preference) {
+        .flow {
+          animation: dash 1.6s linear infinite;
+        }
+        .pulse {
+          animation: pulse 2.4s ease-in-out infinite;
+        }
+      }
+      @keyframes dash {
+        to {
+          stroke-dashoffset: -24;
+        }
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Sections">
+      <div class="wrap">
+        <b><i></i>T3 Code · Cloud</b><a href="#start">Start</a><a href="#clouds">Clouds</a
+        ><a href="#move">Move</a><a href="#env">Env</a><a href="#subagents">Sub-agents</a
+        ><a href="#prompts">Prompts</a><a href="#build">Build</a><a href="#tested">Tested</a
+        ><a href="#rollout">Rollout</a>
+      </div>
+    </nav>
 
-<nav aria-label="Sections"><div class="wrap"><b><i></i>T3 Code · Cloud</b><a href="#start">Start</a><a href="#clouds">Clouds</a><a href="#move">Move</a><a href="#env">Env</a><a href="#subagents">Sub-agents</a><a href="#prompts">Prompts</a><a href="#build">Build</a><a href="#tested">Tested</a><a href="#rollout">Rollout</a></div></nav>
+    <header class="hero" id="top">
+      <div class="wrap">
+        <span class="badge"><i></i>Plan for your ct3code fork</span>
+        <h1>Your T3 threads,<br /><span>now in the cloud</span></h1>
+        <p class="lede">
+          Run any thread or sub-agent on Codex, Claude Code or Antigravity cloud with the
+          subscriptions you already have. T3 on your laptop stays in charge.
+        </p>
 
-<header class="hero" id="top">
-<div class="wrap">
-<span class="badge"><i></i>Plan for your ct3code fork</span>
-<h1>Your T3 threads,<br><span>now in the cloud</span></h1>
-<p class="lede">Run any thread or sub-agent on Codex, Claude Code or Antigravity cloud with the subscriptions you already have. T3 on your laptop stays in charge.</p>
+        <div class="stage scroll">
+          <svg
+            viewBox="0 0 1040 430"
+            role="img"
+            aria-label="Your phone reaches T3 on your laptop through T3 Connect. The laptop pushes a branch to GitHub and starts work in Codex, Claude Code and Antigravity cloud, which stream results back."
+          >
+            <defs>
+              <marker
+                id="ah"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,1L9,5L0,9z" fill="context-stroke" />
+              </marker>
+              <linearGradient id="lap" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#a78bfa" />
+                <stop offset="1" stop-color="#e879f9" />
+              </linearGradient>
+            </defs>
+            <style>
+              .nd {
+                fill: light-dark(#ffffff, #0f0f11);
+                stroke: light-dark(#d4d4d8, #2e2e33);
+                stroke-width: 1;
+              }
+              .tx {
+                fill: light-dark(#09090b, #fafafa);
+                font-weight: 600;
+                font-size: 16px;
+              }
+              .tm {
+                fill: light-dark(#71717a, #8b8b94);
+                font-size: 12.5px;
+                font-family: "Geist Mono", monospace;
+              }
+              .tl2 {
+                fill: light-dark(#71717a, #8b8b94);
+                font-size: 12px;
+                font-family: "Geist Mono", monospace;
+              }
+              .wire {
+                fill: none;
+                stroke: light-dark(#a1a1aa, #3f3f46);
+                stroke-width: 1.25;
+              }
+            </style>
 
-<div class="stage scroll">
-<svg viewBox="0 0 1040 430" role="img" aria-label="Your phone reaches T3 on your laptop through T3 Connect. The laptop pushes a branch to GitHub and starts work in Codex, Claude Code and Antigravity cloud, which stream results back.">
-<defs>
-<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1L9,5L0,9z" fill="context-stroke"/></marker>
-<linearGradient id="lap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#e879f9"/></linearGradient>
-</defs>
-<style>
-.nd{fill:light-dark(#ffffff,#0f0f11);stroke:light-dark(#d4d4d8,#2e2e33);stroke-width:1}
-.tx{fill:light-dark(#09090b,#fafafa);font-weight:600;font-size:16px}
-.tm{fill:light-dark(#71717a,#8b8b94);font-size:12.5px;font-family:"Geist Mono",monospace}
-.tl2{fill:light-dark(#71717a,#8b8b94);font-size:12px;font-family:"Geist Mono",monospace}
-.wire{fill:none;stroke:light-dark(#a1a1aa,#3f3f46);stroke-width:1.25}
-</style>
+            <!-- phone -->
+            <rect class="nd" x="40" y="58" width="92" height="160" rx="18" />
+            <rect x="72" y="68" width="28" height="5" rx="2.5" fill="light-dark(#d4d4d8,#2e2e33)" />
+            <text class="tx" x="86" y="140" text-anchor="middle" font-size="14">Phone</text>
+            <text class="tm" x="86" y="160" text-anchor="middle">T3 mobile</text>
+            <path class="wire" d="M132 138 H 214" marker-end="url(#ah)" stroke-dasharray="4 4" />
+            <text class="tl2" x="173" y="128" text-anchor="middle">T3 Connect</text>
 
-<!-- phone -->
-<rect class="nd" x="40" y="58" width="92" height="160" rx="18"/>
-<rect x="72" y="68" width="28" height="5" rx="2.5" fill="light-dark(#d4d4d8,#2e2e33)"/>
-<text class="tx" x="86" y="140" text-anchor="middle" font-size="14">Phone</text>
-<text class="tm" x="86" y="160" text-anchor="middle">T3 mobile</text>
-<path class="wire" d="M132 138 H 214" marker-end="url(#ah)" stroke-dasharray="4 4"/>
-<text class="tl2" x="173" y="128" text-anchor="middle">T3 Connect</text>
+            <!-- laptop -->
+            <rect class="nd" x="220" y="70" width="260" height="164" rx="14" />
+            <rect x="220" y="70" width="260" height="4" rx="2" fill="url(#lap)" />
+            <text class="tx" x="244" y="110">Your laptop</text>
+            <text class="tm" x="244" y="132">T3 Code server</text>
+            <rect
+              x="244"
+              y="156"
+              width="98"
+              height="30"
+              rx="8"
+              fill="none"
+              stroke="light-dark(#d4d4d8,#2e2e33)"
+              stroke-dasharray="3 3"
+            />
+            <text class="tm" x="293" y="176" text-anchor="middle">local agents</text>
+            <rect
+              x="352"
+              y="156"
+              width="104"
+              height="30"
+              rx="8"
+              fill="none"
+              stroke="light-dark(#d4d4d8,#2e2e33)"
+              stroke-dasharray="3 3"
+            />
+            <text class="tm" x="404" y="176" text-anchor="middle">.env files</text>
+            <path d="M200 240 H500 L486 254 H214Z" fill="light-dark(#e4e4e7,#232327)" />
 
-<!-- laptop -->
-<rect class="nd" x="220" y="70" width="260" height="164" rx="14"/>
-<rect x="220" y="70" width="260" height="4" rx="2" fill="url(#lap)"/>
-<text class="tx" x="244" y="110">Your laptop</text>
-<text class="tm" x="244" y="132">T3 Code server</text>
-<rect x="244" y="156" width="98" height="30" rx="8" fill="none" stroke="light-dark(#d4d4d8,#2e2e33)" stroke-dasharray="3 3"/>
-<text class="tm" x="293" y="176" text-anchor="middle">local agents</text>
-<rect x="352" y="156" width="104" height="30" rx="8" fill="none" stroke="light-dark(#d4d4d8,#2e2e33)" stroke-dasharray="3 3"/>
-<text class="tm" x="404" y="176" text-anchor="middle">.env files</text>
-<path d="M200 240 H500 L486 254 H214Z" fill="light-dark(#e4e4e7,#232327)"/>
+            <!-- github -->
+            <rect class="nd" x="370" y="330" width="230" height="66" rx="14" />
+            <text class="tx" x="394" y="360" font-size="15">GitHub</text>
+            <text class="tm" x="394" y="380">t3code/cloud/‹thread›</text>
+            <path class="wire" d="M350 256 C 350 300, 372 318, 392 328" marker-end="url(#ah)" />
+            <text class="tl2" x="300" y="300">push</text>
 
-<!-- github -->
-<rect class="nd" x="370" y="330" width="230" height="66" rx="14"/>
-<text class="tx" x="394" y="360" font-size="15">GitHub</text>
-<text class="tm" x="394" y="380">t3code/cloud/‹thread›</text>
-<path class="wire" d="M350 256 C 350 300, 372 318, 392 328" marker-end="url(#ah)"/>
-<text class="tl2" x="300" y="300">push</text>
+            <!-- wires to clouds -->
+            <g fill="none" stroke-width="1.75" stroke-dasharray="6 6" class="flow">
+              <path d="M480 110 C 600 110, 620 70, 716 70" stroke="#10a37f" marker-end="url(#ah)" />
+              <path
+                d="M480 152 C 600 152, 620 200, 716 200"
+                stroke="#d97757"
+                marker-end="url(#ah)"
+              />
+              <path
+                d="M480 194 C 560 194, 600 330, 716 330"
+                stroke="#4f8cff"
+                marker-end="url(#ah)"
+              />
+            </g>
+            <path
+              class="wire"
+              d="M600 363 H 660 C 690 363, 690 340, 712 340"
+              stroke-dasharray="3 4"
+            />
+            <text class="tl2" x="620" y="385">fetch</text>
 
-<!-- wires to clouds -->
-<g fill="none" stroke-width="1.75" stroke-dasharray="6 6" class="flow">
-<path d="M480 110 C 600 110, 620 70, 716 70" stroke="#10a37f" marker-end="url(#ah)"/>
-<path d="M480 152 C 600 152, 620 200, 716 200" stroke="#d97757" marker-end="url(#ah)"/>
-<path d="M480 194 C 560 194, 600 330, 716 330" stroke="#4f8cff" marker-end="url(#ah)"/>
-</g>
-<path class="wire" d="M600 363 H 660 C 690 363, 690 340, 712 340" stroke-dasharray="3 4"/>
-<text class="tl2" x="620" y="385">fetch</text>
+            <!-- cloud nodes -->
+            <g>
+              <rect class="nd" x="720" y="30" width="290" height="82" rx="14" />
+              <circle cx="748" cy="62" r="6" fill="#10a37f" />
+              <circle
+                class="pulse"
+                cx="748"
+                cy="62"
+                r="11"
+                fill="none"
+                stroke="#10a37f"
+                opacity=".6"
+              />
+              <text class="tx" x="766" y="67">Codex cloud</text>
+              <text class="tm" x="742" y="94">codex exec --cloud</text>
+              <path
+                d="M968 70 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z"
+                fill="none"
+                stroke="#10a37f"
+                stroke-width="1.5"
+              />
+            </g>
+            <g>
+              <rect class="nd" x="720" y="160" width="290" height="82" rx="14" />
+              <circle cx="748" cy="192" r="6" fill="#d97757" />
+              <circle
+                class="pulse"
+                cx="748"
+                cy="192"
+                r="11"
+                fill="none"
+                stroke="#d97757"
+                opacity=".6"
+                style="animation-delay: -0.8s"
+              />
+              <text class="tx" x="766" y="197">Claude Code cloud</text>
+              <text class="tm" x="742" y="224">claude --cloud</text>
+              <path
+                d="M968 200 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z"
+                fill="none"
+                stroke="#d97757"
+                stroke-width="1.5"
+              />
+            </g>
+            <g>
+              <rect class="nd" x="720" y="290" width="290" height="82" rx="14" />
+              <circle cx="748" cy="322" r="6" fill="#4f8cff" />
+              <circle
+                class="pulse"
+                cx="748"
+                cy="322"
+                r="11"
+                fill="none"
+                stroke="#4f8cff"
+                opacity=".6"
+                style="animation-delay: -1.6s"
+              />
+              <text class="tx" x="766" y="327">Antigravity remote</text>
+              <text class="tm" x="742" y="354">agy --remote-agent</text>
+              <path
+                d="M968 330 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z"
+                fill="none"
+                stroke="#4f8cff"
+                stroke-width="1.5"
+              />
+            </g>
+          </svg>
+        </div>
+      </div>
+    </header>
 
-<!-- cloud nodes -->
-<g>
-<rect class="nd" x="720" y="30" width="290" height="82" rx="14"/>
-<circle cx="748" cy="62" r="6" fill="#10a37f"/><circle class="pulse" cx="748" cy="62" r="11" fill="none" stroke="#10a37f" opacity=".6"/>
-<text class="tx" x="766" y="67">Codex cloud</text>
-<text class="tm" x="742" y="94">codex exec --cloud</text>
-<path d="M968 70 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z" fill="none" stroke="#10a37f" stroke-width="1.5"/>
-</g>
-<g>
-<rect class="nd" x="720" y="160" width="290" height="82" rx="14"/>
-<circle cx="748" cy="192" r="6" fill="#d97757"/><circle class="pulse" cx="748" cy="192" r="11" fill="none" stroke="#d97757" opacity=".6" style="animation-delay:-.8s"/>
-<text class="tx" x="766" y="197">Claude Code cloud</text>
-<text class="tm" x="742" y="224">claude --cloud</text>
-<path d="M968 200 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z" fill="none" stroke="#d97757" stroke-width="1.5"/>
-</g>
-<g>
-<rect class="nd" x="720" y="290" width="290" height="82" rx="14"/>
-<circle cx="748" cy="322" r="6" fill="#4f8cff"/><circle class="pulse" cx="748" cy="322" r="11" fill="none" stroke="#4f8cff" opacity=".6" style="animation-delay:-1.6s"/>
-<text class="tx" x="766" y="327">Antigravity remote</text>
-<text class="tm" x="742" y="354">agy --remote-agent</text>
-<path d="M968 330 a10 10 0 0 1 14-9 a12 12 0 0 1 22 4 a8 8 0 0 1 -2 16 h-32 a6 6 0 0 1 -2-11z" fill="none" stroke="#4f8cff" stroke-width="1.5"/>
-</g>
-</svg>
-</div>
-</div>
-</header>
+    <section id="start">
+      <div class="wrap">
+        <span class="eyebrow">01 · Start a thread</span>
+        <h2>Cloud, then which cloud, then the model</h2>
+        <p class="sub">
+          It's the "Current checkout" selector under the composer you already use. Cloud becomes its
+          third choice, and once you pick a cloud, the model chip only lists that cloud's models.
+        </p>
+        <div class="steps3">
+          <div>
+            <div class="sh"><span class="n">1</span>Open the checkout selector</div>
+            <div
+              class="app"
+              role="img"
+              aria-label="T3 composer with the checkout menu open: Current checkout, New worktree, and a new Cloud entry with an arrow."
+            >
+              <div class="comp">
+                <div class="ph">Ask anything. @ files, $ skills, / commands</div>
+                <div class="row">
+                  <span class="chipm">6.2 Sol <span class="lo">Low</span></span
+                  ><span class="send">↑</span>
+                </div>
+              </div>
+              <div class="tool">
+                <span class="chipm on"><span class="ic">▭</span>Current checkout ⌄</span
+                ><span class="chipm">Select ref/branch</span>
+              </div>
+              <div class="menu">
+                <div class="i">
+                  <span class="ic">▭</span>Current checkout<span class="k">✓</span>
+                </div>
+                <div class="i"><span class="ic">⑂</span>New worktree</div>
+                <div class="i sel">
+                  <span class="ic" style="color: #e879f9">☁</span>Cloud<span class="k">›</span>
+                </div>
+              </div>
+            </div>
+          </div>
 
-<section id="start">
-<div class="wrap">
-<span class="eyebrow">01 · Start a thread</span>
-<h2>Cloud, then which cloud, then the model</h2>
-<p class="sub">It's the "Current checkout" selector under the composer you already use. Cloud becomes its third choice, and once you pick a cloud, the model chip only lists that cloud's models.</p>
-<div class="steps3">
+          <div>
+            <div class="sh"><span class="n">2</span>Pick the cloud</div>
+            <div
+              class="app"
+              role="img"
+              aria-label="The Cloud submenu lists Codex, Claude Code and Antigravity, each marked signed in."
+            >
+              <div class="comp">
+                <div class="ph">Ask anything. @ files, $ skills, / commands</div>
+                <div class="row">
+                  <span class="chipm">6.2 Sol <span class="lo">Low</span></span
+                  ><span class="send">↑</span>
+                </div>
+              </div>
+              <div class="tool">
+                <span class="chipm on"><span class="ic" style="color: #e879f9">☁</span>Cloud ⌄</span
+                ><span class="chipm">Select ref/branch</span>
+              </div>
+              <div class="menu">
+                <div class="h">Run in</div>
+                <div class="i sel">
+                  <span class="dot" style="background: var(--cx)"></span>Codex<span class="k"
+                    >signed in</span
+                  >
+                </div>
+                <div class="i">
+                  <span class="dot" style="background: var(--cl)"></span>Claude Code<span class="k"
+                    >signed in</span
+                  >
+                </div>
+                <div class="i">
+                  <span class="dot" style="background: var(--ag)"></span>Antigravity<span class="k"
+                    >signed in</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
 
-<div><div class="sh"><span class="n">1</span>Open the checkout selector</div>
-<div class="app" role="img" aria-label="T3 composer with the checkout menu open: Current checkout, New worktree, and a new Cloud entry with an arrow.">
-<div class="comp"><div class="ph">Ask anything. @ files, $ skills, / commands</div>
-<div class="row"><span class="chipm">6.2 Sol <span class="lo">Low</span></span><span class="send">↑</span></div></div>
-<div class="tool"><span class="chipm on"><span class="ic">▭</span>Current checkout ⌄</span><span class="chipm">Select ref/branch</span></div>
-<div class="menu"><div class="i"><span class="ic">▭</span>Current checkout<span class="k">✓</span></div><div class="i"><span class="ic">⑂</span>New worktree</div><div class="i sel"><span class="ic" style="color:#e879f9">☁</span>Cloud<span class="k">›</span></div></div>
-</div></div>
+          <div>
+            <div class="sh"><span class="n">3</span>Only that cloud's models</div>
+            <div
+              class="app"
+              role="img"
+              aria-label="The selector now reads Codex cloud, and the model menu lists only Codex models."
+            >
+              <div class="comp">
+                <div class="ph typed">Refactor billing and open a PR</div>
+                <div class="row">
+                  <span class="chipm on"
+                    ><span class="dot" style="background: var(--cx); width: 7px; height: 7px"></span
+                    >6.2 Sol <span class="lo">Low</span> ⌄</span
+                  ><span class="send">↑</span>
+                </div>
+              </div>
+              <div class="tool">
+                <span class="chipm on"
+                  ><span class="ic" style="color: #e879f9">☁</span>Codex cloud ⌄</span
+                ><span class="chipm">main</span>
+              </div>
+              <div class="menu">
+                <div class="h">Codex cloud models</div>
+                <div class="i sel">6.2 Sol<span class="k">✓</span></div>
+                <div class="i" style="color: #7a7a83">Local-only models are hidden</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<div><div class="sh"><span class="n">2</span>Pick the cloud</div>
-<div class="app" role="img" aria-label="The Cloud submenu lists Codex, Claude Code and Antigravity, each marked signed in.">
-<div class="comp"><div class="ph">Ask anything. @ files, $ skills, / commands</div>
-<div class="row"><span class="chipm">6.2 Sol <span class="lo">Low</span></span><span class="send">↑</span></div></div>
-<div class="tool"><span class="chipm on"><span class="ic" style="color:#e879f9">☁</span>Cloud ⌄</span><span class="chipm">Select ref/branch</span></div>
-<div class="menu"><div class="h">Run in</div><div class="i sel"><span class="dot" style="background:var(--cx)"></span>Codex<span class="k">signed in</span></div><div class="i"><span class="dot" style="background:var(--cl)"></span>Claude Code<span class="k">signed in</span></div><div class="i"><span class="dot" style="background:var(--ag)"></span>Antigravity<span class="k">signed in</span></div></div>
-</div></div>
+    <section id="clouds">
+      <div class="wrap">
+        <span class="eyebrow">02 · The three clouds</span>
+        <h2>What each cloud can do inside T3</h2>
+        <p class="sub">
+          Codex runs fully inside T3's own chat. Claude Code and Antigravity go as far as their
+          official tools allow. All of it was checked on your laptop.
+        </p>
+        <div class="tbl scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 26%"></th>
+                <th>
+                  <span class="dot" style="background: var(--cx)"></span> Codex<small
+                    >codex exec --cloud</small
+                  >
+                </th>
+                <th>
+                  <span class="dot" style="background: var(--cl)"></span> Claude Code<small
+                    >claude --cloud</small
+                  >
+                </th>
+                <th>
+                  <span class="dot" style="background: var(--ag)"></span> Antigravity<small
+                    >agy --remote-agent</small
+                  >
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Live text</td>
+                <td><span class="pill y">In T3 chat</span></td>
+                <td><span class="pill p">Desktop panel · Web/Mobile link</span></td>
+                <td><span class="pill p">Live terminal panel</span></td>
+              </tr>
+              <tr>
+                <td>Stop</td>
+                <td><span class="pill y">In T3 chat</span></td>
+                <td><span class="pill p">On claude.ai</span></td>
+                <td><span class="pill p">In terminal panel</span></td>
+              </tr>
+              <tr>
+                <td>Follow-ups</td>
+                <td><span class="pill y">In T3 chat</span></td>
+                <td><span class="pill p">Sent, reply on claude.ai</span></td>
+                <td><span class="pill p">In terminal panel</span></td>
+              </tr>
+              <tr>
+                <td>Diff, PR, bring back</td>
+                <td><span class="pill y">Yes</span></td>
+                <td><span class="pill y">Yes, chat too · manual Mark done</span></td>
+                <td><span class="pill y">Yes</span></td>
+              </tr>
+              <tr>
+                <td>As a sub-agent</td>
+                <td><span class="pill y">Yes</span></td>
+                <td><span class="pill y">Yes</span></td>
+                <td><span class="pill p">One terminal panel per child</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="legend note">
+          <span class="pill y">Native in T3</span
+          ><span class="pill p">Vendor view inside a T3 panel</span>
+        </div>
+      </div>
+    </section>
 
-<div><div class="sh"><span class="n">3</span>Only that cloud's models</div>
-<div class="app" role="img" aria-label="The selector now reads Codex cloud, and the model menu lists only Codex models.">
-<div class="comp"><div class="ph typed">Refactor billing and open a PR</div>
-<div class="row"><span class="chipm on"><span class="dot" style="background:var(--cx);width:7px;height:7px"></span>6.2 Sol <span class="lo">Low</span> ⌄</span><span class="send">↑</span></div></div>
-<div class="tool"><span class="chipm on"><span class="ic" style="color:#e879f9">☁</span>Codex cloud ⌄</span><span class="chipm">main</span></div>
-<div class="menu"><div class="h">Codex cloud models</div><div class="i sel">6.2 Sol<span class="k">✓</span></div><div class="i" style="color:#7a7a83">Local-only models are hidden</div></div>
-</div></div>
-</div>
-</div>
-</section>
+    <section id="move">
+      <div class="wrap">
+        <span class="eyebrow">03 · Move to cloud</span>
+        <h2>One button sends a running thread to its cloud</h2>
+        <p class="sub">
+          It sits in the side panel, next to "Open in" and "Commit, push". It always uses the
+          thread's current provider, so a Codex thread goes to Codex cloud.
+        </p>
+        <div class="mv">
+          <div>
+            <div
+              class="app side"
+              role="img"
+              aria-label="Mock of T3's side panel with a new Move to Codex cloud row below Commit, push and MR, and above Changes."
+            >
+              <div class="r"><span class="ic">▭</span>indkhan<span class="cv">⌄</span></div>
+              <div class="r">
+                <span
+                  class="dot"
+                  style="background: linear-gradient(135deg, #4f8cff, #e879f9)"
+                ></span
+                >Open in Antigravity<span class="cv">⌄</span>
+              </div>
+              <hr />
+              <div class="r"><span class="ic">⑂</span>feature/billing<span class="cv">⌄</span></div>
+              <div class="r">
+                <span class="ic">↑</span>Commit, push &amp; MR<span class="cv">⌄</span>
+              </div>
+              <div class="r new">
+                <span class="ic" style="color: #34d399">☁</span>Move to Codex cloud<span
+                  class="cv"
+                  style="color: #34d399"
+                  >↗</span
+                >
+              </div>
+              <div class="r">
+                <span class="ic">±</span>Changes <span style="color: #6b6b74">vs origin</span
+                ><span class="cv"><span class="add">+214</span> <span class="del">−38</span></span>
+              </div>
+            </div>
+            <p class="note" style="margin-top: 10px">Based on your T3 Code app</p>
+          </div>
+          <div>
+            <ol class="tl">
+              <li>
+                <span class="n">1</span><b>Snapshot your work</b
+                ><span>Edits and new files, committed or not.</span>
+              </li>
+              <li>
+                <span class="n">2</span><b>Push a temporary branch</b
+                ><span
+                  ><code>t3code/cloud/‹thread›</code> on your fork. The cloud only ever sees pushed
+                  code.</span
+                >
+              </li>
+              <li>
+                <span class="n">3</span><b>Start the cloud with a summary</b
+                ><span>The chat so far plus the next task, in the opening message below.</span>
+              </li>
+              <li>
+                <span class="n">4</span><b>Updates stream back to the same thread</b
+                ><span>It keeps its place in the sidebar, with a cloud badge.</span>
+              </li>
+            </ol>
+            <div class="back">
+              <div class="btnm">
+                <b>Bring back</b><span>Cloud branch into a local worktree</span>
+              </div>
+              <div class="btnm pr"><b>Open PR</b><span>Straight from the cloud branch</span></div>
+            </div>
+            <p class="note" style="margin-top: 10px">
+              Both buttons work for Codex, Claude Code and Antigravity.
+            </p>
+          </div>
+        </div>
+        <div class="vend">
+          <div>
+            <h3><span class="dot" style="background: var(--cx)"></span>Codex</h3>
+            <p>Always starts on <code>main</code>, so its first step fetches the pushed branch.</p>
+          </div>
+          <div>
+            <h3><span class="dot" style="background: var(--cl)"></span>Claude Code</h3>
+            <p>
+              Starts on the pushed branch by itself. T3 launches it from a hidden worktree on that
+              branch.
+            </p>
+          </div>
+          <div>
+            <h3><span class="dot" style="background: var(--ag)"></span>Antigravity</h3>
+            <p>
+              Starts with no repo, so its first step clones your fork and checks out the branch.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<section id="clouds">
-<div class="wrap">
-<span class="eyebrow">02 · The three clouds</span>
-<h2>What each cloud can do inside T3</h2>
-<p class="sub">Codex runs fully inside T3's own chat. Claude Code and Antigravity go as far as their official tools allow. All of it was checked on your laptop.</p>
-<div class="tbl scroll"><table>
-<thead><tr><th style="width:26%"></th><th><span class="dot" style="background:var(--cx)"></span> Codex<small>codex exec --cloud</small></th><th><span class="dot" style="background:var(--cl)"></span> Claude Code<small>claude --cloud</small></th><th><span class="dot" style="background:var(--ag)"></span> Antigravity<small>agy --remote-agent</small></th></tr></thead>
-<tbody>
-<tr><td>Live text</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">Desktop panel · Web/Mobile link</span></td><td><span class="pill p">Live terminal panel</span></td></tr>
-<tr><td>Stop</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">On claude.ai</span></td><td><span class="pill p">In terminal panel</span></td></tr>
-<tr><td>Follow-ups</td><td><span class="pill y">In T3 chat</span></td><td><span class="pill p">Sent, reply on claude.ai</span></td><td><span class="pill p">In terminal panel</span></td></tr>
-<tr><td>Diff, PR, bring back</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes, chat too · manual Mark done</span></td><td><span class="pill y">Yes</span></td></tr>
-<tr><td>As a sub-agent</td><td><span class="pill y">Yes</span></td><td><span class="pill y">Yes</span></td><td><span class="pill p">One terminal panel per child</span></td></tr>
-</tbody></table></div>
-<div class="legend note"><span class="pill y">Native in T3</span><span class="pill p">Vendor view inside a T3 panel</span></div>
-</div>
-</section>
+    <section id="env">
+      <div class="wrap">
+        <span class="eyebrow">04 · Env files</span>
+        <h2>Your .env files arrive by themselves, every session</h2>
+        <p class="sub">
+          No settings to change anywhere. T3 sends the files encrypted through GitHub, which all
+          three clouds can already reach, and deletes them as soon as the cloud has them. It's on by
+          default, with a switch per project.
+        </p>
+        <div class="stage scroll" style="margin-top: 0">
+          <svg
+            viewBox="0 0 1000 230"
+            role="img"
+            aria-label="Your laptop encrypts the env files and pushes them to a hidden ref on your fork. The key goes in the opening message. The cloud fetches the ref, decrypts it, and T3 deletes the ref."
+          >
+            <style>
+              .nd2 {
+                fill: light-dark(#fff, #0f0f11);
+                stroke: light-dark(#d4d4d8, #2e2e33);
+              }
+              .t1 {
+                fill: light-dark(#09090b, #fafafa);
+                font-weight: 600;
+                font-size: 15px;
+              }
+              .t2 {
+                fill: light-dark(#71717a, #8b8b94);
+                font-size: 12.5px;
+                font-family: "Geist Mono", monospace;
+              }
+              .w2 {
+                fill: none;
+                stroke: light-dark(#a1a1aa, #3f3f46);
+                stroke-width: 1.25;
+              }
+            </style>
+            <defs>
+              <marker
+                id="ah2"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,1L9,5L0,9z" fill="context-stroke" />
+              </marker>
+            </defs>
+            <rect class="nd2" x="10" y="40" width="220" height="80" rx="14" />
+            <text class="t1" x="34" y="74">.env · .env.local</text>
+            <text class="t2" x="34" y="98">encrypted on your laptop</text>
+            <path class="w2 flow" d="M230 80 H 372" stroke-dasharray="6 6" marker-end="url(#ah2)" />
+            <text class="t2" x="301" y="70" text-anchor="middle">git push</text>
+            <rect
+              x="376"
+              y="40"
+              width="250"
+              height="80"
+              rx="14"
+              fill="none"
+              stroke="url(#lap)"
+              stroke-width="1.5"
+            />
+            <text class="t1" x="501" y="74" text-anchor="middle">Hidden ref on your fork</text>
+            <text class="t2" x="501" y="98" text-anchor="middle">refs/t3code/env/‹id›</text>
+            <g class="w2">
+              <path d="M626 80 C 670 80, 680 30, 716 30" marker-end="url(#ah2)" />
+              <path d="M626 80 H 716" marker-end="url(#ah2)" />
+              <path d="M626 80 C 670 80, 680 130, 716 130" marker-end="url(#ah2)" />
+            </g>
+            <rect class="nd2" x="720" y="8" width="270" height="44" rx="10" />
+            <circle cx="742" cy="30" r="5" fill="#10a37f" />
+            <text class="t1" x="756" y="35" font-size="14">Codex</text>
+            <text class="t2" x="976" y="35" text-anchor="end">git fetch</text>
+            <rect class="nd2" x="720" y="58" width="270" height="44" rx="10" />
+            <circle cx="742" cy="80" r="5" fill="#d97757" />
+            <text class="t1" x="756" y="85" font-size="14">Claude Code</text>
+            <text class="t2" x="976" y="85" text-anchor="end">git fetch</text>
+            <rect class="nd2" x="720" y="108" width="270" height="44" rx="10" />
+            <circle cx="742" cy="130" r="5" fill="#4f8cff" />
+            <text class="t1" x="756" y="135" font-size="14">Antigravity</text>
+            <text class="t2" x="976" y="135" text-anchor="end">git fetch</text>
+            <path
+              class="w2"
+              d="M120 120 V 190 H 700"
+              stroke-dasharray="3 4"
+              marker-end="url(#ah2)"
+            />
+            <rect x="300" y="174" width="300" height="32" rx="16" class="nd2" />
+            <text class="t2" x="450" y="195" text-anchor="middle">
+              single-use key, in the opening message
+            </text>
+            <path class="w2" d="M700 190 H 855 V 156" marker-end="url(#ah2)" />
+          </svg>
+        </div>
 
-<section id="move">
-<div class="wrap">
-<span class="eyebrow">03 · Move to cloud</span>
-<h2>One button sends a running thread to its cloud</h2>
-<p class="sub">It sits in the side panel, next to "Open in" and "Commit, push". It always uses the thread's current provider, so a Codex thread goes to Codex cloud.</p>
-<div class="mv">
-<div>
-<div class="app side" role="img" aria-label="Mock of T3's side panel with a new Move to Codex cloud row below Commit, push and MR, and above Changes.">
-<div class="r"><span class="ic">▭</span>indkhan<span class="cv">⌄</span></div>
-<div class="r"><span class="dot" style="background:linear-gradient(135deg,#4f8cff,#e879f9)"></span>Open in Antigravity<span class="cv">⌄</span></div>
-<hr>
-<div class="r"><span class="ic">⑂</span>feature/billing<span class="cv">⌄</span></div>
-<div class="r"><span class="ic">↑</span>Commit, push &amp; MR<span class="cv">⌄</span></div>
-<div class="r new"><span class="ic" style="color:#34d399">☁</span>Move to Codex cloud<span class="cv" style="color:#34d399">↗</span></div>
-<div class="r"><span class="ic">±</span>Changes <span style="color:#6b6b74">vs origin</span><span class="cv"><span class="add">+214</span> <span class="del">−38</span></span></div>
-</div>
-<p class="note" style="margin-top:10px">Based on your T3 Code app</p>
-</div>
-<div>
-<ol class="tl">
-<li><span class="n">1</span><b>Snapshot your work</b><span>Edits and new files, committed or not.</span></li>
-<li><span class="n">2</span><b>Push a temporary branch</b><span><code>t3code/cloud/‹thread›</code> on your fork. The cloud only ever sees pushed code.</span></li>
-<li><span class="n">3</span><b>Start the cloud with a summary</b><span>The chat so far plus the next task, in the opening message below.</span></li>
-<li><span class="n">4</span><b>Updates stream back to the same thread</b><span>It keeps its place in the sidebar, with a cloud badge.</span></li>
-</ol>
-<div class="back">
-<div class="btnm"><b>Bring back</b><span>Cloud branch into a local worktree</span></div>
-<div class="btnm pr"><b>Open PR</b><span>Straight from the cloud branch</span></div>
-</div>
-<p class="note" style="margin-top:10px">Both buttons work for Codex, Claude Code and Antigravity.</p>
-</div>
-</div>
-<div class="vend">
-<div><h3><span class="dot" style="background:var(--cx)"></span>Codex</h3><p>Always starts on <code>main</code>, so its first step fetches the pushed branch.</p></div>
-<div><h3><span class="dot" style="background:var(--cl)"></span>Claude Code</h3><p>Starts on the pushed branch by itself. T3 launches it from a hidden worktree on that branch.</p></div>
-<div><h3><span class="dot" style="background:var(--ag)"></span>Antigravity</h3><p>Starts with no repo, so its first step clones your fork and checks out the branch.</p></div>
-</div>
-</div>
-</section>
+        <div class="when">
+          <div>
+            <b>1 · Encrypt and push</b
+            ><span
+              >At session start T3 encrypts the current files in pure Node <code>crypto</code> (no
+              local OpenSSL needed) with a fresh key and pushes an orphan commit to a hidden
+              ref.</span
+            >
+          </div>
+          <div>
+            <b>2 · Fetch and decrypt</b
+            ><span
+              >The opening message holds the key. The cloud agent fetches the ref with plain git,
+              decrypts it and extracts with <code>tar -xf -</code>.</span
+            >
+          </div>
+          <div>
+            <b>3 · Delete</b
+            ><span
+              >T3 deletes the ref as soon as the agent confirms (<code>env ok</code>), and after 10
+              minutes in any case. The key then opens nothing.</span
+            >
+          </div>
+        </div>
+        <div class="callout">
+          <i>Why GitHub</i
+          ><span
+            >Codex and Claude block unknown sites by default (T3's own domain got a 403) and neither
+            offers a CLI or API to change that. GitHub is reachable from all three clouds out of the
+            box (verified end-to-end on Codex Cloud). If a push isn't possible, T3 falls back to a
+            one-time card that links to the right settings page.</span
+          >
+        </div>
+        <p class="note" style="margin-top: 16px">
+          Keys and certificates (<code>*.pem</code>, <code>id_rsa</code>) are never sent. The files
+          never land on a branch, and each cloud thread lists the files it received. On public
+          repos, any visibility note stays on the Project settings page—not in the main thread or
+          cloud selector.
+        </p>
+      </div>
+    </section>
 
-<section id="env">
-<div class="wrap">
-<span class="eyebrow">04 · Env files</span>
-<h2>Your .env files arrive by themselves, every session</h2>
-<p class="sub">No settings to change anywhere. T3 sends the files encrypted through GitHub, which all three clouds can already reach, and deletes them as soon as the cloud has them. It's on by default, with a switch per project.</p>
-<div class="stage scroll" style="margin-top:0">
-<svg viewBox="0 0 1000 230" role="img" aria-label="Your laptop encrypts the env files and pushes them to a hidden ref on your fork. The key goes in the opening message. The cloud fetches the ref, decrypts it, and T3 deletes the ref.">
-<style>.nd2{fill:light-dark(#fff,#0f0f11);stroke:light-dark(#d4d4d8,#2e2e33)}.t1{fill:light-dark(#09090b,#fafafa);font-weight:600;font-size:15px}.t2{fill:light-dark(#71717a,#8b8b94);font-size:12.5px;font-family:"Geist Mono",monospace}.w2{fill:none;stroke:light-dark(#a1a1aa,#3f3f46);stroke-width:1.25}</style>
-<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1L9,5L0,9z" fill="context-stroke"/></marker></defs>
-<rect class="nd2" x="10" y="40" width="220" height="80" rx="14"/><text class="t1" x="34" y="74">.env · .env.local</text><text class="t2" x="34" y="98">encrypted on your laptop</text>
-<path class="w2 flow" d="M230 80 H 372" stroke-dasharray="6 6" marker-end="url(#ah2)"/><text class="t2" x="301" y="70" text-anchor="middle">git push</text>
-<rect x="376" y="40" width="250" height="80" rx="14" fill="none" stroke="url(#lap)" stroke-width="1.5"/>
-<text class="t1" x="501" y="74" text-anchor="middle">Hidden ref on your fork</text><text class="t2" x="501" y="98" text-anchor="middle">refs/t3code/env/‹id›</text>
-<g class="w2"><path d="M626 80 C 670 80, 680 30, 716 30" marker-end="url(#ah2)"/><path d="M626 80 H 716" marker-end="url(#ah2)"/><path d="M626 80 C 670 80, 680 130, 716 130" marker-end="url(#ah2)"/></g>
-<rect class="nd2" x="720" y="8" width="270" height="44" rx="10"/><circle cx="742" cy="30" r="5" fill="#10a37f"/><text class="t1" x="756" y="35" font-size="14">Codex</text><text class="t2" x="976" y="35" text-anchor="end">git fetch</text>
-<rect class="nd2" x="720" y="58" width="270" height="44" rx="10"/><circle cx="742" cy="80" r="5" fill="#d97757"/><text class="t1" x="756" y="85" font-size="14">Claude Code</text><text class="t2" x="976" y="85" text-anchor="end">git fetch</text>
-<rect class="nd2" x="720" y="108" width="270" height="44" rx="10"/><circle cx="742" cy="130" r="5" fill="#4f8cff"/><text class="t1" x="756" y="135" font-size="14">Antigravity</text><text class="t2" x="976" y="135" text-anchor="end">git fetch</text>
-<path class="w2" d="M120 120 V 190 H 700" stroke-dasharray="3 4" marker-end="url(#ah2)"/>
-<rect x="300" y="174" width="300" height="32" rx="16" class="nd2"/><text class="t2" x="450" y="195" text-anchor="middle">single-use key, in the opening message</text>
-<path class="w2" d="M700 190 H 855 V 156" marker-end="url(#ah2)"/>
-</svg>
-</div>
+    <section id="subagents">
+      <div class="wrap">
+        <span class="eyebrow">05 · Sub-agents</span>
+        <h2>Sub-agents run wherever the work fits</h2>
+        <p class="sub">
+          Say "three Codex in the cloud and one Claude locally" and that's what happens. If you
+          don't say, the main agent follows the rules in the prompt changes below.
+        </p>
+        <div class="stage scroll" style="margin-top: 0">
+          <svg
+            viewBox="0 0 1000 250"
+            role="img"
+            aria-label="A main thread on the laptop delegates two Codex cloud children, one Claude Code cloud child and one local Codex child."
+          >
+            <style>
+              .nd3 {
+                fill: light-dark(#fff, #0f0f11);
+                stroke: light-dark(#d4d4d8, #2e2e33);
+              }
+              .t3a {
+                fill: light-dark(#09090b, #fafafa);
+                font-weight: 600;
+                font-size: 15px;
+              }
+              .t3b {
+                fill: light-dark(#71717a, #8b8b94);
+                font-size: 12.5px;
+                font-family: "Geist Mono", monospace;
+              }
+              .w3 {
+                fill: none;
+                stroke: light-dark(#a1a1aa, #3f3f46);
+                stroke-width: 1.25;
+              }
+            </style>
+            <defs>
+              <marker
+                id="ah3"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,1L9,5L0,9z" fill="context-stroke" />
+              </marker>
+            </defs>
+            <rect class="nd3" x="380" y="10" width="240" height="66" rx="14" />
+            <rect x="380" y="10" width="240" height="3" rx="1.5" fill="url(#lap)" />
+            <text class="t3a" x="500" y="42" text-anchor="middle">Main thread</text>
+            <text class="t3b" x="500" y="62" text-anchor="middle">on your laptop</text>
+            <g class="w3">
+              <path d="M500 76 V 110 H 125 V 146" marker-end="url(#ah3)" />
+              <path d="M500 110 H 375 V 146" marker-end="url(#ah3)" />
+              <path d="M500 110 H 625 V 146" marker-end="url(#ah3)" />
+              <path d="M500 110 H 875 V 146" marker-end="url(#ah3)" />
+            </g>
+            <g text-anchor="middle">
+              <rect class="nd3" x="20" y="150" width="210" height="64" rx="14" />
+              <text class="t3a" x="125" y="178">Codex</text>
+              <text class="t3b" x="125" y="199" fill="#10a37f">☁ cloud</text>
+              <rect class="nd3" x="270" y="150" width="210" height="64" rx="14" />
+              <text class="t3a" x="375" y="178">Codex</text>
+              <text class="t3b" x="375" y="199">☁ cloud</text>
+              <rect class="nd3" x="520" y="150" width="210" height="64" rx="14" />
+              <text class="t3a" x="625" y="178">Claude Code</text>
+              <text class="t3b" x="625" y="199">☁ cloud</text>
+              <rect
+                x="770"
+                y="150"
+                width="210"
+                height="64"
+                rx="14"
+                fill="none"
+                stroke="light-dark(#a1a1aa,#52525b)"
+                stroke-dasharray="5 4"
+              />
+              <text class="t3a" x="875" y="178">Codex</text>
+              <text class="t3b" x="875" y="199">local</text>
+              <circle cx="56" cy="166" r="4" fill="#10a37f" />
+              <circle cx="306" cy="166" r="4" fill="#10a37f" />
+              <circle cx="556" cy="166" r="4" fill="#d97757" />
+              <circle cx="806" cy="166" r="4" fill="#10a37f" />
+              <text class="t3b" x="500" y="244">
+                each child wakes the main thread when its branch is ready
+              </text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
 
-<div class="when">
-<div><b>1 · Encrypt and push</b><span>At session start T3 encrypts the current files in pure Node <code>crypto</code> (no local OpenSSL needed) with a fresh key and pushes an orphan commit to a hidden ref.</span></div>
-<div><b>2 · Fetch and decrypt</b><span>The opening message holds the key. The cloud agent fetches the ref with plain git, decrypts it and extracts with <code>tar -xf -</code>.</span></div>
-<div><b>3 · Delete</b><span>T3 deletes the ref as soon as the agent confirms (<code>env ok</code>), and after 10 minutes in any case. The key then opens nothing.</span></div>
-</div>
-<div class="callout"><i>Why GitHub</i><span>Codex and Claude block unknown sites by default (T3's own domain got a 403) and neither offers a CLI or API to change that. GitHub is reachable from all three clouds out of the box (verified end-to-end on Codex Cloud). If a push isn't possible, T3 falls back to a one-time card that links to the right settings page.</span></div>
-<p class="note" style="margin-top:16px">Keys and certificates (<code>*.pem</code>, <code>id_rsa</code>) are never sent. The files never land on a branch, and each cloud thread lists the files it received. On public repos, any visibility note stays on the Project settings page—not in the main thread or cloud selector.</p>
-</div>
-</section>
+    <section id="prompts">
+      <div class="wrap">
+        <span class="eyebrow">06 · Prompt changes</span>
+        <h2>Exactly what we tell the agents</h2>
+        <p class="sub">
+          Four texts change. Three are in T3's orchestration prompt and tool descriptions, which
+          every main agent reads. The fourth is new: the opening message T3 sends to each cloud
+          agent.
+        </p>
 
-<section id="subagents">
-<div class="wrap">
-<span class="eyebrow">05 · Sub-agents</span>
-<h2>Sub-agents run wherever the work fits</h2>
-<p class="sub">Say "three Codex in the cloud and one Claude locally" and that's what happens. If you don't say, the main agent follows the rules in the prompt changes below.</p>
-<div class="stage scroll" style="margin-top:0">
-<svg viewBox="0 0 1000 250" role="img" aria-label="A main thread on the laptop delegates two Codex cloud children, one Claude Code cloud child and one local Codex child.">
-<style>.nd3{fill:light-dark(#fff,#0f0f11);stroke:light-dark(#d4d4d8,#2e2e33)}.t3a{fill:light-dark(#09090b,#fafafa);font-weight:600;font-size:15px}.t3b{fill:light-dark(#71717a,#8b8b94);font-size:12.5px;font-family:"Geist Mono",monospace}.w3{fill:none;stroke:light-dark(#a1a1aa,#3f3f46);stroke-width:1.25}</style>
-<defs><marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1L9,5L0,9z" fill="context-stroke"/></marker></defs>
-<rect class="nd3" x="380" y="10" width="240" height="66" rx="14"/><rect x="380" y="10" width="240" height="3" rx="1.5" fill="url(#lap)"/><text class="t3a" x="500" y="42" text-anchor="middle">Main thread</text><text class="t3b" x="500" y="62" text-anchor="middle">on your laptop</text>
-<g class="w3"><path d="M500 76 V 110 H 125 V 146" marker-end="url(#ah3)"/><path d="M500 110 H 375 V 146" marker-end="url(#ah3)"/><path d="M500 110 H 625 V 146" marker-end="url(#ah3)"/><path d="M500 110 H 875 V 146" marker-end="url(#ah3)"/></g>
-<g text-anchor="middle">
-<rect class="nd3" x="20" y="150" width="210" height="64" rx="14"/><text class="t3a" x="125" y="178">Codex</text><text class="t3b" x="125" y="199" fill="#10a37f">☁ cloud</text>
-<rect class="nd3" x="270" y="150" width="210" height="64" rx="14"/><text class="t3a" x="375" y="178">Codex</text><text class="t3b" x="375" y="199">☁ cloud</text>
-<rect class="nd3" x="520" y="150" width="210" height="64" rx="14"/><text class="t3a" x="625" y="178">Claude Code</text><text class="t3b" x="625" y="199">☁ cloud</text>
-<rect x="770" y="150" width="210" height="64" rx="14" fill="none" stroke="light-dark(#a1a1aa,#52525b)" stroke-dasharray="5 4"/><text class="t3a" x="875" y="178">Codex</text><text class="t3b" x="875" y="199">local</text>
-<circle cx="56" cy="166" r="4" fill="#10a37f"/><circle cx="306" cy="166" r="4" fill="#10a37f"/><circle cx="556" cy="166" r="4" fill="#d97757"/><circle cx="806" cy="166" r="4" fill="#10a37f"/>
-<text class="t3b" x="500" y="244">each child wakes the main thread when its branch is ready</text>
-</g>
-</svg>
-</div>
-</div>
-</section>
+        <div class="diff">
+          <div class="hd">
+            <span class="path">packages/provider-core/src/server/orchestrationInstructions.ts</span
+            ><span class="kind">Orchestration prompt</span><span class="plus">+1 bullet</span
+            ><button class="copy" type="button" data-c="p1">Copy</button>
+          </div>
+          <div class="ctx">… after the "Another machine" bullet</div>
+          <pre
+            id="p1"
+          ><span>- Cloud: `orchestrator_capabilities` marks providers you can run in their cloud. `delegate_task` with `target.location:"cloud"` runs the child there from a pushed snapshot of this checkout, and it returns a branch. Always follow the user's choice of local or cloud. Unasked, prefer cloud for long, independent or PR-shaped work, many parallel children, or when the user may close the laptop. Stay local for local services, previews, quick back-and-forth or work that needs this thread's live edits. In Supervised mode, ask before using cloud. To move THIS thread to the cloud, use `t3_thread_handoff` with `destination:"cloud"`.</span></pre>
+        </div>
 
-<section id="prompts">
-<div class="wrap">
-<span class="eyebrow">06 · Prompt changes</span>
-<h2>Exactly what we tell the agents</h2>
-<p class="sub">Four texts change. Three are in T3's orchestration prompt and tool descriptions, which every main agent reads. The fourth is new: the opening message T3 sends to each cloud agent.</p>
+        <div class="diff">
+          <div class="hd">
+            <span class="path">apps/server/src/mcp/toolkits/orchestrator/tools.ts</span
+            ><span class="kind">delegate_task description</span><span class="plus">+1 sentence</span
+            ><button class="copy" type="button" data-c="p2">Copy</button>
+          </div>
+          <pre
+            id="p2"
+          ><span>Cloud child: `target.location:'cloud'` (only for providers listed with cloud). It starts from a pushed snapshot of this checkout and finishes with a branch you can review or open as a PR.</span></pre>
+        </div>
 
-<div class="diff"><div class="hd"><span class="path">packages/provider-core/src/server/orchestrationInstructions.ts</span><span class="kind">Orchestration prompt</span><span class="plus">+1 bullet</span><button class="copy" type="button" data-c="p1">Copy</button></div>
-<div class="ctx">… after the "Another machine" bullet</div>
-<pre id="p1"><span>- Cloud: `orchestrator_capabilities` marks providers you can run in their cloud. `delegate_task` with `target.location:"cloud"` runs the child there from a pushed snapshot of this checkout, and it returns a branch. Always follow the user's choice of local or cloud. Unasked, prefer cloud for long, independent or PR-shaped work, many parallel children, or when the user may close the laptop. Stay local for local services, previews, quick back-and-forth or work that needs this thread's live edits. In Supervised mode, ask before using cloud. To move THIS thread to the cloud, use `t3_thread_handoff` with `destination:"cloud"`.</span></pre></div>
+        <div class="diff">
+          <div class="hd">
+            <span class="path">apps/server/src/mcp/toolkits/orchestrator/tools.ts</span
+            ><span class="kind">t3_thread_handoff description</span
+            ><span class="plus">+1 sentence</span
+            ><button class="copy" type="button" data-c="p3">Copy</button>
+          </div>
+          <pre
+            id="p3"
+          ><span>`destination:'cloud'` continues THIS thread in its provider's cloud (Codex, Claude Code or Antigravity), the same as the Move to cloud button.</span></pre>
+        </div>
 
-<div class="diff"><div class="hd"><span class="path">apps/server/src/mcp/toolkits/orchestrator/tools.ts</span><span class="kind">delegate_task description</span><span class="plus">+1 sentence</span><button class="copy" type="button" data-c="p2">Copy</button></div>
-<pre id="p2"><span>Cloud child: `target.location:'cloud'` (only for providers listed with cloud). It starts from a pushed snapshot of this checkout and finishes with a branch you can review or open as a PR.</span></pre></div>
+        <div class="diff">
+          <div class="hd">
+            <span class="path">apps/server/src/peer/handoff/CloudHandoff.ts</span
+            ><span class="kind">Opening message of every cloud session</span
+            ><span class="plus">new file</span
+            ><button class="copy" type="button" data-c="p4">Copy</button>
+          </div>
+          <pre
+            id="p4"
+          ><span>T3 Code started this session for you.</span><span>1. Code: git clone https://github.com/‹owner›/‹repo› &amp;&amp; cd ‹repo›   (Antigravity only)</span><span>   git fetch origin t3code/cloud/‹id› &amp;&amp; git checkout -b t3code/cloud/‹id› FETCH_HEAD   (Codex and Antigravity; Claude is already on it)</span><span>2. Env files: git fetch origin refs/t3code/env/‹id› &amp;&amp; git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:‹key› | tar -xf - . Never print, log or commit them, then reply "env ok".</span><span>3. Context so far: ‹summary of the thread›</span><span>4. Your task: ‹the user's request, or "continue where the thread left off"›</span><span>5. When done: commit, push to t3code/cloud/‹id›, and reply with a short summary.</span></pre>
+        </div>
+        <p class="note">
+          The repo requires running the <code>evals/mcp-tool-use</code> cases before changing
+          orchestration text. New cases will check choosing cloud, following the user's choice, and
+          asking first in Supervised mode.
+        </p>
+      </div>
+    </section>
 
-<div class="diff"><div class="hd"><span class="path">apps/server/src/mcp/toolkits/orchestrator/tools.ts</span><span class="kind">t3_thread_handoff description</span><span class="plus">+1 sentence</span><button class="copy" type="button" data-c="p3">Copy</button></div>
-<pre id="p3"><span>`destination:'cloud'` continues THIS thread in its provider's cloud (Codex, Claude Code or Antigravity), the same as the Move to cloud button.</span></pre></div>
+    <section id="build">
+      <div class="wrap">
+        <span class="eyebrow">07 · Build</span>
+        <h2>What gets built</h2>
+        <p class="sub">
+          Three layers, following T3's existing patterns. In the code it's called "provider cloud",
+          because "cloud" there already means T3 Connect.
+        </p>
+        <div class="layers">
+          <div class="layer">
+            <b>App<small>desktop, web, mobile</small></b>
+            <div class="chips">
+              <span>Cloud in selector</span><span>Move · Bring back · PR</span
+              ><span>Live view panel</span><span>Cloud badge</span><span>Project env switch</span>
+            </div>
+          </div>
+          <div class="layer">
+            <b>T3 server</b>
+            <div class="chips">
+              <span>3 cloud drivers</span><span>Task watcher<small>survives restarts</small></span
+              ><span>Cloud handoff<small>snapshot + push</small></span
+              ><span>Env relay<small>encrypted git ref</small></span
+              ><span>Cloud delegation</span
+              ><span>Terminal driver<small>Claude start · agy</small></span>
+            </div>
+          </div>
+          <div class="layer">
+            <b>Contracts</b>
+            <div class="chips">
+              <span>executionLocation</span><span>capability flags</span
+              ><span>handoff destination</span>
+            </div>
+          </div>
+        </div>
+        <details>
+          <summary>Files that change</summary>
+          <ul>
+            <li>
+              <code>packages/contracts/src/orchestrationV2.ts</code>: capabilities, thread cloud
+              state, handoff destination
+            </li>
+            <li>
+              <code>packages/contracts/src/environment.ts</code>: <code>ThreadEnvMode</code> gains
+              <code>"cloud"</code>
+            </li>
+            <li>
+              <code>packages/contracts/src/orchestratorMcp.ts</code>: <code>location</code> on
+              delegate targets
+            </li>
+            <li>
+              <code>apps/server/src/provider/builtInDrivers.ts</code>, plus the three new drivers
+            </li>
+            <li>
+              <code>apps/server/src/peer/handoff/ThreadHandoff.ts</code>,
+              <code>HandoffGit.ts</code>, new <code>CloudHandoff.ts</code>
+            </li>
+            <li>
+              <code>apps/server/src/mcp/OrchestratorMcpService.ts</code>, new
+              <code>CloudDelegation</code>
+            </li>
+            <li>
+              <code>orchestrationInstructions.ts</code> and
+              <code>toolkits/orchestrator/tools.ts</code>: the prompt text above
+            </li>
+            <li>
+              <code>orchestration-v2</code>: cloud exceptions in recovery, idle compaction,
+              checkpoints and keep-awake
+            </li>
+            <li>
+              <code>BranchToolbarEnvModeSelector.tsx</code>, <code>composerDraftStore.ts</code>,
+              <code>ProviderModelPicker.tsx</code>
+            </li>
+            <li>
+              <code>GitActionsControl.tsx</code> side panel, <code>ThreadHandoffBanner.tsx</code>,
+              <code>SidebarThreadRow.tsx</code>
+            </li>
+            <li><code>apps/mobile</code> and <code>apps/mobile-nitro</code>: the same surfaces</li>
+            <li>
+              Docs (<code>01_architecture.md</code>, <code>03_providers.md</code>, user docs) and
+              translations
+            </li>
+          </ul>
+        </details>
+      </div>
+    </section>
 
-<div class="diff"><div class="hd"><span class="path">apps/server/src/peer/handoff/CloudHandoff.ts</span><span class="kind">Opening message of every cloud session</span><span class="plus">new file</span><button class="copy" type="button" data-c="p4">Copy</button></div>
-<pre id="p4"><span>T3 Code started this session for you.</span><span>1. Code: git clone https://github.com/‹owner›/‹repo› &amp;&amp; cd ‹repo›   (Antigravity only)</span><span>   git fetch origin t3code/cloud/‹id› &amp;&amp; git checkout -b t3code/cloud/‹id› FETCH_HEAD   (Codex and Antigravity; Claude is already on it)</span><span>2. Env files: git fetch origin refs/t3code/env/‹id› &amp;&amp; git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:‹key› | tar -xf - . Never print, log or commit them, then reply "env ok".</span><span>3. Context so far: ‹summary of the thread›</span><span>4. Your task: ‹the user's request, or "continue where the thread left off"›</span><span>5. When done: commit, push to t3code/cloud/‹id›, and reply with a short summary.</span></pre></div>
-<p class="note">The repo requires running the <code>evals/mcp-tool-use</code> cases before changing orchestration text. New cases will check choosing cloud, following the user's choice, and asking first in Supervised mode.</p>
-</div>
-</section>
+    <section id="tested">
+      <div class="wrap">
+        <span class="eyebrow">08 · Tested</span>
+        <h2>Checked on your laptop</h2>
+        <p class="sub">
+          Real runs on December 14 with your Codex, Claude and Antigravity logins. Every test branch
+          was deleted afterwards.
+        </p>
+        <div class="stats">
+          <div>
+            <b>0</b
+            ><span>local edits or unpushed commits reached any cloud, so T3 pushes a branch</span>
+          </div>
+          <div>
+            <b>main</b><span>is where Codex always starts; fetching the branch fixes it</span>
+          </div>
+          <div><b>~60s</b><span>until Claude pushed its result, T3's "done" signal</span></div>
+          <div><b>134 MB</b><span>ct3code's size, over Claude's 100 MB upload limit</span></div>
+          <div>
+            <b>403</b><span>Codex refused T3's domain by default; Antigravity let it through</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<section id="build">
-<div class="wrap">
-<span class="eyebrow">07 · Build</span>
-<h2>What gets built</h2>
-<p class="sub">Three layers, following T3's existing patterns. In the code it's called "provider cloud", because "cloud" there already means T3 Connect.</p>
-<div class="layers">
-<div class="layer"><b>App<small>desktop, web, mobile</small></b><div class="chips"><span>Cloud in selector</span><span>Move · Bring back · PR</span><span>Live view panel</span><span>Cloud badge</span><span>Project env switch</span></div></div>
-<div class="layer"><b>T3 server</b><div class="chips"><span>3 cloud drivers</span><span>Task watcher<small>survives restarts</small></span><span>Cloud handoff<small>snapshot + push</small></span><span>Env relay<small>encrypted git ref</small></span><span>Cloud delegation</span><span>Terminal driver<small>Claude start · agy</small></span></div></div>
-<div class="layer"><b>Contracts</b><div class="chips"><span>executionLocation</span><span>capability flags</span><span>handoff destination</span></div></div>
-</div>
-<details><summary>Files that change</summary>
-<ul>
-<li><code>packages/contracts/src/orchestrationV2.ts</code>: capabilities, thread cloud state, handoff destination</li>
-<li><code>packages/contracts/src/environment.ts</code>: <code>ThreadEnvMode</code> gains <code>"cloud"</code></li>
-<li><code>packages/contracts/src/orchestratorMcp.ts</code>: <code>location</code> on delegate targets</li>
-<li><code>apps/server/src/provider/builtInDrivers.ts</code>, plus the three new drivers</li>
-<li><code>apps/server/src/peer/handoff/ThreadHandoff.ts</code>, <code>HandoffGit.ts</code>, new <code>CloudHandoff.ts</code></li>
-<li><code>apps/server/src/mcp/OrchestratorMcpService.ts</code>, new <code>CloudDelegation</code></li>
-<li><code>orchestrationInstructions.ts</code> and <code>toolkits/orchestrator/tools.ts</code>: the prompt text above</li>
-<li><code>orchestration-v2</code>: cloud exceptions in recovery, idle compaction, checkpoints and keep-awake</li>
-<li><code>BranchToolbarEnvModeSelector.tsx</code>, <code>composerDraftStore.ts</code>, <code>ProviderModelPicker.tsx</code></li>
-<li><code>GitActionsControl.tsx</code> side panel, <code>ThreadHandoffBanner.tsx</code>, <code>SidebarThreadRow.tsx</code></li>
-<li><code>apps/mobile</code> and <code>apps/mobile-nitro</code>: the same surfaces</li>
-<li>Docs (<code>01_architecture.md</code>, <code>03_providers.md</code>, user docs) and translations</li>
-</ul></details>
-</div>
-</section>
+    <section id="rollout">
+      <div class="wrap">
+        <span class="eyebrow">09 · Rollout</span>
+        <h2>Codex end to end first</h2>
+        <p class="sub">Each phase ships something usable before the next starts.</p>
+        <div class="ro">
+          <div>
+            <small>1</small><b>Foundations</b><span>contracts, task watcher, recovery</span>
+          </div>
+          <div style="--c: var(--cx)">
+            <small>2</small><b>Codex cloud</b><span>selector, driver, badge</span>
+          </div>
+          <div style="--c: var(--acc)">
+            <small>3</small><b>Move and env</b><span>button, bring back, PR, env</span>
+          </div>
+          <div style="--c: var(--cl)">
+            <small>4</small><b>Claude cloud</b><span>CLI, live panel</span>
+          </div>
+          <div style="--c: var(--ag)">
+            <small>5</small><b>Antigravity</b><span>terminal panel</span>
+          </div>
+          <div style="--c: var(--acc2)">
+            <small>6</small><b>Sub-agents</b><span>delegation, prompts, evals</span>
+          </div>
+          <div><small>7</small><b>Every surface</b><span>mobile, docs, translations</span></div>
+        </div>
 
-<section id="tested">
-<div class="wrap">
-<span class="eyebrow">08 · Tested</span>
-<h2>Checked on your laptop</h2>
-<p class="sub">Real runs on December 14 with your Codex, Claude and Antigravity logins. Every test branch was deleted afterwards.</p>
-<div class="stats">
-<div><b>0</b><span>local edits or unpushed commits reached any cloud, so T3 pushes a branch</span></div>
-<div><b>main</b><span>is where Codex always starts; fetching the branch fixes it</span></div>
-<div><b>~60s</b><span>until Claude pushed its result, T3's "done" signal</span></div>
-<div><b>134 MB</b><span>ct3code's size, over Claude's 100 MB upload limit</span></div>
-<div><b>403</b><span>Codex refused T3's domain by default; Antigravity let it through</span></div>
-</div>
-</div>
-</section>
+        <h2 style="margin-top: 88px; font-size: 28px">Decided</h2>
+        <div class="dec">
+          <div><b>Billing</b>Subscriptions only</div>
+          <div><b>Selector</b>Cloud, then provider, then model</div>
+          <div><b>Drivers</b>Hidden child drivers reusing local auth/CLI</div>
+          <div><b>Codex</b>Fully native (stdin-closed JSONL)</div>
+          <div><b>Claude</b>CLI + Desktop panel / Web &amp; Mobile link + Mark done</div>
+          <div><b>Antigravity</b>Live terminal panel everywhere</div>
+          <div><b>Move</b>One button in the side panel</div>
+          <div><b>Way back</b>Bring back or Open PR (auto-cleans temp branch)</div>
+          <div><b>Env files</b>Encrypted via GitHub ref, ON by default (Node crypto)</div>
+          <div><b>Sub-agents</b>Agent picks, you override</div>
+          <div><b>Repos</b>GitHub only (public-repo note on Project page only)</div>
+          <div><b>Phone &amp; Scope</b>While laptop is on · your fork, upstream quality</div>
+        </div>
+      </div>
+    </section>
 
-<section id="rollout">
-<div class="wrap">
-<span class="eyebrow">09 · Rollout</span>
-<h2>Codex end to end first</h2>
-<p class="sub">Each phase ships something usable before the next starts.</p>
-<div class="ro">
-<div><small>1</small><b>Foundations</b><span>contracts, task watcher, recovery</span></div>
-<div style="--c:var(--cx)"><small>2</small><b>Codex cloud</b><span>selector, driver, badge</span></div>
-<div style="--c:var(--acc)"><small>3</small><b>Move and env</b><span>button, bring back, PR, env</span></div>
-<div style="--c:var(--cl)"><small>4</small><b>Claude cloud</b><span>CLI, live panel</span></div>
-<div style="--c:var(--ag)"><small>5</small><b>Antigravity</b><span>terminal panel</span></div>
-<div style="--c:var(--acc2)"><small>6</small><b>Sub-agents</b><span>delegation, prompts, evals</span></div>
-<div><small>7</small><b>Every surface</b><span>mobile, docs, translations</span></div>
-</div>
+    <footer>
+      <div class="wrap">
+        Based on ct3code at d1b8acdb, your T3 Code app, and vendor docs as of December 14, 2026.
+      </div>
+    </footer>
 
-<h2 style="margin-top:88px;font-size:28px">Decided</h2>
-<div class="dec">
-<div><b>Billing</b>Subscriptions only</div><div><b>Selector</b>Cloud, then provider, then model</div><div><b>Drivers</b>Hidden child drivers reusing local auth/CLI</div>
-<div><b>Codex</b>Fully native (stdin-closed JSONL)</div><div><b>Claude</b>CLI + Desktop panel / Web &amp; Mobile link + Mark done</div><div><b>Antigravity</b>Live terminal panel everywhere</div>
-<div><b>Move</b>One button in the side panel</div><div><b>Way back</b>Bring back or Open PR (auto-cleans temp branch)</div><div><b>Env files</b>Encrypted via GitHub ref, ON by default (Node crypto)</div>
-<div><b>Sub-agents</b>Agent picks, you override</div><div><b>Repos</b>GitHub only (public-repo note on Project page only)</div><div><b>Phone &amp; Scope</b>While laptop is on · your fork, upstream quality</div>
-</div>
-</div>
-</section>
-
-<footer><div class="wrap">Based on ct3code at d1b8acdb, your T3 Code app, and vendor docs as of December 14, 2026.</div></footer>
-
-<script>
-{
-for(const b of document.querySelectorAll('.copy')){
-b.addEventListener('click',async()=>{
-const el=document.getElementById(b.dataset.c);
-const t=[...el.children].map(s=>s.textContent).join('\n');
-try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent='Select to copy'}
-setTimeout(()=>{b.textContent='Copy'},1800);
-});
-}
-}
-</script>
-</body>
+    <script>
+      {
+        for (const b of document.querySelectorAll(".copy")) {
+          b.addEventListener("click", async () => {
+            const el = document.getElementById(b.dataset.c);
+            const t = [...el.children].map((s) => s.textContent).join("\n");
+            try {
+              await navigator.clipboard.writeText(t);
+              b.textContent = "Copied";
+            } catch (e) {
+              b.textContent = "Select to copy";
+            }
+            setTimeout(() => {
+              b.textContent = "Copy";
+            }, 1800);
+          });
+        }
+      }
+    </script>
+  </body>
 </html>

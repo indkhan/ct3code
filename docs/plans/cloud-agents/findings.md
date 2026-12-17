@@ -4,17 +4,18 @@ Repo: indkhan/ct3code @ d1b8acdb (local C:\codebases\ct3code matches GitHub main
 
 ## 1. Vendor cloud hooks (as of Dec 14, 2026)
 
-| | Codex Cloud (ChatGPT plan) | Claude Code cloud (claude.ai plan) | Claude Managed Agents (API key) | Antigravity Remote Agents (AI Pro/Ultra) | Gemini API Antigravity agent (API key) |
-|---|---|---|---|---|---|
-| Create | `codex exec --cloud [--env ID] --json "prompt"` (0.175+, `codex cloud` removed Dec 9) | `claude --cloud "task"` (clones pushed branch, or bundle incl. uncommitted tracked files) | `POST /v1/sessions` with github_repository resource | interactive only: `agy --remote-agent`, app, web | `POST /v1beta/interactions` agent=antigravity-preview, environment=remote |
-| Stream | JSONL from exec (shape unverified) | none public; UI link only | SSE events | TUI/app only | SSE or poll |
-| Follow-up | `codex exec resume <id> --cloud` | `claude -p "msg" --cloud <id>` (queue and exit) | events.send user.message | interactive | previous_interaction_id |
-| Interrupt | not documented | none public | user.interrupt | interactive | :cancel |
-| Results | branch/PR in ChatGPT UI; no CLI diff/apply | pushed branch; `claude --teleport` pulls transcript+branch locally | agent pushes / PR via GitHub MCP | commit+push from Review panel | git push / files |
-| Approvals | exec exits with error if cloud needs input | n/a | tool_confirmation events | n/a | n/a |
-| Auth | ChatGPT login only (no API key) | claude.ai login only | API key, beta header managed-agents-2026-04-01 | Google personal Pro/Ultra | Gemini API key |
+|           | Codex Cloud (ChatGPT plan)                                                            | Claude Code cloud (claude.ai plan)                                                        | Claude Managed Agents (API key)                     | Antigravity Remote Agents (AI Pro/Ultra)         | Gemini API Antigravity agent (API key)                                    |
+| --------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| Create    | `codex exec --cloud [--env ID] --json "prompt"` (0.175+, `codex cloud` removed Dec 9) | `claude --cloud "task"` (clones pushed branch, or bundle incl. uncommitted tracked files) | `POST /v1/sessions` with github_repository resource | interactive only: `agy --remote-agent`, app, web | `POST /v1beta/interactions` agent=antigravity-preview, environment=remote |
+| Stream    | JSONL from exec (shape unverified)                                                    | none public; UI link only                                                                 | SSE events                                          | TUI/app only                                     | SSE or poll                                                               |
+| Follow-up | `codex exec resume <id> --cloud`                                                      | `claude -p "msg" --cloud <id>` (queue and exit)                                           | events.send user.message                            | interactive                                      | previous_interaction_id                                                   |
+| Interrupt | not documented                                                                        | none public                                                                               | user.interrupt                                      | interactive                                      | :cancel                                                                   |
+| Results   | branch/PR in ChatGPT UI; no CLI diff/apply                                            | pushed branch; `claude --teleport` pulls transcript+branch locally                        | agent pushes / PR via GitHub MCP                    | commit+push from Review panel                    | git push / files                                                          |
+| Approvals | exec exits with error if cloud needs input                                            | n/a                                                                                       | tool_confirmation events                            | n/a                                              | n/a                                                                       |
+| Auth      | ChatGPT login only (no API key)                                                       | claude.ai login only                                                                      | API key, beta header managed-agents-2026-04-01      | Google personal Pro/Ultra                        | Gemini API key                                                            |
 
 Notes:
+
 - Codex docs: "Handoff to a Codex cloud environment is not supported." Cloud tasks start fresh; plan goes in prompt or repo file.
 - Claude CLI: local->cloud handoff of an existing terminal session is not possible; Desktop "Continue in cloud" carries a summary. Routines API (`/v1/claude_code/routines/<id>/fire`) is a research-preview trigger.
 - Jules shuts down Dec 31, 2026. Do not build on it. Gemini CLI no longer serves consumer plans (since Jun 18, 2026).
@@ -52,21 +53,22 @@ Decisions so far: subscriptions only (ChatGPT, Claude, Antigravity), no API keys
 
 ### What each vendor's own app vs CLI can do (subscription)
 
-| | Codex (ChatGPT plan) | Claude Code (claude.ai plan) | Antigravity (AI Pro/Ultra personal) |
-|---|---|---|---|
-| Own app/web/mobile | Full: "Work in > Cloud", live, follow-ups, diff, PR | Full: Desktop env selector "Cloud", "Continue in cloud" (summary), live, steer, stop, diff, PR, auto-fix | Full: runtime selector "Remote", web, review pane, terminal, swarm |
-| CLI live stream | Yes: `codex --cloud` TUI; `codex exec --cloud --json` JSONL | No. `claude --cloud "task"` creates and exits. Attach to existing session is gated ("not enabled for your account") | Interactive TUI only: `agy --remote-agent` |
-| CLI stop | Ctrl+C -> `turn/interrupt` (SIGTERM gap, issue #67582) | No | In TUI only |
-| CLI follow-up | `codex exec resume <id> --cloud` | `claude -p "msg" --cloud <id>` (queues, exits) | TUI only |
-| Headless/ACP for cloud | exec --cloud (approvals -> exits) | no | no (`--print` unsupported remotely; `agy acp` has no remote flag) |
-| Cloud->local | branch/PR; no CLI apply since 0.175 | `claude --teleport <id>` (transcript + branch) | Review pane push; Clone from Remote |
-| Local->cloud | not supported ("Handoff to cloud not supported") | Desktop only, summary | not documented |
-| Env/secrets | env vars, HTTP secrets (UI) | env vars (.env format), network secrets (UI) | env vars, network secrets, .agents/environment.json |
-Sources: learn.chatgpt.com/docs/changelog, github.com/openai/codex/issues/67582, code.claude.com/docs/en/claude-code-on-the-web.md, cli-reference.md, desktop.md, cloud-environments.md, antigravity.google/docs/remote-agents.md, /docs/cli/headless.md, /docs/ide/extensions/acp/.
-Forum reply (not confirmed official): headless agy orchestration on subscription is supported; extracting OAuth tokens / calling backend endpoints is not.
-Prior art: github.com/harsipsum/t3code/pull/1 "provider cloud threads for Claude Code cloud and Codex Cloud" (could not read; fetch rate-limited).
+|                                                                                                                                                                                                                                                                                      | Codex (ChatGPT plan)                                        | Claude Code (claude.ai plan)                                                                                        | Antigravity (AI Pro/Ultra personal)                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Own app/web/mobile                                                                                                                                                                                                                                                                   | Full: "Work in > Cloud", live, follow-ups, diff, PR         | Full: Desktop env selector "Cloud", "Continue in cloud" (summary), live, steer, stop, diff, PR, auto-fix            | Full: runtime selector "Remote", web, review pane, terminal, swarm |
+| CLI live stream                                                                                                                                                                                                                                                                      | Yes: `codex --cloud` TUI; `codex exec --cloud --json` JSONL | No. `claude --cloud "task"` creates and exits. Attach to existing session is gated ("not enabled for your account") | Interactive TUI only: `agy --remote-agent`                         |
+| CLI stop                                                                                                                                                                                                                                                                             | Ctrl+C -> `turn/interrupt` (SIGTERM gap, issue #67582)      | No                                                                                                                  | In TUI only                                                        |
+| CLI follow-up                                                                                                                                                                                                                                                                        | `codex exec resume <id> --cloud`                            | `claude -p "msg" --cloud <id>` (queues, exits)                                                                      | TUI only                                                           |
+| Headless/ACP for cloud                                                                                                                                                                                                                                                               | exec --cloud (approvals -> exits)                           | no                                                                                                                  | no (`--print` unsupported remotely; `agy acp` has no remote flag)  |
+| Cloud->local                                                                                                                                                                                                                                                                         | branch/PR; no CLI apply since 0.175                         | `claude --teleport <id>` (transcript + branch)                                                                      | Review pane push; Clone from Remote                                |
+| Local->cloud                                                                                                                                                                                                                                                                         | not supported ("Handoff to cloud not supported")            | Desktop only, summary                                                                                               | not documented                                                     |
+| Env/secrets                                                                                                                                                                                                                                                                          | env vars, HTTP secrets (UI)                                 | env vars (.env format), network secrets (UI)                                                                        | env vars, network secrets, .agents/environment.json                |
+| Sources: learn.chatgpt.com/docs/changelog, github.com/openai/codex/issues/67582, code.claude.com/docs/en/claude-code-on-the-web.md, cli-reference.md, desktop.md, cloud-environments.md, antigravity.google/docs/remote-agents.md, /docs/cli/headless.md, /docs/ide/extensions/acp/. |
+| Forum reply (not confirmed official): headless agy orchestration on subscription is supported; extracting OAuth tokens / calling backend endpoints is not.                                                                                                                           |
+| Prior art: github.com/harsipsum/t3code/pull/1 "provider cloud threads for Claude Code cloud and Codex Cloud" (could not read; fetch rate-limited).                                                                                                                                   |
 
 ## 5. Laptop tests (Dec 14, via Remote Control on Gyaati's Windows laptop)
+
 - Versions: codex-cli 0.177.1 (ChatGPT login), Claude Code 2.1.345 (claude.ai pro), agy 1.5.30 at %USERPROFILE%\.gemini\bin\agy.exe (not on PATH).
 - Codex: `codex exec --cloud --json` works non-interactively, auto-picks an environment (`--env <ENV_ID>` to choose). Events: thread.started{thread_id}, turn.started, item.completed{item.type=agent_message, phase commentary|final_answer}, turn.completed{usage zeros}. Per completed message, not token stream. `codex exec resume <id> --cloud --json` follow-up works and returns reply. No branch flag; ran on branch `work` at d1b8acdb (= local HEAD = origin/main). No env/secret CLI.
 - Claude: `claude --cloud "task"` requires an interactive terminal (PTY): "Error: --cloud requires an interactive terminal". In a PTY it prints "Created cloud session", View URL, "Resume with: claude --teleport <id>". `claude -p "msg" --cloud <id> --output-format json` -> {ok, session_id, url}, no reply text; stream-json unsupported. No env CLI.
@@ -75,18 +77,21 @@ Prior art: github.com/harsipsum/t3code/pull/1 "provider cloud threads for Claude
 - Test sessions: Codex thread ‹codex thread›, Claude ‹claude session›.
 
 ## 6. Branch tests (Dec 14, temp branch claude/project-thread-x8a12o, since deleted)
+
 - Codex cloud ALWAYS starts on repo default branch (branch named `work` at main), local or pushed branch ignored. No unpushed/uncommitted/untracked state. Prompt preamble `git fetch origin <b> && git checkout -b <b> FETCH_HEAD` works (plain `git checkout <b>` fails). Agent has git/network to GitHub.
 - Claude cloud (PTY) starts from pushed commit of current branch, works on its own new claude/* branch, pushed result within ~60s. No uncommitted/untracked. CCR_FORCE_BUNDLE fails for ct3code: 134.1MB > 100MB limit.
 - agy --remote-agent in PTY: auto sign-in, then first-run theme picker + ToS/data-use screen (data sharing ticked by default) - not accepted, user must do once. Status line "remote · CLI Project (indkhan) · Gemini 4 Neon". Full-screen TUI output.
 - Leftover: branch claude/git-state-report-push-ezeitd on indkhan/ct3code (Claude-created). Test cloud sessions: Codex ‹codex thread›, ‹codex thread›, ‹codex thread›, ‹codex thread›; Claude ‹claude session›, ‹claude session›.
 
 ## 7. Community prior art: harsipsum/t3code PR #1 (Oct 2026)
+
 - New package `packages/cloud-acp`: an ACP agent run as `t3 cloud-acp claude|codex`, added as a "Local ACP command" provider. Plus docs/user/cloud-threads.md.
 - Claude backend uses the session API the CLI/claude.ai use: GET /v1/code/sessions, /v1/code/sessions/{id}/events, /events/stream (SSE), POST events (user message, control_request interrupt), GET /v1/environment_providers, POST /v1/sessions with session_context.sources[git_repository url+revision] and environment_id. Header anthropic-beta ccr-byoc-2025-07-29. Token read fresh from ~/.claude/.credentials.json or macOS keychain, needs scope user:sessions:claude_code. Anthropic's self-hosted-environments-testing doc documents this auth pattern and ccr-byoc beta for environment endpoints, but not the session stream endpoints.
 - Codex backend used removed `codex cloud` commands (polling every 10s, no follow-ups) - obsolete; use `codex exec --cloud`.
 - Decision pending (card): use Claude session API with CLI fallback (recommended) vs documented CLI only.
 
 ## 8. Antigravity + network tests (Dec 14)
+
 - agy first-run done (theme terminal, data-sharing UNTICKED, ToS accepted). Remote runs in "CLI Project (indkhan)", Gemini 4 Neon, Auto mode default (no approvals).
 - Remote agent starts in /home/antigravity with NO repo. `git clone` + `git fetch origin <b> && git checkout -b x FETCH_HEAD` works.
 - Resume: `agy --remote-agent --conversation=<id>` shows history, follow-ups work; cloud keeps running after /exit. Esc cancels only during "esc to cancel".
@@ -96,6 +101,7 @@ Prior art: github.com/harsipsum/t3code/pull/1 "provider cloud threads for Claude
 - All test branches deleted.
 
 ## 9. Env delivery DECIDED: encrypted through GitHub (Dec 14, card)
+
 - No CLI/API for Codex or Claude cloud network settings (checked Codex CLI + app-server schema, Claude docs: `/remote-env` only picks an env).
 - Codex default env (tested): api.github.com, raw.githubusercontent.com, registry.npmjs.org = 200; app.t3.codes, gist.githubusercontent.com, objects.githubusercontent.com, workers.dev, ts.net = 403. GH_TOKEN present in the VM.
 - Claude: GitHub proxy serves git + API only for attached repos, so a gist API call may 403 there. Antigravity: open internet (app.t3.codes 200).

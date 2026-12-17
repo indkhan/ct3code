@@ -170,6 +170,7 @@ function makeFakeTerminalManager(options: { readonly conversationId?: string | n
     updatedAt: "2026-12-15T00:00:00.000Z",
   });
 
+  // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- in-memory terminal fake for the cloud adapter
   const service = terminals.TerminalManager.of({
     open: (input) =>
       Effect.sync(() => {
@@ -389,7 +390,7 @@ function openAdapter(
         ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
       ),
     );
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
       runtimeMode: "auto",
       interactionMode: "default",
       cwd: "/repo",
@@ -400,7 +401,7 @@ function openAdapter(
       modelSelection,
       runtimePolicy,
     });
-    const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+    const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
     const terminal = yield* Deferred.make<void>();
     const interrupted = yield* Deferred.make<void>();
     const twoCompleted = yield* Deferred.make<void>();
@@ -472,7 +473,7 @@ const turnInputFor = (
     creationSource: "web" as const,
   },
   modelSelection,
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
     runtimeMode: "auto",
     interactionMode: "default",
     cwd: "/repo",

@@ -241,7 +241,7 @@ export function codexCloudOpeningPreamble(branch: string, envStep?: string | nul
 }
 
 interface ActiveCloudTurn {
-  readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   child: ChildProcessSpawner.ChildProcessHandle | null;
   interrupted: boolean;
@@ -274,7 +274,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
   const protocolError = (detail: string) =>
     new ProviderAdapter.ProviderAdapterProtocolError({ driver: CODEX_CLOUD_DRIVER_KIND, detail });
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: input.instanceId,
     driver: CODEX_CLOUD_DRIVER_KIND,
     getCapabilities: Effect.fn("CodexCloudAdapterV2.getCapabilities")(function () {
@@ -300,14 +300,14 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         lastError: null,
       };
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError | Cause.Done
       >();
       yield* Effect.addFinalizer(() => Queue.shutdown(events));
       const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
       const activeTurns = new Map<string, ActiveCloudTurn>();
 
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
 
       const providerRef = (nativeId: string, strength: "strong" | "weak") => ({
@@ -328,7 +328,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
       });
 
       const emitProviderCloudState = Effect.fnUntraced(function* (
-        turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
         taskId: string | null,
         status: "running" | "completed" | "failed" | "disconnected",
       ) {
@@ -353,44 +353,45 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         });
       });
 
-      const ensureThread: ProviderAdapter.ProviderAdapterV2SessionRuntime["ensureThread"] =
-        Effect.fn("CodexCloudAdapterV2.ensureThread")(function* (ensureInput) {
-          if (ensureInput.existingProviderThread !== undefined) {
-            const existing = {
-              ...ensureInput.existingProviderThread,
-              providerSessionId: sessionInput.providerSessionId,
-            };
-            providerThreads.set(existing.id, existing);
-            return existing;
-          }
-          const createdAt = yield* DateTime.now;
-          const nativeId = sessionInput.initialNativeThreadId ?? `pending:${ensureInput.threadId}`;
-          const providerThread: OrchestrationV2ProviderThread = {
-            id: idAllocator.derive.providerThread({
-              driver: CODEX_CLOUD_DRIVER_KIND,
-              nativeThreadId: nativeId,
-              providerInstanceId: input.instanceId,
-            }),
-            driver: CODEX_CLOUD_DRIVER_KIND,
-            providerInstanceId: input.instanceId,
+      const ensureThread: ProviderAdapter.ProviderAdapterSessionRuntime["ensureThread"] = Effect.fn(
+        "CodexCloudAdapterV2.ensureThread",
+      )(function* (ensureInput) {
+        if (ensureInput.existingProviderThread !== undefined) {
+          const existing = {
+            ...ensureInput.existingProviderThread,
             providerSessionId: sessionInput.providerSessionId,
-            appThreadId: ensureInput.threadId,
-            ownerNodeId: null,
-            nativeThreadRef: sessionInput.initialNativeThreadId
-              ? providerRef(sessionInput.initialNativeThreadId, "strong")
-              : null,
-            nativeConversationHeadRef: null,
-            status: sessionInput.initialNativeThreadId ? "idle" : "not_loaded",
-            firstRunOrdinal: null,
-            lastRunOrdinal: null,
-            handoffIds: [],
-            forkedFrom: null,
-            createdAt,
-            updatedAt: createdAt,
           };
-          providerThreads.set(providerThread.id, providerThread);
-          return providerThread;
-        });
+          providerThreads.set(existing.id, existing);
+          return existing;
+        }
+        const createdAt = yield* DateTime.now;
+        const nativeId = sessionInput.initialNativeThreadId ?? `pending:${ensureInput.threadId}`;
+        const providerThread: OrchestrationV2ProviderThread = {
+          id: idAllocator.derive.providerThread({
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            nativeThreadId: nativeId,
+            providerInstanceId: input.instanceId,
+          }),
+          driver: CODEX_CLOUD_DRIVER_KIND,
+          providerInstanceId: input.instanceId,
+          providerSessionId: sessionInput.providerSessionId,
+          appThreadId: ensureInput.threadId,
+          ownerNodeId: null,
+          nativeThreadRef: sessionInput.initialNativeThreadId
+            ? providerRef(sessionInput.initialNativeThreadId, "strong")
+            : null,
+          nativeConversationHeadRef: null,
+          status: sessionInput.initialNativeThreadId ? "idle" : "not_loaded",
+          firstRunOrdinal: null,
+          lastRunOrdinal: null,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt,
+          updatedAt: createdAt,
+        };
+        providerThreads.set(providerThread.id, providerThread);
+        return providerThread;
+      });
 
       const finishTurn = Effect.fnUntraced(function* (
         turn: ActiveCloudTurn,
@@ -483,7 +484,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         }
       });
 
-      const startTurn: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"] = Effect.fn(
+      const startTurn: ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"] = Effect.fn(
         "CodexCloudAdapterV2.startTurn",
       )(function* (turnInput) {
         const startedAt = yield* DateTime.now;
@@ -806,7 +807,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             cause: protocolError("Codex cloud threads cannot be forked."),
           });
         }),
-      } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
     }),
   });
 });

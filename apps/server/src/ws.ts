@@ -4334,7 +4334,8 @@ const layerWsRpc = (
               Effect.andThen(
                 threadHandoff.start({
                   ...input,
-                  destination: input.destination === "provider-cloud" ? "provider-cloud" : undefined,
+                  destination:
+                    input.destination === "provider-cloud" ? "provider-cloud" : undefined,
                 }),
               ),
             ),

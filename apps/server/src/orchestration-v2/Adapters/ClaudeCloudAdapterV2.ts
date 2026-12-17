@@ -305,7 +305,7 @@ export function signalClaudeCloudTurnComplete(threadId: string): boolean {
 }
 
 interface ActiveClaudeCloudTurn {
-  readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   child: ChildProcessSpawner.ChildProcessHandle | null;
   ptyProcess: PtyAdapter.PtyProcess | null;
@@ -354,7 +354,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
   const protocolError = (detail: string) =>
     new ProviderAdapter.ProviderAdapterProtocolError({ driver: CLAUDE_CLOUD_DRIVER_KIND, detail });
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: input.instanceId,
     driver: CLAUDE_CLOUD_DRIVER_KIND,
     getCapabilities: Effect.fn("ClaudeCloudAdapterV2.getCapabilities")(function () {
@@ -380,14 +380,14 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         lastError: null,
       };
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError | Cause.Done
       >();
       yield* Effect.addFinalizer(() => Queue.shutdown(events));
       const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
       const activeTurns = new Map<string, ActiveClaudeCloudTurn>();
 
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
 
       const providerRef = (nativeId: string, strength: "strong" | "weak") => ({
@@ -408,7 +408,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
       });
 
       const emitProviderCloudState = Effect.fnUntraced(function* (
-        turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
         update: {
           readonly taskId: string | null;
           readonly remoteUrl?: string | null;
@@ -436,44 +436,45 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         });
       });
 
-      const ensureThread: ProviderAdapter.ProviderAdapterV2SessionRuntime["ensureThread"] =
-        Effect.fn("ClaudeCloudAdapterV2.ensureThread")(function* (ensureInput) {
-          if (ensureInput.existingProviderThread !== undefined) {
-            const existing = {
-              ...ensureInput.existingProviderThread,
-              providerSessionId: sessionInput.providerSessionId,
-            };
-            providerThreads.set(existing.id, existing);
-            return existing;
-          }
-          const createdAt = yield* DateTime.now;
-          const nativeId = sessionInput.initialNativeThreadId ?? `pending:${ensureInput.threadId}`;
-          const providerThread: OrchestrationV2ProviderThread = {
-            id: idAllocator.derive.providerThread({
-              driver: CLAUDE_CLOUD_DRIVER_KIND,
-              nativeThreadId: nativeId,
-              providerInstanceId: input.instanceId,
-            }),
-            driver: CLAUDE_CLOUD_DRIVER_KIND,
-            providerInstanceId: input.instanceId,
+      const ensureThread: ProviderAdapter.ProviderAdapterSessionRuntime["ensureThread"] = Effect.fn(
+        "ClaudeCloudAdapterV2.ensureThread",
+      )(function* (ensureInput) {
+        if (ensureInput.existingProviderThread !== undefined) {
+          const existing = {
+            ...ensureInput.existingProviderThread,
             providerSessionId: sessionInput.providerSessionId,
-            appThreadId: ensureInput.threadId,
-            ownerNodeId: null,
-            nativeThreadRef: sessionInput.initialNativeThreadId
-              ? providerRef(sessionInput.initialNativeThreadId, "strong")
-              : null,
-            nativeConversationHeadRef: null,
-            status: sessionInput.initialNativeThreadId ? "idle" : "not_loaded",
-            firstRunOrdinal: null,
-            lastRunOrdinal: null,
-            handoffIds: [],
-            forkedFrom: null,
-            createdAt,
-            updatedAt: createdAt,
           };
-          providerThreads.set(providerThread.id, providerThread);
-          return providerThread;
-        });
+          providerThreads.set(existing.id, existing);
+          return existing;
+        }
+        const createdAt = yield* DateTime.now;
+        const nativeId = sessionInput.initialNativeThreadId ?? `pending:${ensureInput.threadId}`;
+        const providerThread: OrchestrationV2ProviderThread = {
+          id: idAllocator.derive.providerThread({
+            driver: CLAUDE_CLOUD_DRIVER_KIND,
+            nativeThreadId: nativeId,
+            providerInstanceId: input.instanceId,
+          }),
+          driver: CLAUDE_CLOUD_DRIVER_KIND,
+          providerInstanceId: input.instanceId,
+          providerSessionId: sessionInput.providerSessionId,
+          appThreadId: ensureInput.threadId,
+          ownerNodeId: null,
+          nativeThreadRef: sessionInput.initialNativeThreadId
+            ? providerRef(sessionInput.initialNativeThreadId, "strong")
+            : null,
+          nativeConversationHeadRef: null,
+          status: sessionInput.initialNativeThreadId ? "idle" : "not_loaded",
+          firstRunOrdinal: null,
+          lastRunOrdinal: null,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt,
+          updatedAt: createdAt,
+        };
+        providerThreads.set(providerThread.id, providerThread);
+        return providerThread;
+      });
 
       const runGit = Effect.fnUntraced(function* (gitCwd: string, args: ReadonlyArray<string>) {
         const spawnCommand = yield* resolveSpawnCommand("git", args, {
@@ -601,7 +602,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         });
       });
 
-      const startTurn: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"] = Effect.fn(
+      const startTurn: ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"] = Effect.fn(
         "ClaudeCloudAdapterV2.startTurn",
       )(function* (turnInput) {
         const startedAt = yield* DateTime.now;
@@ -1050,7 +1051,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             cause: protocolError("Claude cloud threads cannot be forked."),
           });
         }),
-      } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
     }),
   });
 });
