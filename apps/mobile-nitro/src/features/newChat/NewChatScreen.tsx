@@ -392,7 +392,13 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           ? {
               onPress: () =>
                 updateNewChat({
-                  workspaceMode: cloud ? "local" : worktree ? "cloud" : "worktree",
+                  workspaceMode: cloud
+                    ? "local"
+                    : worktree
+                      ? cloudProviderDriver !== undefined
+                        ? "cloud"
+                        : "local"
+                      : "worktree",
                   ...(cloud ? {} : { cloudProviderDriver }),
                 }),
             }

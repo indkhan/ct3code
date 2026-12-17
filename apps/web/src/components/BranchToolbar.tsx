@@ -587,14 +587,6 @@ const RunContextSelector = memo(function RunContextSelector({
                   <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
                 </span>
               </MenuRadioItem>
-              {cloudProviderOptions === undefined || cloudProviderOptions.length === 0 ? (
-                <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <CloudIcon className="size-3" />
-                    <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
-                  </span>
-                </MenuRadioItem>
-              ) : null}
               {previousWorktreeLabel ? (
                 <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
                   <PreviousWorktreeItemContent branch={previousWorktreeBranch} />

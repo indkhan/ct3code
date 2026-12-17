@@ -218,14 +218,6 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
               {resolveEnvModeLabel("worktree", m)}
             </span>
           </SelectItem>
-          {hasCloudProviders ? null : (
-            <SelectItem value="cloud">
-              <span className="inline-flex items-center gap-1.5">
-                <CloudIcon className="size-3" />
-                {resolveEnvModeLabel("cloud", m)}
-              </span>
-            </SelectItem>
-          )}
           {showPreviousWorktree && previousWorktreeLabel ? (
             <SelectItem value={PREVIOUS_WORKTREE_SELECT_VALUE}>
               <PreviousWorktreeItemContent branch={previousWorktreeBranch} />

@@ -87,7 +87,11 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import { nextCloudProviderDriver, providerCloudVendorLabel } from "../../lib/providerCloud";
+import {
+  defaultCloudProviderDriver,
+  nextCloudProviderDriver,
+  providerCloudVendorLabel,
+} from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -971,7 +975,8 @@ export function NewTaskDraftScreen(props: {
           flow.setWorkspaceMode(
             flow.workspaceMode === "local"
               ? "worktree"
-              : flow.workspaceMode === "worktree"
+              : flow.workspaceMode === "worktree" &&
+                  defaultCloudProviderDriver(flow.serverProviders) !== undefined
                 ? "cloud"
                 : "local",
           )
