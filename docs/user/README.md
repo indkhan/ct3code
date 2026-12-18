@@ -1,41 +1,43 @@
 ---
-# Publishes this page at t3.codes/docs.
 slug: index
 ---
 
-# T3 Code User Guide
+# CT3 Code User Guide
 
-Welcome to T3 Code. This guide explains how T3 Code works, what you need before starting, what to expect, and where to find documentation for every feature.
+> **Unofficial Fork Notice:** **CT3 Code** is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) (not affiliated with or endorsed by T3 Tools, Inc.), built to add first-class **native cloud coding agent support** (Claude Code Cloud, Codex Cloud, and Antigravity Cloud). Releases live at **[github.com/indkhan/ct3code/releases](https://github.com/indkhan/ct3code/releases)** and the project site is **[indkhan.github.io/ct3code](https://indkhan.github.io/ct3code)**.
 
-## How T3 Code works
+Welcome to CT3 Code. This guide explains how CT3 Code works, what you need before starting, what to expect, and where to find documentation for every feature.
 
-T3 Code is an open-source control plane for coding agents. It gives the coding agents already installed on your computer (or server) one fast, unified interface across **desktop**, **web** (`app.t3.codes` or local), and **mobile** (iOS and Android).
+## How CT3 Code works
 
-![Desktop, web, and phone clients connect to the T3 Code server on your host, which drives the coding agents installed there; agents talk directly to your provider](./images/how-it-works.svg)
+CT3 Code is an open-source control plane for local and cloud coding agents. It gives the coding agents already installed on your computer (or server)—and your providers' cloud coding agents—one fast, unified interface across **desktop**, **web**, and **mobile**.
+
+![Desktop, web, and phone clients connect to the server on your host, which drives the coding agents installed there; agents talk directly to your provider](./images/how-it-works.svg)
 
 ### Core concepts
 
-- **Host (Environment) vs. Clients**: A T3 Code **server** runs on the machine that holds your code and provider CLIs (your laptop, desktop, workstation, or VPS). Your desktop app, browser, and phone are **clients** connected to one or more environments.
-- **T3 Code is not a harness on its own**: It drives the agent harnesses you already have—Claude Code, Codex, Grok Build, Google Antigravity, OpenCode, Kiro, Pi, Muse Code, fx, or any [ACP](./providers-acp.md) agent. You can switch providers or models mid-thread and even let one agent delegate tasks to another.
+- **Host (Environment) vs. Clients**: A CT3 Code **server** runs on the machine that holds your code and provider CLIs (your laptop, desktop, workstation, or VPS). Your desktop app, browser, and phone are **clients** connected to one or more environments.
+- **Native cloud coding agents**: Start threads directly on **Codex Cloud**, **Claude Code Cloud**, or **Antigravity Cloud**, move an active local thread (including uncommitted work) to the cloud, monitor progress from CT3 Code, and bring finished branches back into local worktrees. See **[Provider cloud threads](./provider-cloud.md)**.
+- **CT3 Code is not a harness on its own**: It drives the agent harnesses you already have—Claude Code, Codex, Grok Build, Google Antigravity, OpenCode, Kiro, Pi, Muse Code, fx, or any [ACP](./providers-acp.md) agent. You can switch providers or models mid-thread and even let one agent delegate tasks to another.
 - **Projects**: A project points to a folder on an environment (a single Git repo, a [multi-repo folder](./multi-repo-projects.md), or a plain folder). You can also start scratch threads [without a project](./thread-sidebar.md#start-without-a-project).
-- **Threads & Worktrees**: Each task gets its own **thread**. Run a thread in the project's main checkout, or choose **New worktree** to give it an isolated Git branch and working directory so multiple agents can work in parallel without stepping on each other.
+- **Threads & Worktrees**: Each task gets its own **thread**. Run a thread in the project's main checkout, choose **New worktree** to give it an isolated Git branch and working directory, or pick **Cloud** to run on your provider's cloud.
 - **Permission modes**: Control per thread whether an agent asks before acting (**Supervised**), auto-approves file edits (**Auto-accept edits**), uses provider auto-review (**Auto**), or runs without prompts (**Full access**).
 
 ## Prerequisites and expectations
 
-- **Bring your own subscription or API keys**: T3 Code does not resell tokens. You need at least **one installed, authenticated provider** on the host machine before starting a thread (Codex via ChatGPT and Google Antigravity can install and sign in directly from T3 Code).
-- **Code stays on your machine**: Your code and prompts go directly from your host machine to your chosen provider—never through T3 Code servers. Opt-in [provider-cloud threads](./provider-cloud.md) run on your provider's cloud instead.
-- **Your host must stay awake**: Your phone and `app.t3.codes` are remote controls. If the host machine sleeps or shuts down, agents pause until it wakes. Use the [background service](./background-service.md) for always-on hosts.
-- **Git is optional but unlocks the best features**: Branching, isolated worktrees, turn diffs, and one-click PRs require a Git repository (and a signed-in host CLI or token for PRs/issues).
-- **No local-model focus**: T3 Code is designed for frontier coding agents (though OpenAI-compatible local endpoints like Ollama can be used for lightweight [text generation](./text-generation.md) like thread titles).
+- **Bring your own subscription or API keys**: CT3 Code does not resell tokens. You need at least **one installed, authenticated provider** on the host machine before starting a thread (Codex via ChatGPT and Google Antigravity can install and sign in directly from CT3 Code).
+- **Code stays on your machine (unless using cloud threads)**: Local code and prompts go directly from your host machine to your chosen provider. Opt-in [provider-cloud threads](./provider-cloud.md) push a snapshot branch to your remote and run on your provider's cloud instead.
+- **Your host must stay awake for local threads**: Your phone and remote web clients are remote controls. If the host machine sleeps or shuts down, local agents pause until it wakes. Use the [background service](./background-service.md) for always-on hosts, or run tasks in a [provider cloud thread](./provider-cloud.md).
+- **Git is optional but unlocks the best features**: Branching, isolated worktrees, turn diffs, cloud handoff, and one-click PRs require a Git repository (and a signed-in host CLI or token for PRs/issues).
+- **No local-model focus**: CT3 Code is designed for frontier coding agents (though OpenAI-compatible local endpoints like Ollama can be used for lightweight [text generation](./text-generation.md) like thread titles).
 - **Device vs. server settings**: Appearance, keybinding preferences, and saved PR views live per device; provider configs, thread rules, worktree cleanup, and scheduled tasks live on each server environment (with per-project overrides).
 
 ## Quickstart
 
-1. **Install T3 Code** on the machine where your agents will run ([Install T3 Code](./install.md)).
+1. **Install CT3 Code** on the machine where your agents will run ([Install CT3 Code](./install.md) / [github.com/indkhan/ct3code/releases](https://github.com/indkhan/ct3code/releases)).
 2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
-3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `t3 up` on the host or enable **T3 Connect** in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
+3. **Open or clone a project** and start a local or [cloud thread](./provider-cloud.md) ([Working with threads](./thread-sidebar.md)).
+4. **Optional — connect another computer or phone**: Run `t3 up` on the host ([Remote access](./remote-access.md)).
 
 ---
 
@@ -43,10 +45,11 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 
 ### Getting started
 
-- [Install T3 Code](./install.md) — Desktop app, `t3` CLI, mobile app, WSL, and provider setup.
+- [Install CT3 Code](./install.md) — Desktop app, `t3` CLI, WSL, and provider setup.
+- **[Provider cloud threads](./provider-cloud.md)** — Run threads on Codex Cloud, Claude Code Cloud, or Antigravity Cloud; move local work there and bring branches back.
 - [Welcome page](./welcome-page.md) — First-run setup and importing existing Claude, Codex, and Pi sessions.
-- [FAQ](./faq.md) — Common questions on pricing, subscriptions, privacy, limits, and troubleshooting.
-- [Threads from older T3 Code versions](./thread-migration.md) — V1 → V2 database migration and recovery backups.
+- [FAQ](./faq.md) — Common questions on this fork, pricing, subscriptions, privacy, limits, and troubleshooting.
+- [Threads from older versions](./thread-migration.md) — V1 → V2 database migration and recovery backups.
 
 ### Everyday workflow
 
@@ -65,7 +68,7 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 
 - [Built-in browser](./browser.md) — Preview tabs, profiles, viewports, element picker, annotations, recordings, and agent browser access.
 - [Import browser sessions](./browser-import.md) — Copying cookies from Chrome, Safari, Firefox, Zen, or Helium into the desktop preview browser.
-- [Use T3 Code as your default browser](./default-browser.md) — Opening links and HTML files in T3 Code on macOS.
+- [Use CT3 Code as your default browser](./default-browser.md) — Opening links and HTML files in CT3 Code on macOS.
 - [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, SSH device hosts, and Simlock pools.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [SnapShots](./snap-shot.md) — Desktop window capture with accessibility text attached to drafts.
@@ -113,12 +116,12 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 
 ### Operations, monitoring & admin
 
-- [Running T3 Code in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `t3 doctor`.
-- [Updating T3 Code](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
+- [Running CT3 Code in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `t3 doctor`.
+- [Updating CT3 Code](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
 - [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, and HTTP quota sources.
 - [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `t3 trace`.
 - [CLI reference (`t3`)](./cli.md) — Complete overview of `t3` subcommands.
 - [Product usage data and diagnostics](./telemetry.md) — Telemetry opt-outs, agent feedback, mobile diagnostics, and OTLP export.
-- [Triage an issue](./triage.md) — Letting an agent investigate a T3 Code bug and draft an issue.
+- [Triage an issue](./triage.md) — Letting an agent investigate a CT3 Code bug and draft an issue.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
 - [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

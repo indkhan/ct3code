@@ -1,6 +1,6 @@
-# Running T3 Code in the background
+# Running CT3 Code in the background
 
-Run T3 Code as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
+Run CT3 Code as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
 
 ## Manage the service
 
@@ -22,7 +22,7 @@ Install the `t3` CLI first ([Command line](./install.md#command-line)), then run
 
 ## Local network access
 
-New services bind to localhost only. Run `t3 up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `t3 up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. Hosted `app.t3.codes` always uses T3 Connect.
+New services bind to localhost only. Run `t3 up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `t3 up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. Hosted web apps always use T3 Connect.
 
 ## Configure the service environment
 
@@ -38,7 +38,7 @@ T3CODE_HOST=127.0.0.1
 
 ## Platform support
 
-- **Linux**: Requires systemd user services with lingering enabled so T3 Code starts at boot and survives logout.
+- **Linux**: Requires systemd user services with lingering enabled so CT3 Code starts at boot and survives logout.
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `t3` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`. That path stays the same across updates, so the grant carries over; a service installed by an older version moves to it on its next update and needs the grant once more.
 - **Windows**: Runs windowless via Task Scheduler (`t3code-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
@@ -56,7 +56,7 @@ It previews system changes, asks for confirmation and `sudo`, and optionally pro
 
 When the host is in trouble, the sidebar (or a pill at the bottom of the thread
 list on mobile) says so: **Low on memory** (this can happen before
-memory runs out), **Almost out of disk space** (where T3 Code keeps its data and
+memory runs out), **Almost out of disk space** (where CT3 Code keeps its data and
 worktrees), **Machine overloaded** (work waiting for a CPU), or **Disk I/O waits**
 (some tasks are waiting for disk reads or writes).
 A machine that is merely busy shows nothing. With several machines in trouble,
@@ -69,27 +69,27 @@ You can hide the notice until the problem clears, for an hour, or until tomorrow
 lasts only on that device, and a different problem always shows. A notice hidden
 until the problem clears also shows again if the problem comes back later, or if
 no device was connected to that machine for a while. The thread warning icons
-stay. A machine running an older T3
-Code can't tell when a problem clears, so there only the timed choices are
+stay. A machine running an older version
+can't tell when a problem clears, so there only the timed choices are
 offered and a swipe hides the pill for an hour.
 
 ## Troubleshooting
 
 Run `t3 service status` on the host to see the log path and health checks:
 
-| Status                                 | Fix                                                                                                                                             |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `linger-disabled`                      | Run `sudo loginctl enable-linger "$(id -un)"` (or `ssh -t your-server '...'`), then retry setup as your normal user. Never run T3 Code as root. |
-| `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                           |
-| `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                |
-| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status t3code.service`, then run `t3 service install`.                                                      |
-| `restart-pending`                      | Run `t3 service restart` to switch to the newly installed version.                                                                              |
+| Status                                 | Fix                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `linger-disabled`                      | Run `sudo loginctl enable-linger "$(id -un)"` (or `ssh -t your-server '...'`), then retry setup as your normal user. Never run CT3 Code as root. |
+| `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                            |
+| `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                 |
+| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status t3code.service`, then run `t3 service install`.                                                       |
+| `restart-pending`                      | Run `t3 service restart` to switch to the newly installed version.                                                                               |
 
 For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshooting.md).
 
 ## Reclaim database space
 
-T3 Code automatically prunes old internal history while keeping conversations. Older databases that still hold freed space show a **Reclaim** button in **Settings → Maintenance** when at least 1 GiB is reclaimable (pauses the server/agents during repair).
+CT3 Code automatically prunes old internal history while keeping conversations. Older databases that still hold freed space show a **Reclaim** button in **Settings → Maintenance** when at least 1 GiB is reclaimable (pauses the server/agents during repair).
 
 For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
 

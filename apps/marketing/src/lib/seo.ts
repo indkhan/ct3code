@@ -1,41 +1,35 @@
-import { ANDROID_PLAY_STORE_URL, GITHUB_REPOSITORY_URL, IOS_APP_STORE_URL } from "./site";
+import { GITHUB_REPOSITORY_URL, SITE_ORIGIN, withBase } from "./site";
 
-export const SITE_ORIGIN = "https://t3.codes";
-export const SITE_NAME = "T3 Code";
-export const SITE_TAGLINE = "The open-source control plane for coding agents";
+export const SITE_NAME = "CT3 Code";
+export const SITE_TAGLINE =
+  "Unofficial fork of T3 Code with native cloud providers for coding agents";
 
-// The canonical set of official properties. Search engines and AI answer engines read `sameAs`
-// to tie an entity to its real homes, which is the signal a look-alike domain cannot copy.
-export const OFFICIAL_PROFILES = [
-  GITHUB_REPOSITORY_URL,
-  IOS_APP_STORE_URL,
-  ANDROID_PLAY_STORE_URL,
-  "https://discord.gg/jn4EGJjrvv",
-] as const;
+export const OFFICIAL_PROFILES = [GITHUB_REPOSITORY_URL] as const;
 
 export type JsonLd = Record<string, unknown>;
 
-const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
-const WEBSITE_ID = `${SITE_ORIGIN}/#website`;
-const SOFTWARE_ID = `${SITE_ORIGIN}/#software`;
+export const absoluteUrl = (pathname: string): string =>
+  new URL(withBase(pathname), SITE_ORIGIN).href;
 
-export const absoluteUrl = (pathname: string): string => new URL(pathname, SITE_ORIGIN).href;
+const HOME_URL = absoluteUrl("/");
+const AUTHOR_ID = `${HOME_URL}#author`;
+const WEBSITE_ID = `${HOME_URL}#website`;
+const SOFTWARE_ID = `${HOME_URL}#software`;
 
 export const organizationJsonLd = (): JsonLd => ({
-  "@type": "Organization",
-  "@id": ORGANIZATION_ID,
-  name: "T3 Tools Inc",
-  url: SITE_ORIGIN,
-  logo: absoluteUrl("/apple-touch-icon.png"),
-  sameAs: ["https://github.com/pingdotgg"],
+  "@type": "Person",
+  "@id": AUTHOR_ID,
+  name: "indkhan",
+  url: "https://github.com/indkhan",
+  sameAs: ["https://github.com/indkhan"],
 });
 
 export const websiteJsonLd = (): JsonLd => ({
   "@type": "WebSite",
   "@id": WEBSITE_ID,
   name: SITE_NAME,
-  url: SITE_ORIGIN,
-  publisher: { "@id": ORGANIZATION_ID },
+  url: HOME_URL,
+  publisher: { "@id": AUTHOR_ID },
 });
 
 export const softwareJsonLd = (description: string): JsonLd => ({
@@ -43,14 +37,14 @@ export const softwareJsonLd = (description: string): JsonLd => ({
   "@id": SOFTWARE_ID,
   name: SITE_NAME,
   description,
-  url: SITE_ORIGIN,
+  url: HOME_URL,
   downloadUrl: absoluteUrl("/download"),
   applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS, Windows, Linux, iOS, Android",
+  operatingSystem: "macOS, Windows, Linux",
   license: "https://opensource.org/license/mit",
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  publisher: { "@id": ORGANIZATION_ID },
+  author: { "@id": AUTHOR_ID },
   sameAs: [...OFFICIAL_PROFILES],
 });
 

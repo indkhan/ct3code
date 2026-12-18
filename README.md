@@ -1,94 +1,85 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+<h1 align="center">CT3 Code</h1>
 
-<h1 align="center">T3 Code</h1>
-
-<p align="center">The open-source control plane for coding agents.</p>
+<p align="center">Unofficial fork of T3 Code with native cloud coding agent support (Claude Code Cloud, Codex Cloud, and Antigravity Cloud).</p>
 
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
+  <a href="https://github.com/indkhan/ct3code/releases"><strong>Releases</strong></a> ·
+  <a href="https://indkhan.github.io/ct3code"><strong>Website</strong></a> ·
+  <a href="./docs/user/provider-cloud.md">Cloud Agents</a> ·
+  <a href="./docs/README.md">Docs</a>
 </p>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+> **Unofficial Fork Notice:** **CT3 Code** is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) maintained by [`indkhan`](https://github.com/indkhan/ct3code). It is **not** affiliated with, endorsed by, or maintained by T3 Tools, Inc. See [TRADEMARK.md](./TRADEMARK.md) for T3 Tools, Inc.'s trademark policy.
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+CT3 Code runs coding agents on your machine **and** in your providers' clouds from one fast interface. Start a thread locally at your desk, hand off a running task (with uncommitted edits) to the cloud, monitor progress from CT3 Code without opening separate provider web apps, and bring the resulting branch straight back to a local worktree.
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+It supports **Claude Code** (local & cloud), **Codex** (local & cloud), **Antigravity** (local & remote/cloud), OpenCode, Grok Build, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
+
+## Why this fork exists
+
+Upstream T3 Code focuses primarily on running local agent CLIs on your host machine. **CT3 Code** builds on that MIT-licensed foundation to add **first-class native cloud coding agent support** right alongside your local agents:
+
+- **Start directly in the cloud**: Pick **Cloud** in the workspace selector under the composer and choose **Codex**, **Claude Code**, or **Antigravity** to launch a cloud session from a pushed snapshot of your checkout.
+- **Hand off running local work**: Move an active local thread (including uncommitted work and conversation summary) to **Claude Code Cloud**, **Codex Cloud**, or **Antigravity Cloud** from the thread's Git panel.
+- **Monitor & bring back in one place**: Follow cloud runs inside CT3 Code, fetch completed cloud branches back into local worktrees with **Bring back**, or open a pull request directly—without juggling separate provider web apps.
+
+See the **[Provider Cloud Threads guide](./docs/user/provider-cloud.md)** for full details on what each cloud provider supports, `.env` forwarding, and cloud subagent delegation.
+
+## Releases & Website
+
+- **Desktop & CLI Releases:** Published exclusively on **[github.com/indkhan/ct3code/releases](https://github.com/indkhan/ct3code/releases)** (not upstream `pingdotgg/t3code`).
+- **Project Website:** **[indkhan.github.io/ct3code](https://indkhan.github.io/ct3code)**
+
+> **Note:** Upstream channels (`t3.codes`, `t3.codes/install.sh`, `t3.codes/download`, `brew install --cask t3-code`, `winget install T3Tools.T3Code`, `npx t3@latest`, the T3 Code App Store / Google Play apps, and `pingdotgg/t3code/releases`) distribute **upstream T3 Code**, not CT3 Code.
 
 ## What you get
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
+- **Native cloud coding agents.** Start, monitor, hand off local threads (including uncommitted changes), and bring back branches from **Claude Code Cloud**, **Codex Cloud**, and **Antigravity Cloud** directly inside CT3 Code ([Provider cloud threads](./docs/user/provider-cloud.md)).
+- **Your subscriptions.** CT3 Code does not resell tokens. It drives the local and cloud agent accounts you are already signed in to.
+- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex, or delegate subagents locally or to the cloud.
+- **Desktop, web, and remote ready.** Run agents on your machine or a headless host and connect over your local network or Tailscale ([Remote access](./docs/user/remote-access.md)).
 - **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Fast.** Performance is a core priority inherited from the upstream architecture.
+- **Open.** Source code is MIT licensed under the terms of [LICENSE](./LICENSE) and [TRADEMARK.md](./TRADEMARK.md).
 
 ## Install
 
-### Desktop app
+### Desktop app & CLI releases
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+Download the latest **CT3 Code** desktop installers (macOS, Windows, Linux) and standalone CLI archives from **[github.com/indkhan/ct3code/releases](https://github.com/indkhan/ct3code/releases)** or via **[indkhan.github.io/ct3code](https://indkhan.github.io/ct3code)**.
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+> Do not use upstream `t3.codes` installers or upstream package-manager formulas (`brew install --cask t3-code`, `winget install T3Tools.T3Code`, `npx t3@latest`) if you want CT3 Code—those install upstream T3 Code.
 
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+### Build from source
 
-### Command line
-
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+Build CT3 Code directly from this repository using `vp` (see the [development runbook](./docs/operations/00_development.md#first-checkout) for prerequisites):
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+git clone https://github.com/indkhan/ct3code.git
+cd ct3code
+vp i
+vp run dev
 ```
 
-On Windows, in PowerShell:
+For desktop installers from source:
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+```bash
+vp run dist:desktop:dmg     # macOS
+vp run dist:desktop:linux   # Linux
+vp run dist:desktop:win     # Windows
 ```
-
-To try it once without an install, run `npx t3@latest`.
-
-### Phone
-
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
 
 ### Sign in to an agent
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
+CT3 Code needs at least one agent installed and signed in on your machine (or connected cloud provider account). For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`, or sign in to [Antigravity](./docs/user/providers-antigravity.md).
 
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+[Provider setup](./docs/user/install.md#providers) has the steps for each agent, and [Provider cloud threads](./docs/user/provider-cloud.md) covers cloud execution setup.
 
 ## Documentation
 
+- **[Provider cloud threads (Claude, Codex, Antigravity)](./docs/user/provider-cloud.md)**
 - [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
+- [Remote access from another machine or phone](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control](./docs/user/source-control.md)
 - [Connect outside agents over MCP](./docs/user/outside-agents.md)
@@ -98,26 +89,16 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 
 ## Contributing
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
+- Report CT3 Code issues and feature requests on [GitHub Issues](https://github.com/indkhan/ct3code/issues).
 - Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
 
 ## License
 
 The source code in this repository is licensed under the [MIT License](./LICENSE).
 
-## Trademarks and forks
+## Attribution & Trademarks
 
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
+**CT3 Code** is an unofficial fork based on the open-source [T3 Code](https://github.com/pingdotgg/t3code) project by T3 Tools, Inc. CT3 Code is not affiliated with, endorsed by, or sponsored by T3 Tools, Inc.
 
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code**, **T3 Connect**, and **T3 Tools** names, wordmarks, logos, and application icons. If you fork or redistribute this repository, you must follow [TRADEMARK.md](./TRADEMARK.md).

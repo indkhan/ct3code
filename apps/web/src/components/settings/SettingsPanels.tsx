@@ -42,7 +42,14 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
+import {
+  APP_VERSION,
+  HOSTED_APP_CHANNEL,
+  HOSTED_APP_CHANNEL_LABEL,
+  PROJECT_REPOSITORY_URL,
+  PROJECT_WEBSITE_URL,
+  UPSTREAM_REPOSITORY_URL,
+} from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
@@ -2656,6 +2663,52 @@ export function AboutSettingsPanel() {
           </>
         )}
         <MobileAppSettingsRow />
+        <SettingsRow
+          title={gt`About CT3 Code`}
+          description={
+            <T>
+              CT3 Code is an unofficial fork of T3 Code (
+              <a
+                href={UPSTREAM_REPOSITORY_URL}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                pingdotgg/t3code
+              </a>
+              ) maintained by indkhan with native cloud provider support. Releases are published on{" "}
+              <a
+                href={`${PROJECT_REPOSITORY_URL}/releases`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                indkhan/ct3code
+              </a>
+              .
+            </T>
+          }
+          control={
+            <div className="flex items-center gap-2">
+              <Button
+                render={<a href={PROJECT_WEBSITE_URL} target="_blank" rel="noreferrer noopener" />}
+                size="sm"
+                variant="outline"
+              >
+                <T>Website</T>
+              </Button>
+              <Button
+                render={
+                  <a href={PROJECT_REPOSITORY_URL} target="_blank" rel="noreferrer noopener" />
+                }
+                size="sm"
+                variant="outline"
+              >
+                <T>GitHub</T>
+              </Button>
+            </div>
+          }
+        />
         {primaryEnvironmentId === null ? null : (
           <SettingsRow
             {...setting("welcome-page")}
@@ -2679,7 +2732,7 @@ export function AboutSettingsPanel() {
           {...setting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
+              ? gt`How we handle your data, including the pseudonymous product usage data CT3 Code collects.`
               : gt`How we handle your data. ${{ telemetryOff }}`
           }
           control={
@@ -2694,7 +2747,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+          description={gt`Notices for dependencies, assets, and optional tools used by CT3 Code.`}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

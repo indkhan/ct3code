@@ -1,4 +1,6 @@
 ---
+import { withBase } from "../lib/site";
+
 interface Props {
   image: string;
   alt: string;
@@ -7,7 +9,7 @@ interface Props {
 }
 
 const { image, alt, sizes, eager = false } = Astro.props;
-const base = `/95/t3-code-concepts/${image}`;
+const base = withBase(`/95/t3-code-concepts/${image}`);
 ---
 
 <img

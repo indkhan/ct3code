@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 
+import { GITHUB_REPOSITORY_URL } from "../../lib/site";
 import { absoluteUrl } from "../../lib/seo";
 
 // RFC 9116 requires an Expires date. Deriving it from the build keeps the file valid as long as
@@ -8,7 +9,7 @@ const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 export const GET: APIRoute = () => {
   const body = [
-    "Contact: mailto:security@t3.codes",
+    `Contact: ${GITHUB_REPOSITORY_URL}/security/advisories/new`,
     `Policy: ${absoluteUrl("/security-policy")}`,
     `Canonical: ${absoluteUrl("/.well-known/security.txt")}`,
     "Preferred-Languages: en",

@@ -8,9 +8,12 @@ import { LOCALES } from "./src/i18n/locales.ts";
 // file tracking does not use this client.
 delete process.env.VP_RUN_NODE_CLIENT_PATH;
 
+const rawBase = process.env.ASTRO_BASE ?? "/ct3code";
+const base = rawBase === "/" ? "/" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
+
 export default defineConfig({
-  site: "https://t3.codes",
-  // Vercel 308s `/path/` to `/path` (see vercel.ts), so every internal link and canonical uses one form.
+  site: "https://indkhan.github.io",
+  base,
   trailingSlash: "never",
   // English stays unprefixed at `/`; see src/i18n/locales.ts for each locale's URL segment.
   i18n: {

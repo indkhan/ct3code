@@ -1,38 +1,42 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { withBase } from "../lib/site";
 
 const documents = [
   {
     number: "01",
     title: "Privacy Policy",
-    description: "How T3 Code handles information, connected services, and your privacy choices.",
-    href: "/privacy-policy",
+    description: "How CT3 Code and this GitHub Pages site handle data and connected providers.",
+    href: withBase("/privacy-policy"),
   },
   {
     number: "02",
     title: "Terms of Service",
-    description: "The terms that govern your use of T3 Code and T3 Tools-operated services.",
-    href: "/terms-of-service",
+    description: "Open-source MIT license, fork disclaimer, and terms for using CT3 Code.",
+    href: withBase("/terms-of-service"),
   },
   {
     number: "03",
     title: "Security Policy",
-    description: "Our security practices, responsible disclosure process, and shared responsibilities.",
-    href: "/security-policy",
+    description: "How to report security issues in CT3 Code and protect connected accounts.",
+    href: withBase("/security-policy"),
   },
 ] as const;
 ---
 
 <Layout
-  title="Legal | T3 Code"
-  description="Privacy, terms, and security documents for T3 Code."
+  title="Legal | CT3 Code"
+  description="Privacy, terms, and security documents for CT3 Code."
   pageClass="legal-document-page"
 >
   <div class="legal-index">
     <header class="legal-index-hero">
-      <p class="eyebrow">T3 Tools, Inc. / Legal</p>
+      <p class="eyebrow">CT3 Code · Unofficial Fork / Legal</p>
       <h1>Legal</h1>
-      <p>Policies and terms for T3 Code, collected in one place.</p>
+      <p>
+        Policies, open-source terms, and trademark notices for CT3 Code — an unofficial community
+        fork of T3 Code by indkhan.
+      </p>
     </header>
 
     <nav class="document-list" aria-label="Legal documents">

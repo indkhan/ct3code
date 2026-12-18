@@ -1,4 +1,6 @@
-const REPO = "pingdotgg/t3code";
+import { GITHUB_REPOSITORY, SITE_ORIGIN } from "./site";
+
+const REPO = GITHUB_REPOSITORY;
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 export const NIGHTLY_RELEASES_URL = `${RELEASES_URL}?q=nightly&expanded=true`;
@@ -10,7 +12,7 @@ const LIST_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`
 export type ReleaseChannel = "stable" | "nightly";
 
 export function withChannel(href: string, channel: ReleaseChannel): string {
-  const url = new URL(href, "https://t3.codes");
+  const url = new URL(href, SITE_ORIGIN);
   if (channel === "nightly") url.searchParams.set("channel", "nightly");
   else url.searchParams.delete("channel");
   return `${url.pathname}${url.search}${url.hash}`;
@@ -29,7 +31,7 @@ export interface Release {
 }
 
 function cacheKey(channel: ReleaseChannel) {
-  return `t3code-${channel}-release`;
+  return `ct3code-${channel}-release`;
 }
 
 async function fetchJson<T>(url: string): Promise<T> {

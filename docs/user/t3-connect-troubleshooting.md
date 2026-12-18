@@ -59,9 +59,9 @@ The issue is on the client device's network:
 
 T3 Connect uses short-lived signed proofs. Enable automatic date and time on both the host and client device, then retry.
 
-## The host runs an older T3 Code
+## The host runs an older version
 
-Update T3 Code on the host machine ([Updating T3 Code](./updating.md)).
+Update CT3 Code on the host machine ([Updating CT3 Code](./updating.md)).
 
 ## T3 Connect returned an error
 
@@ -69,15 +69,15 @@ Update T3 Code on the host machine ([Updating T3 Code](./updating.md)).
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `environment_link_limit_exceeded` / tunnel limit | Deregister an unused host or link a paid T3 Chat account, then restart the host.                                              |
 | `auth_invalid` / `invalid_bearer`                | Run `t3 connect login` (or `t3 connect logout && t3 connect`), then restart the server.                                       |
-| Expired or invalid link proof                    | Sync system clock, update T3 Code, and restart.                                                                               |
+| Expired or invalid link proof                    | Sync system clock, update CT3 Code, and restart.                                                                              |
 | HTTP 403 (unrecognized)                          | If device approval is on, update the client and approve it; otherwise check proxies/firewalls and save any Cloudflare Ray ID. |
 | HTTP 408, 429, or 5xx                            | Temporary—wait a few minutes for automatic retry.                                                                             |
 
-After fixing a permanent error, restart the host (`t3 service restart` or restart `t3 serve`). If T3 Code stops when SSH disconnects, see [background-service troubleshooting](./background-service.md#troubleshooting).
+After fixing a permanent error, restart the host (`t3 service restart` or restart `t3 serve`). If CT3 Code stops when SSH disconnects, see [background-service troubleshooting](./background-service.md#troubleshooting).
 
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/pingdotgg/t3code/issues) with:
+Open an issue on [GitHub](https://github.com/indkhan/ct3code/issues) with:
 
 - **Copy diagnostics** from the environment's **Details**
 - Output of `t3 connect status` on the host

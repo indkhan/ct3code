@@ -1,4 +1,45 @@
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M0 10C0 4.47715 4.47715 0 10 0H118C123.523 0 128 4.47715 128 10V118C128 123.523 123.523 128 118 128H10C4.47715 128 0 123.523 0 118V10Z" fill="black"/>
-<path d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z" fill="white"/>
+  <defs>
+    <linearGradient id="bg" x1="16" y1="6" x2="112" y2="124" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#070A12"/>
+      <stop offset="0.55" stop-color="#0B1221"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+    <radialGradient id="cloudGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(98 22) rotate(135) scale(86 68)">
+      <stop stop-color="#38BDF8" stop-opacity="0.34"/>
+      <stop offset="0.45" stop-color="#6366F1" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lowerGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(26 112) rotate(-35) scale(64 44)">
+      <stop stop-color="#0EA5E9" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#070A12" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BAE6FD" stop-opacity="0.36"/>
+      <stop offset="0.5" stop-color="#94A3B8" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#38BDF8" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="cFill" x1="30" y1="40" x2="30" y2="88" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7DD3FC"/>
+      <stop offset="0.5" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="t3Fill" x1="80" y1="41" x2="80" y2="88" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="0.65" stop-color="#F8FAFC"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect width="128" height="128" rx="28"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="128" height="128" fill="url(#bg)"/>
+    <rect width="128" height="128" fill="url(#cloudGlow)"/>
+    <rect width="128" height="128" fill="url(#lowerGlow)"/>
+    <path d="M62 24C67 16 78 12 88 15C95 9 107 10 114 17C121 18 127 23 130 30V0H54C56 9 59 18 62 24Z" fill="#38BDF8" fill-opacity="0.06"/>
+    <path d="M44.8 45.12A20.4 22.95 0 1 0 44.8 82.72L39.35 75.67A10.9 14.35 0 1 1 39.35 52.17Z" fill="url(#cFill)"/>
+    <path d="M58.8 86.04V50.14H48.6V41.8H79.0V50.14H68.8V86.04H58.8ZM96.96 86.8C93.89 86.8 90.83 86.4 87.8 85.6C84.77 84.75 82.2 83.58 80.09 82.06L84.07 74.22C85.76 75.44 87.71 76.41 89.95 77.13C92.18 77.85 94.43 78.2 96.71 78.2C99.28 78.2 101.3 77.7 102.78 76.69C104.25 75.68 104.99 74.28 104.99 72.52C104.99 70.83 104.34 69.5 103.03 68.53C101.72 67.56 99.62 67.08 96.71 67.08H92.03V60.32L104.36 46.35L105.49 50.02H82.3V41.8H113.27V48.44L101.01 62.4L95.83 59.43H98.8C104.23 59.43 108.34 60.65 111.12 63.1C113.9 65.54 115.29 68.68 115.29 72.52C115.29 75 114.64 77.34 113.33 79.53C112.03 81.68 110.02 83.43 107.33 84.78C104.63 86.12 101.18 86.8 96.96 86.8Z" fill="url(#t3Fill)"/>
+    <rect x="1.25" y="1.25" width="125.5" height="125.5" rx="26.75" stroke="url(#rim)" stroke-width="2.5"/>
+  </g>
 </svg>
