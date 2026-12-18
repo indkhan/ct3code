@@ -1,9 +1,12 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Migrator from "effect/sql/Migrator";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as Option from "effect/Option";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 import {
@@ -462,20 +465,51 @@ const migrationEntries = [
     "ProjectSettledThreadsIndex",
     () => import("./Migrations/160_ProjectSettledThreadsIndex.ts"),
   ],
-  [161, "ProviderCloudThreadsIndex", () => import("./Migrations/161_ProviderCloudThreadsIndex.ts")],
+  [
+    161,
+    "TimelineHistoryReadIndexes",
+    () => import("./Migrations/161_TimelineHistoryReadIndexes.ts"),
+  ],
+  [162, "ProviderCloudThreadsIndex", () => import("./Migrations/162_ProviderCloudThreadsIndex.ts")],
 ] as const;
 
-// Fork builds once recorded the cloud index as 145, which upstream later took for another index.
+// Fork builds once recorded the cloud index as 145 or 161, which upstream later took for other indexes.
 const isLegacyCloudIndexRow = (row: { readonly id: number; readonly name: string }) =>
-  row.id === 145 && row.name === "ProviderCloudThreadsIndex";
+  (row.id === 145 || row.id === 161) && row.name === "ProviderCloudThreadsIndex";
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
-// Each of these scans or rewrites every turn item, event, or message: 139 took 38s on a 10 GB
-// database while the rest took milliseconds. Startup screens warn before these, so tag new ones.
+// Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
-  60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149,
+  60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149, 153,
+  161,
 ]);
+
+// On cold APFS files, skipping overflow pages defeats read-ahead during the item and event scans.
+// Read sequentially alongside SQLite. Closing a second descriptor in this process would release
+// SQLite's POSIX locks, so a scoped child does the read and discards the bytes.
+const prefetchMigrationPages = Effect.fn("prefetchMigrationPages")(function* () {
+  if ((yield* HostProcess.Platform) !== "darwin") return;
+  const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+  if (Option.isNone(spawner)) return;
+  const sql = yield* SqlClient.SqlClient;
+  const [db] = yield* sql<{ file: string; bytes: number }>`
+    SELECT file, page_count * page_size AS bytes
+    FROM pragma_database_list, pragma_page_count, pragma_page_size
+    WHERE name = 'main'
+  `;
+  const MiB = 1024 * 1024;
+  if (!db?.file || db.bytes < 128 * MiB) return;
+  const totalMemory = yield* HostProcess.TotalMemoryBytes;
+  const blocks = Math.floor(totalMemory() / 2 / MiB);
+  yield* spawner.value.spawn(
+    ChildProcess.make("/bin/dd", [`if=${db.file}`, "of=/dev/null", "bs=1m", `count=${blocks}`], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }),
+  );
+}, Effect.ignore);
 
 const makeMigrationLoader = (throughId?: number): Migrator.Loader<never> =>
   Effect.succeed(
@@ -525,7 +559,12 @@ export function checkMigrationHistory(
       };
     }
   }
-  return { history, latest, preview: history !== recorded };
+  return {
+    history,
+    latest,
+    preview: history !== recorded,
+    hasLegacyCloudIndex: recorded.length !== recordedRows.length,
+  };
 }
 
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
@@ -533,7 +572,7 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
-  if (tables.length === 0) return { latest: 0, preview: false };
+  if (tables.length === 0) return { latest: 0, preview: false, hasLegacyCloudIndex: false };
   const recorded = yield* sql<MigrationRow>`
     SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
   `;
@@ -550,7 +589,11 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
       "Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name.",
     ).pipe(Effect.annotateLogs({ divergent }));
   }
-  return { latest: result.latest, preview: result.preview };
+  return {
+    latest: result.latest,
+    preview: result.preview,
+    hasLegacyCloudIndex: result.hasLegacyCloudIndex,
+  };
 });
 
 export const isDatabaseBusy = (cause: unknown) =>
@@ -586,15 +629,19 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
-  const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
+  const {
+    latest: latestRecordedId,
+    preview,
+    hasLegacyCloudIndex,
+  } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
   if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   }
-  if (latestRecordedId > 0) {
+  if (hasLegacyCloudIndex) {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      DELETE FROM effect_sql_migrations WHERE migration_id = 145 AND name = 'ProviderCloudThreadsIndex'
+      DELETE FROM effect_sql_migrations WHERE migration_id IN (145, 161) AND name = 'ProviderCloudThreadsIndex'
     `;
   }
   const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
@@ -606,6 +653,9 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   // restart then resumes after the last finished migration instead of rolling all of them back.
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
   yield* Effect.gen(function* () {
+    if (latestRecordedId > 0 && pending.some(([id]) => id === 139 || id === 149 || id === 153)) {
+      yield* prefetchMigrationPages();
+    }
     for (const [index, [id, name]] of pending.entries()) {
       const step = {
         current: index + 1,
@@ -626,6 +676,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
       executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
     }
   }).pipe(
+    Effect.scoped,
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
