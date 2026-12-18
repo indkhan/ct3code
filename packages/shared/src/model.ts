@@ -1,4 +1,5 @@
 import {
+  canonicalProviderDriver,
   type CustomModelSetting,
   MODEL_SLUG_ALIASES_BY_PROVIDER,
   ModelCapabilities,
@@ -413,7 +414,10 @@ export function normalizeModelSlug(
     return null;
   }
 
-  const aliases = MODEL_SLUG_ALIASES_BY_PROVIDER[provider] ?? {};
+  const aliases =
+    MODEL_SLUG_ALIASES_BY_PROVIDER[provider] ??
+    MODEL_SLUG_ALIASES_BY_PROVIDER[canonicalProviderDriver(provider)] ??
+    {};
   const aliased = Object.prototype.hasOwnProperty.call(aliases, trimmed)
     ? aliases[trimmed]
     : undefined;

@@ -43,6 +43,7 @@ import {
 } from "./composerDrafts.ts";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { readPreferences, savePreferences } from "./preferences.ts";
+import { defaultCloudProviderDriver } from "../features/modelPicker/providerCloud.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { takeReviewComments } from "./reviewComments.ts";
@@ -353,9 +354,7 @@ export async function startNewChat(input: {
   const workspaceMode = canWorktree
     ? (draft.workspaceMode ?? defaultWorkspaceMode(config, project))
     : "local";
-  const cloudProviderDriver = draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud");
-  const envFilter: ModelOptionsEnvFilter =
-    workspaceMode === "cloud" ? { workspaceMode, cloudProviderDriver } : { workspaceMode };
+  const envFilter: ModelOptionsEnvFilter = { workspaceMode };
   const cloudOptions =
     workspaceMode === "cloud" ? buildModelOptions(config, null, project.id, envFilter) : null;
   const settingsModel = settings.modelSelection ?? null;
@@ -367,6 +366,15 @@ export async function startNewChat(input: {
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }
+  const selectedProvider = config?.providers.find(
+    (provider) => provider.instanceId === modelSelection.instanceId,
+  );
+  const cloudProviderDriver =
+    (selectedProvider?.executionLocation === "provider-cloud"
+      ? selectedProvider.driver
+      : undefined) ??
+    draft.cloudProviderDriver ??
+    defaultCloudProviderDriver(config?.providers ?? []);
   const runtimeMode =
     settings.runtimeMode !== undefined &&
     managedRuntimeModeDenial(config?.managedPolicy, settings.runtimeMode) === undefined
@@ -400,7 +408,9 @@ export async function startNewChat(input: {
     projectTitle: project.title,
     projectCwd: project.workspaceRoot,
     workspaceMode,
-    ...(workspaceMode === "cloud" ? { cloudProviderDriver } : {}),
+    ...(workspaceMode === "cloud" && cloudProviderDriver !== undefined
+      ? { cloudProviderDriver }
+      : {}),
     branch,
     startFromOrigin,
     ...(workspaceMode === "worktree" && draft.repositories !== null

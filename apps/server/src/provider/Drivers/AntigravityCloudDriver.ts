@@ -1,6 +1,7 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   AntigravitySettings,
+  defaultInstanceIdForDriver,
   TextGenerationError,
   type ServerProvider,
   type ServerProviderModel,
@@ -50,6 +51,7 @@ import {
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ServerConfig from "../../config.ts";
+import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 
 const decodeAntigravitySettings = Schema.decodeSync(AntigravitySettings);
 
@@ -102,6 +104,7 @@ export const AntigravityCloudDriver: ProviderDriver<
     const path = yield* Path.Path;
     const modelCatalog = yield* ModelCatalog.ModelCatalog;
     const installation = yield* AntigravityInstallation.AntigravityInstallation;
+    const serverConfig = yield* ServerConfig.ServerConfig;
     const homeDirectory = yield* HostProcess.HomeDirectory;
     const hostEnvironment = yield* HostProcess.Environment;
     const platform = yield* HostProcess.Platform;
@@ -135,6 +138,22 @@ export const AntigravityCloudDriver: ProviderDriver<
     const cloudModels = Effect.fnUntraced(function* (): Effect.fn.Return<
       ReadonlyArray<ServerProviderModel>
     > {
+      const parentCachePath = yield* resolveProviderStatusCachePath({
+        cacheDir: serverConfig.providerStatusCacheDir,
+        instanceId: defaultInstanceIdForDriver(ANTIGRAVITY_CLOUD_PARENT_DRIVER),
+      }).pipe(Effect.provideService(Path.Path, path));
+      const parentCached = yield* readProviderStatusCache(parentCachePath).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+      );
+      if (
+        parentCached?.driver === ANTIGRAVITY_CLOUD_PARENT_DRIVER &&
+        parentCached.models.length > 0
+      ) {
+        return parentCached.models.map((model) => ({
+          ...model,
+          supportsTextGeneration: false,
+        }));
+      }
       const catalog = yield* modelCatalog.current(ANTIGRAVITY_CLOUD_PARENT_DRIVER);
       if (catalog === undefined || catalog.models.length === 0) return [FALLBACK_MODEL];
       return catalog.models.map((entry) => ({
@@ -174,7 +193,8 @@ export const AntigravityCloudDriver: ProviderDriver<
         probe: {
           installed: input.installed,
           version: input.version,
-          status: !input.installed ? "error" : input.signedIn ? "ready" : "warning",
+          // Sign-in is only known to the remote session, so an installed CLI must stay selectable.
+          status: input.installed ? "ready" : "error",
           auth: {
             status: input.signedIn ? "authenticated" : "unknown",
             type: config.authMethod,

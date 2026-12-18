@@ -15237,15 +15237,15 @@
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "5daac68bc7948e12": [
-    "Live progress is in the terminal panel. T3 Code is watching ",
+  "750588b54f018c44": [
+    "Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " for a pushed result, or choose Refresh / Mark done to finish sooner."
   ],
-  "87c4ca172fdbd716": [
-    "Live progress is on claude.ai. T3 Code is watching ",
+  "2d4720d6ebb04cdd": [
+    "Live progress is on claude.ai. T3 Code watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai."
   ],
   "94982c3e30b4408c": [
     "Its result is on ",
@@ -15257,10 +15257,19 @@
   "ec352ee12689f158": "Open on claude.ai",
   "eac42471ec10bea0": ["Env files sent: ", ["files"]],
   "1982841cfa3d4a7d": "Switches to the cloud",
-  "1e8bc495805db46b": "Chooses the cloud provider",
-  "8503a24b2bf8db37": ["Cloud provider: ", ["vendor"]],
   "59a44dd08b2a2349": "Cloud thread",
-  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "1030fe6878d90052": [
+    "Open ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "CR",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "025dcc42eb22e58a": "Открывать треды с последнего сообщения",
   "3b2d9ef9d4799c03": "Открытие тредов",
   "a4b4399b75cd2179": "Показывает ваше последнее сообщение вверху, а ответ под ним, вместо перехода в конец.",

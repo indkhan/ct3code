@@ -960,6 +960,8 @@ const ProviderCloudLaunchStrategy = Schema.Struct({
   providerDriver: ProviderDriverKind,
   baseRef: Schema.optional(GitRefName),
   branch: Schema.optional(GitRefName),
+  /** Origin URL the cloud clones when it starts with no repository. */
+  remoteUrl: Schema.optional(Schema.String),
   /** Encrypted-env ref already pushed for this child, when not delivered by launch preparation. */
   envRef: Schema.optional(Schema.String),
   envFilesDelivered: Schema.optional(Schema.Array(Schema.String)),

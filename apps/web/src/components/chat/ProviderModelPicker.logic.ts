@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import { canonicalProviderDriver, type ProviderDriverKind } from "@t3tools/contracts";
 
 import type { ModelEsque } from "./providerIconUtils";
 
@@ -13,6 +13,7 @@ export function retainedModelWhileProviderLocked(
   model: string,
 ): ModelEsque | undefined {
   if (!entry || (entry.enabled && entry.isAvailable) || !model) return undefined;
-  if (entry.driverKind === "opencode" || entry.driverKind === "antigravity") return undefined;
+  const canonical = canonicalProviderDriver(entry.driverKind);
+  if (canonical === "opencode" || canonical === "antigravity") return undefined;
   return entry.models.find((candidate) => candidate.slug === model) ?? { slug: model, name: model };
 }

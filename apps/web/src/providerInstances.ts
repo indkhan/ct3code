@@ -1,7 +1,9 @@
 import { pipe } from "effect/Function";
 import {
+  cloudDriverForLocalDriver,
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
+  PROVIDER_CLOUD_PARENT_DRIVERS,
   resolveReportedProviderEnabled,
   type ModelSelection,
   type ProjectId,
@@ -94,8 +96,9 @@ function isProviderCloudEntry(entry: ProviderInstanceEntry): boolean {
 }
 
 /**
- * Local and worktree composers never offer cloud drivers. A cloud composer offers only the
- * selected cloud provider's entries.
+ * Local and worktree composers never offer cloud drivers. A cloud composer offers all enabled
+ * cloud providers so switching between Codex, Claude Code and Antigravity works in the model
+ * picker just like local mode; a started thread's `lockedProvider` pins it when needed.
  */
 export function filterProviderInstanceEntriesForEnvMode(
   entries: ReadonlyArray<ProviderInstanceEntry>,
@@ -105,13 +108,47 @@ export function filterProviderInstanceEntriesForEnvMode(
   },
 ): ReadonlyArray<ProviderInstanceEntry> {
   if (input.envMode === "cloud") {
-    return entries.filter(
-      (entry) =>
-        isProviderCloudEntry(entry) &&
-        (input.cloudProviderDriver === undefined || entry.driverKind === input.cloudProviderDriver),
-    );
+    return entries.filter((entry) => isProviderCloudEntry(entry));
   }
   return entries.filter((entry) => !isProviderCloudEntry(entry));
+}
+
+/**
+ * Maps a candidate instance id across the local <-> provider-cloud boundary so toggling Cloud
+ * mode or starting a new chat from a cloud thread keeps the same vendor and model.
+ */
+export function resolveCounterpartInstanceIdForEnvMode(
+  instanceId: ProviderInstanceId | null | undefined,
+  providers: ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "driver" | "executionLocation" | "parentDriver">
+  >,
+  envMode: string | undefined,
+): ProviderInstanceId | null | undefined {
+  if (instanceId == null || instanceId === NO_PROVIDER_MODEL_SELECTION.instanceId) {
+    return instanceId;
+  }
+  const snapshot = providers.find((candidate) => candidate.instanceId === instanceId);
+  const driver = snapshot?.driver ?? (instanceId as unknown as ProviderDriverKind);
+  const isCloud =
+    snapshot !== undefined
+      ? snapshot.executionLocation === "provider-cloud" || snapshot.parentDriver !== undefined
+      : Object.hasOwn(PROVIDER_CLOUD_PARENT_DRIVERS, driver);
+  if (envMode === "cloud") {
+    if (isCloud) return instanceId;
+    const cloudDriver = cloudDriverForLocalDriver(driver);
+    if (cloudDriver === undefined) return undefined;
+    return (
+      providers.find((candidate) => candidate.driver === cloudDriver)?.instanceId ??
+      defaultInstanceIdForDriver(cloudDriver)
+    );
+  }
+  if (!isCloud) return instanceId;
+  const parentDriver = snapshot?.parentDriver ?? PROVIDER_CLOUD_PARENT_DRIVERS[driver];
+  if (parentDriver === undefined) return undefined;
+  return (
+    providers.find((candidate) => candidate.instanceId === defaultInstanceIdForDriver(parentDriver))
+      ?.instanceId ?? defaultInstanceIdForDriver(parentDriver)
+  );
 }
 
 export function deriveProviderInstanceEntries(

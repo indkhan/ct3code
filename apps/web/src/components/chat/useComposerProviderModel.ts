@@ -15,6 +15,7 @@ import {
   filterProviderInstanceEntriesForEnvMode,
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
+  resolveCounterpartInstanceIdForEnvMode,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
@@ -63,14 +64,21 @@ export function useComposerProviderModel(
       providerInstanceEntriesFor(providerStatuses, settings, activeProjectId),
       { envMode, cloudProviderDriver },
     );
+  const rawCandidates = [
+    draftModelSelectionApplies(draftModelState, threadStarted)
+      ? draftModelState.activeProvider
+      : null,
+    ...candidateInstanceIds,
+  ];
+  const mappedCandidates =
+    lockedProvider === null
+      ? rawCandidates.map((candidate) =>
+          resolveCounterpartInstanceIdForEnvMode(candidate, providerStatuses, envMode),
+        )
+      : rawCandidates;
   const selection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
-    candidateInstanceIds: [
-      draftModelSelectionApplies(draftModelState, threadStarted)
-        ? draftModelState.activeProvider
-        : null,
-      ...candidateInstanceIds,
-    ],
+    candidateInstanceIds: mappedCandidates,
     lockedProvider,
     lockedInstanceId,
   });

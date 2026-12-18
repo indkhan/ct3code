@@ -74,9 +74,6 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
-import { codexCloudOpeningPreamble } from "./Adapters/CodexCloudAdapterV2.ts";
-import { claudeCloudOpeningPreamble } from "./Adapters/ClaudeCloudAdapterV2.ts";
-import { antigravityCloudOpeningPreamble } from "./Adapters/AntigravityCloudAdapterV2.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as CloudEnvRelay from "../peer/handoff/CloudEnvRelay.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
@@ -105,6 +102,7 @@ export type ThreadLaunchWorkspaceStrategy =
       readonly providerDriver: ProviderDriverKind;
       readonly baseRef?: string | undefined;
       readonly branch?: string | undefined;
+      readonly remoteUrl?: string | undefined;
       readonly envRef?: string | undefined;
       readonly envFilesDelivered?: ReadonlyArray<string> | undefined;
     };
@@ -1688,7 +1686,7 @@ const make = Effect.gen(function* () {
       const initialWorktreePath =
         workspaceStrategy.type === "existing_worktree" ? workspaceStrategy.worktreePath : null;
       // A new cloud thread gets this project's env files before its first message, so the
-      // opening prompt can hand the cloud agent the key. Best-effort: failure never blocks launch.
+      // cloud adapter can hand the agent the key in its opening prompt. Best-effort: failure never blocks launch.
       let cloudEnvDelivery: CloudEnvRelay.CloudEnvDelivery | null = null;
       if (workspaceStrategy.type === "provider_cloud" && cloudEnvRelay !== undefined) {
         const forwardEnv = yield* serverSettings.getSettings.pipe(
@@ -1710,7 +1708,7 @@ const make = Effect.gen(function* () {
             ),
           );
       }
-      // Antigravity remote starts with no repository, so its opening message clones origin.
+      // Antigravity remote starts with no repository, so its opening prompt clones origin.
       let cloudRemoteUrl: string | null = null;
       if (
         workspaceStrategy.type === "provider_cloud" &&
@@ -1732,34 +1730,6 @@ const make = Effect.gen(function* () {
             Effect.orElseSucceed(() => null),
           );
       }
-      const cloudBranch =
-        workspaceStrategy.type === "provider_cloud"
-          ? (workspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId))
-          : null;
-      const cloudOpeningPreamble =
-        workspaceStrategy.type === "provider_cloud" && cloudBranch !== null
-          ? workspaceStrategy.providerDriver === "claude-cloud"
-            ? claudeCloudOpeningPreamble(
-                cloudBranch,
-                cloudEnvDelivery === null
-                  ? null
-                  : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
-              )
-            : workspaceStrategy.providerDriver === "antigravity-cloud"
-              ? antigravityCloudOpeningPreamble(
-                  cloudBranch,
-                  cloudEnvDelivery === null
-                    ? null
-                    : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
-                  cloudRemoteUrl,
-                )
-              : codexCloudOpeningPreamble(
-                  cloudBranch,
-                  cloudEnvDelivery === null
-                    ? null
-                    : CloudEnvRelay.cloudEnvDecryptStep(cloudEnvDelivery.ref, cloudEnvDelivery.key),
-                )
-          : null;
       const initialMessage =
         input.initialMessage === undefined
           ? undefined
@@ -1769,10 +1739,7 @@ const make = Effect.gen(function* () {
                 (yield* ids.allocate
                   .message({ threadId: candidateThreadId, ordinal: 1 })
                   .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
-              text:
-                cloudOpeningPreamble !== null
-                  ? `${cloudOpeningPreamble}${input.initialMessage.text}`
-                  : input.initialMessage.text,
+              text: input.initialMessage.text,
               ...(input.initialMessage.scheduledTaskId === undefined
                 ? {}
                 : { scheduledTaskId: input.initialMessage.scheduledTaskId }),

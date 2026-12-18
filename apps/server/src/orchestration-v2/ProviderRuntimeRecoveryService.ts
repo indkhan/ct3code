@@ -102,6 +102,33 @@ function nonterminalRuns(projection: ProjectionStore.ProjectionRuntimeRecoverySt
   });
 }
 
+/**
+ * A provider-cloud task keeps running without this server, so a turn it was still on is picked
+ * up again rather than cut: the run goes back to starting and its adapter only watches the task.
+ */
+function cloudReattachRuns(projection: ProjectionStore.ProjectionRuntimeRecoveryState) {
+  const { thread } = projection;
+  const cloud = thread.providerCloud;
+  if (
+    cloud === undefined ||
+    cloud.status !== "running" ||
+    cloud.taskId == null ||
+    thread.archivedAt !== null ||
+    thread.deletedAt !== null
+  )
+    return [];
+  return nonterminalRuns(projection)
+    .filter(
+      (run) =>
+        run.status === "running" &&
+        run.activeAttemptId !== null &&
+        projection.providerTurns.some(
+          (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
+        ),
+    )
+    .map((run) => ({ ...run, status: "starting" as const, startedAt: null }));
+}
+
 function isBackgroundCapableTurnItemType(type: string): boolean {
   return type === "command_execution" || type === "dynamic_tool" || type === "subagent";
 }
@@ -289,6 +316,11 @@ export const make = Effect.gen(function* () {
         }
         runs.push(run);
       }
+      const reattachRuns = cloudReattachRuns(projection);
+      // A shutdown leaves the task's turn open: the next start picks it up, as after a crash.
+      if (trigger === "shutdown" && reattachRuns.length > 0) {
+        runs = runs.filter((run) => !reattachRuns.some((reattach) => reattach.id === run.id));
+      }
       const pendingRequests = projection.runtimeRequests.filter(
         (request) => request.status === "pending",
       );
@@ -464,9 +496,16 @@ export const make = Effect.gen(function* () {
           : [];
       const resentRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
-      for (const run of unattendedRuns) {
+      const reattachRunIds = new Set<string>(
+        trigger === "startup" ? reattachRuns.map((run) => run.id) : [],
+      );
+      for (const run of [
+        ...unattendedRuns,
+        ...reattachRuns.filter((run) => reattachRunIds.has(run.id)),
+      ]) {
         if (
-          restartContinuationBlocked(projection, run, now, false) ||
+          (!reattachRunIds.has(run.id) &&
+            restartContinuationBlocked(projection, run, now, false)) ||
           (yield* restartStopRequested(projections.getThreadRecords, projection.thread, run).pipe(
             Effect.mapError(
               (cause) =>

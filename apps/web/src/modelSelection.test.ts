@@ -11,7 +11,12 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { deriveEffectiveComposerModelState } from "./composerDraftStore";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { resolveComposerProviderSelection } from "./components/ChatView.logic";
-import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "./providerInstances";
+import {
+  filterProviderInstanceEntriesForEnvMode,
+  NO_PROVIDER_MODEL_SELECTION,
+  providerInstanceEntriesFor,
+  resolveCounterpartInstanceIdForEnvMode,
+} from "./providerInstances";
 import { resolveModelPickerSelectedModel } from "./components/chat/ModelPickerContent";
 import { deriveProviderInstanceEntries } from "./providerInstances";
 import {
@@ -756,5 +761,102 @@ describe("composer fallback to another instance of the same driver", () => {
     expect(state.selectedModel).toBe("claude-opus-5-5");
     expect(traits.promptEffort).toBe("medium");
     expect(traits.modelOptionsForDispatch).toBeUndefined();
+  });
+});
+
+describe("provider-cloud native model selection", () => {
+  const antigravity = ProviderInstanceId.make("antigravity");
+  const antigravityCloud = ProviderInstanceId.make("antigravity-cloud");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const claudeCloud = ProviderInstanceId.make("claude-cloud");
+
+  const providers: ReadonlyArray<ServerProvider> = [
+    {
+      ...provider({
+        provider: ProviderDriverKind.make("antigravity"),
+        instanceId: "antigravity",
+        models: ["gemini-4-neon", "gemini-4-carbon"],
+      }),
+    },
+    {
+      ...provider({
+        provider: ProviderDriverKind.make("antigravity-cloud"),
+        instanceId: "antigravity-cloud",
+        models: ["gemini-4-neon", "gemini-4-carbon"],
+      }),
+      executionLocation: "provider-cloud",
+      parentDriver: ProviderDriverKind.make("antigravity"),
+    },
+    {
+      ...provider({
+        provider: ProviderDriverKind.make("claudeAgent"),
+        instanceId: "claudeAgent",
+        models: ["claude-opus-5-5"],
+      }),
+    },
+    {
+      ...provider({
+        provider: ProviderDriverKind.make("claude-cloud"),
+        instanceId: "claude-cloud",
+        models: ["claude-opus-5-5"],
+      }),
+      executionLocation: "provider-cloud",
+      parentDriver: ProviderDriverKind.make("claudeAgent"),
+    },
+  ];
+
+  it("offers all enabled cloud providers in cloud mode and maps local <-> cloud counterparts", () => {
+    const entries = providerInstanceEntriesFor(providers, DEFAULT_UNIFIED_SETTINGS, null);
+    const cloudEntries = filterProviderInstanceEntriesForEnvMode(entries, { envMode: "cloud" });
+    expect(cloudEntries.map((entry) => entry.instanceId)).toEqual([antigravityCloud, claudeCloud]);
+    expect(resolveCounterpartInstanceIdForEnvMode(antigravity, providers, "cloud")).toBe(
+      antigravityCloud,
+    );
+    expect(resolveCounterpartInstanceIdForEnvMode(antigravityCloud, providers, "local")).toBe(
+      antigravity,
+    );
+    expect(resolveCounterpartInstanceIdForEnvMode(claude, providers, "cloud")).toBe(claudeCloud);
+  });
+
+  it("inherits parent model preferences (hidden models and order) on cloud drivers", () => {
+    const settings: UnifiedSettings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerModelPreferences: {
+        [antigravity]: {
+          hiddenModels: ["gemini-4-carbon"],
+          modelOrder: ["gemini-4-neon"],
+        },
+      },
+    };
+    const cloudEntry = providerInstanceEntriesFor(providers, settings, null).find(
+      (entry) => entry.instanceId === antigravityCloud,
+    )!;
+    const options = getAppModelOptionsForInstance(settings, cloudEntry);
+    expect(options.map((option) => option.slug)).toEqual(["gemini-4-neon"]);
+  });
+
+  it("carries a local draft model and options into cloud mode seamlessly", () => {
+    const state = deriveEffectiveComposerModelState({
+      threadStarted: false,
+      draft: {
+        activeProvider: antigravity,
+        modelSelectionByProvider: {
+          [antigravity]: createModelSelection(antigravity, "gemini-4-neon", [
+            { id: "thought_level", value: "high" },
+          ]),
+        },
+      },
+      providers,
+      selectedProvider: ProviderDriverKind.make("antigravity-cloud"),
+      selectedInstanceId: antigravityCloud,
+      requestedInstanceId: antigravityCloud,
+      threadModelSelection: null,
+      projectModelSelection: null,
+      settings: DEFAULT_UNIFIED_SETTINGS,
+    });
+    expect(state.selectedModel).toBe("gemini-4-neon");
+    expect(state.modelOptions?.[antigravityCloud]).toEqual([
+      { id: "thought_level", value: "high" },
+    ]);
   });
 });

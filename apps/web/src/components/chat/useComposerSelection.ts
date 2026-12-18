@@ -7,6 +7,8 @@ import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraf
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
+  canonicalModelPreferencesInstanceId,
+  cloudDriverForLocalDriver,
   type EnvironmentId,
   type ModelSelection,
   ProviderDriverKind,
@@ -15,6 +17,7 @@ import {
   type ThreadId,
   RuntimeMode,
 } from "@t3tools/contracts";
+import { resolveCounterpartInstanceIdForEnvMode } from "../../providerInstances";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
 import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -57,6 +60,9 @@ interface ComposerSelectionInput {
   readonly setPendingServerThreadEnvModeEntry: Dispatch<
     SetStateAction<{ readonly threadId: ThreadId; readonly mode: DraftThreadEnvMode } | null>
   >;
+  readonly setPendingServerCloudProviderDriver?: Dispatch<
+    SetStateAction<ProviderDriverKind | undefined>
+  >;
   readonly setPendingServerThreadStartFromOriginByThreadId: Dispatch<
     SetStateAction<Record<string, boolean>>
   >;
@@ -84,6 +90,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     isLocalDraftThread,
     canOverrideServerThreadEnvMode,
     setPendingServerThreadEnvModeEntry,
+    setPendingServerCloudProviderDriver,
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus,
   } = input;
@@ -203,8 +210,15 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
+    const stickyOptionsByProvider = useComposerDraftStore.getState().stickyOptionsByModelByProvider;
+    const canonicalPreferencesId = canonicalModelPreferencesInstanceId(
+      instanceId,
+      entry?.driver,
+      entry?.parentDriver,
+    );
     const rememberedOptions =
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[resolvedModel];
+      stickyOptionsByProvider[instanceId]?.[resolvedModel] ??
+      stickyOptionsByProvider[canonicalPreferencesId]?.[resolvedModel];
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
@@ -247,27 +261,108 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       explicit: true,
       replaceOptions: true,
     });
+    if (entry?.executionLocation === "provider-cloud") {
+      if (isLocalDraftThread) {
+        setDraftThreadContext(composerDraftTarget, { cloudProviderDriver: entry.driver });
+      } else {
+        setPendingServerCloudProviderDriver?.(entry.driver);
+      }
+    }
     setStickyComposerModelSelection(nextModelSelection);
     if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
+  const carryModelAcrossEnvMode = (mode: DraftThreadEnvMode) => {
+    const storedDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+    const activeInstanceId =
+      storedDraft?.activeProvider ??
+      activeRuntime?.providerInstanceId ??
+      activeThread?.modelSelection.instanceId;
+    if (!activeInstanceId) return undefined;
+    const counterpartId = resolveCounterpartInstanceIdForEnvMode(
+      activeInstanceId,
+      providerStatuses,
+      mode,
+    );
+    if (!counterpartId || counterpartId === activeInstanceId) return undefined;
+    const counterpart = providerStatuses.find(
+      (provider) => provider.instanceId === counterpartId && provider.enabled,
+    );
+    if (!counterpart) return undefined;
+    const sourceSelection =
+      storedDraft?.modelSelectionByProvider[activeInstanceId] ??
+      (activeThread?.modelSelection.instanceId === activeInstanceId
+        ? activeThread.modelSelection
+        : undefined);
+    if (sourceSelection) {
+      const resolvedModel = resolveAppModelSelectionForInstance(
+        counterpartId,
+        settings,
+        providerStatuses,
+        sourceSelection.model,
+        { preserveUnavailableSelection: true },
+      );
+      if (resolvedModel) {
+        const carried = normalizeSelectionOptions(
+          createModelSelection(counterpartId, resolvedModel, sourceSelection.options),
+          counterpart.driver,
+          counterpart.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
+        );
+        setComposerDraftModelSelection(composerDraftTarget, carried, {
+          explicit: storedDraft?.modelSelectionExplicit === true,
+          replaceOptions: true,
+        });
+      }
+    }
+    return counterpart.executionLocation === "provider-cloud" ? counterpart.driver : undefined;
+  };
   const onEnvModeChange = (mode: DraftThreadEnvMode) => {
     if (multipleModelSelections !== null) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+    const carriedCloudDriver = carryModelAcrossEnvMode(mode);
+    const enabledCloudProviders = providerStatuses.filter(
+      (provider) => provider.executionLocation === "provider-cloud" && provider.enabled,
+    );
+    const preferredCloudDriver = (() => {
+      if (mode !== "cloud") return undefined;
+      if (carriedCloudDriver !== undefined) return carriedCloudDriver;
+      const currentInstanceId =
+        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.activeProvider ??
+        activeThread?.modelSelection.instanceId;
+      const currentDriver = providerStatuses.find(
+        (provider) => provider.instanceId === currentInstanceId,
+      )?.driver;
+      const mappedFromCurrent = cloudDriverForLocalDriver(currentDriver);
+      if (
+        mappedFromCurrent !== undefined &&
+        enabledCloudProviders.some((provider) => provider.driver === mappedFromCurrent)
+      ) {
+        return mappedFromCurrent;
+      }
+      if (
+        draftThread?.cloudProviderDriver !== undefined &&
+        enabledCloudProviders.some(
+          (provider) => provider.driver === draftThread.cloudProviderDriver,
+        )
+      ) {
+        return draftThread.cloudProviderDriver;
+      }
+      return enabledCloudProviders[0]?.driver;
+    })();
     if (canOverrideServerThreadEnvMode) {
       if (activeThread) setPendingServerThreadEnvModeEntry({ threadId: activeThread.id, mode });
+      if (preferredCloudDriver !== undefined) {
+        setPendingServerCloudProviderDriver?.(preferredCloudDriver);
+      }
       scheduleComposerFocus();
       return;
     }
     if (isLocalDraftThread) {
       setDraftThreadContext(composerDraftTarget, {
         envMode: mode,
-        ...(mode === "cloud"
-          ? {
-              cloudProviderDriver:
-                draftThread?.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
-            }
+        ...(preferredCloudDriver !== undefined
+          ? { cloudProviderDriver: preferredCloudDriver }
           : {}),
         workspaceExplicit: true,
         startFromOrigin: resolveNewDraftStartFromOrigin({

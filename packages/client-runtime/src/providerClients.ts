@@ -1,5 +1,6 @@
 import {
   AntigravitySettings,
+  canonicalProviderDriver,
   ClaudeSettings,
   CodexSettings,
   isProviderDriverKind,
@@ -88,6 +89,8 @@ export function resolveModelShortName(
   driverKind: ProviderDriverKind | null | undefined,
 ): string | undefined {
   if (model.shortName) return model.shortName;
-  const families = driverKind ? providerClients.get(driverKind)?.modelFamilies : undefined;
+  const families = driverKind
+    ? providerClients.get(canonicalProviderDriver(driverKind))?.modelFamilies
+    : undefined;
   return modelShortName(model.name, families ?? []);
 }

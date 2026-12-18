@@ -14,6 +14,8 @@ import type {
   ServerConfig as T3ServerConfig,
 } from "@t3tools/contracts";
 import {
+  canonicalModelPreferencesInstanceId,
+  canonicalProviderDriver,
   isManagedDriverAllowed,
   isProviderDriverKind,
   resolveReportedProviderEnabled,
@@ -415,10 +417,11 @@ function computeModelOptions(
         (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
       )
     : undefined;
-  // "local" hides cloud drivers; a driver kind (or null for any cloud) offers only cloud drivers.
+  // "local" hides cloud drivers; null in Cloud mode offers all enabled cloud providers (a started
+  // thread locks via providerInstanceId just like local threads).
   const cloudFilter: string | null =
     envFilter?.workspaceMode === "cloud"
-      ? (envFilter.cloudProviderDriver ?? null)
+      ? null
       : envFilter !== undefined
         ? "local"
         : fallbackProvider !== undefined && isProviderCloudProvider(fallbackProvider)
@@ -434,7 +437,7 @@ function computeModelOptions(
     if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
     const groupKey = lockedProvider.continuation?.groupKey;
     if (groupKey) return provider.continuation?.groupKey === groupKey;
-    return provider.driver !== "antigravity";
+    return canonicalProviderDriver(provider.driver) !== "antigravity";
   };
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
     const configValue = config?.settings?.providerInstances[instanceId]?.config;
@@ -502,7 +505,14 @@ function computeModelOptions(
           ...(provider.versionAdvisory ? { versionAdvisory: provider.versionAdvisory } : {}),
         }
       : undefined;
-    const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
+    const preferencesInstanceId = canonicalModelPreferencesInstanceId(
+      provider.instanceId,
+      provider.driver,
+      provider.parentDriver,
+    );
+    const preferences =
+      config?.settings?.providerModelPreferences?.[provider.instanceId] ??
+      config?.settings?.providerModelPreferences?.[preferencesInstanceId];
     const hiddenModels = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));
     const models = provider.models.filter(

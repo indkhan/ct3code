@@ -1,4 +1,5 @@
 import {
+  canonicalProviderDriver,
   DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
@@ -25,7 +26,7 @@ const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
 
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
 export function hasRuntimeModelCatalog(provider: ProviderDriverKind): boolean {
-  return RUNTIME_MODEL_CATALOG_DRIVERS.has(provider);
+  return RUNTIME_MODEL_CATALOG_DRIVERS.has(canonicalProviderDriver(provider));
 }
 
 // These markers follow the session's current model rather than naming an unavailable model.
@@ -33,9 +34,10 @@ export function isRuntimeModelDefaultAlias(
   provider: ProviderDriverKind,
   model: string | null | undefined,
 ): boolean {
+  const canonical = canonicalProviderDriver(provider);
   return (
-    (provider === "antigravity" || provider === "acpRegistry") &&
-    model === DEFAULT_MODEL_BY_PROVIDER[provider]
+    (canonical === "antigravity" || canonical === "acpRegistry") &&
+    model === DEFAULT_MODEL_BY_PROVIDER[canonical]
   );
 }
 
@@ -45,7 +47,7 @@ export function keepsUnavailableModelOptions(
   model: string | null | undefined,
 ): boolean {
   return (
-    provider !== "antigravity" &&
+    canonicalProviderDriver(provider) !== "antigravity" &&
     !isRuntimeModelDefaultAlias(provider, model) &&
     hasRuntimeModelCatalog(provider)
   );

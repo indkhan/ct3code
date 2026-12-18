@@ -7,7 +7,11 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native"
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  canonicalModelPreferencesInstanceId,
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import {
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
@@ -411,13 +415,22 @@ function ThreadSettingsSessionProvider(
     saveSettings,
     settings,
   ]);
-  // A favorite saved under an alias sits on its catalog row, in the catalog the rows come from.
+  // A favorite saved under an alias sits on its catalog row; cloud children inherit their parent's favorites.
   const catalogProviders = serverConfigForCwd(config, props.cwd)?.providers ?? [];
-  const favoriteKeys = new Set(
-    modelFavorites.map((favorite) =>
-      modelFavoriteKey(favorite.provider, resolveModelFavoriteSlug(catalogProviders, favorite)),
-    ),
-  );
+  const favoriteKeys = new Set<string>();
+  for (const favorite of modelFavorites) {
+    const slug = resolveModelFavoriteSlug(catalogProviders, favorite);
+    favoriteKeys.add(modelFavoriteKey(favorite.provider, slug));
+    for (const group of providerGroups) {
+      if (
+        group.providerKey !== favorite.provider &&
+        canonicalModelPreferencesInstanceId(ProviderInstanceId.make(group.providerKey)) ===
+          favorite.provider
+      ) {
+        favoriteKeys.add(modelFavoriteKey(ProviderInstanceId.make(group.providerKey), slug));
+      }
+    }
+  }
   const [railChoice, setRailChoice] = useState<string>();
   const rail =
     railChoice === FAVORITES_SECTION_KEY ||
@@ -436,11 +449,12 @@ function ThreadSettingsSessionProvider(
     const currentSettings = currentConfig?.settings;
     if (!currentSettings) return;
     const providers = serverConfigForCwd(currentConfig, props.cwd)?.providers ?? [];
-    const row = { provider: option.selection.instanceId, model: option.slug };
+    const favoriteProviderId = canonicalModelPreferencesInstanceId(option.selection.instanceId);
+    const row = { provider: favoriteProviderId, model: option.slug };
     const favorites = resolveModelPreferences(currentSettings, {
       favorites: legacyFavorites,
     }).favorites;
-    const key = JSON.stringify([environmentId, option.selection.instanceId, option.slug]);
+    const key = JSON.stringify([environmentId, favoriteProviderId, option.slug]);
     const previous = pendingFavorites.current.get(key);
     const previousFavorite =
       previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)

@@ -4,6 +4,7 @@ import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceGlyphs,
+  providerLogoDriver,
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -109,8 +110,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
-  const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const packageIcon = providerClients.get(props.driverKind)?.icon;
+  const logoDriverKind = providerLogoDriver(props.driverKind) as ProviderDriverKind;
+  const Icon = PROVIDER_ICON_BY_PROVIDER[logoDriverKind] ?? null;
+  const packageIcon = providerClients.get(logoDriverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor

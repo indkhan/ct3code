@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  canonicalProviderDriver,
   type ProviderInstanceId,
   type EnvironmentId,
   type ProviderDriverKind,
@@ -174,6 +175,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
 
   const activeInstanceId = props.activeInstanceId;
   const selectedInstanceOptions = props.modelOptionsByInstance.get(activeInstanceId) ?? [];
+  const canonicalActiveDriver = activeEntry
+    ? canonicalProviderDriver(activeEntry.driverKind)
+    : undefined;
   const selectedModel =
     resolveModelPickerSelectedModel({
       driverKind: activeEntry?.driverKind,
@@ -181,7 +185,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       options: selectedInstanceOptions,
     }) ??
     retainedModelWhileProviderLocked(activeEntry, props.model) ??
-    (activeEntry?.driverKind === "opencode" || activeEntry?.driverKind === "antigravity"
+    (canonicalActiveDriver === "opencode" || canonicalActiveDriver === "antigravity"
       ? undefined
       : selectedInstanceOptions[0]);
   const triggerTitle = selectedModel

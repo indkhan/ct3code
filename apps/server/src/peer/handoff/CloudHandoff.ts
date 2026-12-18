@@ -27,10 +27,8 @@ import {
   parseLsRemoteRefs,
   signalClaudeCloudTurnComplete,
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
-import {
-  remoteRepoNameFromUrl,
-  signalAntigravityCloudTurnComplete,
-} from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
+import { signalAntigravityCloudTurnComplete } from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
+import { signalCodexCloudTurnComplete } from "../../orchestration-v2/Adapters/CodexCloudAdapterV2.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
@@ -103,44 +101,19 @@ export function summarizeConversation(
 }
 
 export interface CloudOpeningMessageInput {
-  readonly providerDriver: string;
-  readonly branch: string;
-  readonly remoteUrl?: string | null;
-  readonly envDelivery?: { readonly ref: string; readonly key: string } | null;
   readonly summary: string;
   readonly task?: string | undefined;
 }
 
-/** The opening message of every cloud session: code, env, context, task, and how to finish. */
+/**
+ * The visible opening message of a moved thread: context and task only. Code checkout and env
+ * steps are prepended by the cloud adapter to the provider prompt, never stored here.
+ */
 export function formatCloudOpeningMessage(input: CloudOpeningMessageInput): string {
-  const label = cloudLabelForDriver(input.providerDriver);
-  // Antigravity remote starts with no repository, so it clones the fork before checking out.
-  const repoName = input.remoteUrl ? remoteRepoNameFromUrl(input.remoteUrl) : null;
-  const antigravityCodeStep =
-    input.remoteUrl && repoName
-      ? `git clone ${input.remoteUrl} && cd ${repoName} && git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`
-      : `git clone <origin URL of this repository> && cd <repository> && git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`;
-  let step = 1;
-  const lines = [
-    `T3 Code moved this thread to ${label}.`,
-    `${step++}. Code: ` +
-      (input.providerDriver === "claude-cloud"
-        ? `you are already on ${input.branch}`
-        : input.providerDriver === "antigravity-cloud"
-          ? antigravityCodeStep
-          : `git fetch origin ${input.branch} && git checkout -b ${input.branch} FETCH_HEAD`),
-  ];
-  if (input.envDelivery != null) {
-    lines.push(
-      `${step++}. ${CloudEnvRelay.cloudEnvDecryptStep(input.envDelivery.ref, input.envDelivery.key)}`,
-    );
-  }
-  lines.push(
-    `${step++}. Context so far:\n${input.summary}`,
-    `${step++}. Your task: ${input.task?.trim() ? input.task.trim() : "Continue where the thread left off."}`,
-    `${step++}. When done: commit your changes and push them to ${input.branch} on origin, then reply with a short summary.`,
-  );
-  return lines.join("\n");
+  return [
+    `Context so far:\n${input.summary}`,
+    `Your task: ${input.task?.trim() ? input.task.trim() : "Continue where the thread left off."}`,
+  ].join("\n");
 }
 
 export interface CloudMoveResult {
@@ -524,10 +497,6 @@ const make = Effect.gen(function* () {
           ),
         );
       const opening = formatCloudOpeningMessage({
-        providerDriver: cloudDriver,
-        branch,
-        remoteUrl,
-        envDelivery: delivery,
         summary: summarizeConversation(
           records.messages.flatMap((message) =>
             message.streaming ? [] : [{ role: message.role, text: message.text }],
@@ -715,6 +684,8 @@ const make = Effect.gen(function* () {
         signalClaudeCloudTurnComplete(threadId);
       } else if (providerCloud.providerDriver === "antigravity-cloud") {
         signalAntigravityCloudTurnComplete(threadId);
+      } else if (providerCloud.providerDriver === "codex-cloud") {
+        signalCodexCloudTurnComplete(threadId);
       }
     }
     const unique = (yield* random.uuidV4()).replaceAll("-", "");

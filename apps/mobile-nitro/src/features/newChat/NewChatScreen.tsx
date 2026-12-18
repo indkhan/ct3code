@@ -57,11 +57,7 @@ import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
-import {
-  CLOUD_PROVIDER_DRIVER_KINDS,
-  providerCloudVendorLabel,
-} from "../modelPicker/providerCloud.ts";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { defaultCloudProviderDriver } from "../modelPicker/providerCloud.ts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
@@ -385,7 +381,9 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
 
   const worktree = workspaceMode === "worktree";
   const cloud = workspaceMode === "cloud";
-  const cloudProviderDriver = draft.cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud");
+  const serverProviders = context.config?.providers ?? [];
+  const cloudProviderDriver =
+    draft.cloudProviderDriver ?? defaultCloudProviderDriver(serverProviders);
   const pullRequest =
     worktree && draft.pullRequestReference
       ? sourceControlClients.parseChangeRequestUrl(draft.pullRequestReference)
@@ -467,27 +465,18 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           ? {
               onPress: () =>
                 updateNewChat({
-                  workspaceMode: cloud ? "local" : worktree ? "cloud" : "worktree",
+                  workspaceMode: cloud
+                    ? "local"
+                    : worktree
+                      ? cloudProviderDriver !== undefined
+                        ? "cloud"
+                        : "local"
+                      : "worktree",
                   ...(cloud ? {} : { cloudProviderDriver }),
                 }),
             }
           : {})}
       />
-      {cloud ? (
-        <InlineControl
-          icon="cloud"
-          label={m(msg`${{ vendor: providerCloudVendorLabel(cloudProviderDriver) }} cloud`)}
-          onPress={() => {
-            const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
-              cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
-            );
-            const next =
-              CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
-              CLOUD_PROVIDER_DRIVER_KINDS[0]!;
-            updateNewChat({ cloudProviderDriver: ProviderDriverKind.make(next) });
-          }}
-        />
-      ) : null}
       {worktree && (context.repositoryChoices?.length ?? 0) > 0 ? (
         <InlineControl
           icon="folder.badge.plus"

@@ -25,7 +25,10 @@ export class CloudTaskWatcherError extends Schema.TaggedError<CloudTaskWatcherEr
 export class CloudTaskWatcher extends Context.Service<
   CloudTaskWatcher,
   {
-    /** Marks provider-cloud threads a server restart left in flight as disconnected. */
+    /**
+     * Marks provider-cloud threads a server restart left in flight as disconnected, unless
+     * recovery re-attached their turn. A re-attach that fails settles the thread itself.
+     */
     readonly reconcileOnStartup: Effect.Effect<
       { readonly disconnected: number },
       CloudTaskWatcherError
@@ -54,6 +57,14 @@ const make = Effect.gen(function* () {
     ) {
       return false;
     }
+    const { runs } = yield* threads
+      .getThreadRecords(threadId, ["runs"])
+      .pipe(
+        Effect.mapError(
+          (cause) => new CloudTaskWatcherError({ operation: "mark-disconnected", threadId, cause }),
+        ),
+      );
+    if (runs.some((run) => run.status === "starting" || run.status === "running")) return false;
     const now = yield* DateTime.now;
     yield* threads
       .dispatch({

@@ -35,9 +35,15 @@ Cloud threads have no local checkpoints, so checkpoint rollback is not available
 
 - **Codex cloud** runs fully inside T3's chat: live replies, follow-ups, Stop, bring back, and PRs.
 - **Claude Code cloud** starts from your pushed branch. Live progress is on claude.ai (**Open on
-  claude.ai** in the thread); T3 watches the branch for the finished result.
+  claude.ai** in the thread). Claude Code gives T3 no way to read its written reply, so when the work
+  lands T3 posts the pushed commits and diffstat in the thread; the full answer stays on claude.ai.
 - **Antigravity remote** starts with a fresh clone of your repository. Live progress is in T3's
-  terminal panel (**Open live terminal** in the thread).
+  terminal panel (**Open live terminal** in the thread). When the terminal returns to its prompt, T3
+  posts the agent's reply in the thread and finishes the turn, so a turn with no code needs no
+  **Mark done**.
+
+If T3 restarts while a cloud task is running, the task keeps running and T3 picks the turn back up
+when it starts again.
 
 An agent you delegate to can also run in the cloud when you ask it to.
 

@@ -13,7 +13,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -87,7 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import { CLOUD_PROVIDER_DRIVER_KINDS, providerCloudVendorLabel } from "../../lib/providerCloud";
+import { defaultCloudProviderDriver } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -971,36 +971,14 @@ export function NewTaskDraftScreen(props: {
           flow.setWorkspaceMode(
             flow.workspaceMode === "local"
               ? "worktree"
-              : flow.workspaceMode === "worktree"
+              : flow.workspaceMode === "worktree" &&
+                  defaultCloudProviderDriver(flow.serverProviders) !== undefined
                 ? "cloud"
                 : "local",
           )
         }
         showChevron={false}
       />
-
-      {runsInCloud ? (
-        <View className="min-w-0 shrink">
-          <ComposerInlineControl
-            accessibilityHint={gt`Chooses the cloud provider`}
-            accessibilityLabel={gt`Cloud provider: ${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }}`}
-            disabled={isComposerInteractionLocked}
-            icon="cloud"
-            label={gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`}
-            maxWidth="100%"
-            onPress={() => {
-              const current = CLOUD_PROVIDER_DRIVER_KINDS.indexOf(
-                flow.cloudProviderDriver as (typeof CLOUD_PROVIDER_DRIVER_KINDS)[number],
-              );
-              const next =
-                CLOUD_PROVIDER_DRIVER_KINDS[(current + 1) % CLOUD_PROVIDER_DRIVER_KINDS.length] ??
-                CLOUD_PROVIDER_DRIVER_KINDS[0]!;
-              flow.setCloudProviderDriver(ProviderDriverKind.make(next));
-            }}
-            showChevron={false}
-          />
-        </View>
-      ) : null}
 
       {offersRepositoryChoice ? (
         <View className="min-w-0 shrink">

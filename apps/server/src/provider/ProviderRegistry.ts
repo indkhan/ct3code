@@ -485,6 +485,46 @@ export const mergeProviderSnapshot = (
   };
 };
 
+/** Antigravity discovers models at runtime from ACP, so its cloud child mirrors the parent's live catalog. */
+export const syncCloudChildModelsFromParent = (
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyArray<ServerProvider> => {
+  const antigravityCloudDriver = ProviderDriverKind.make("antigravity-cloud");
+  let changed = false;
+  const next = providers.map((provider) => {
+    if (
+      provider.executionLocation !== "provider-cloud" ||
+      provider.driver !== antigravityCloudDriver ||
+      provider.parentDriver === undefined
+    ) {
+      return provider;
+    }
+    const defaultParentId = defaultInstanceIdForDriver(provider.parentDriver);
+    const parent =
+      providers.find(
+        (candidate) =>
+          candidate.instanceId === defaultParentId &&
+          candidate.driver === provider.parentDriver &&
+          candidate.models.length > 0,
+      ) ??
+      providers.find(
+        (candidate) =>
+          candidate.driver === provider.parentDriver &&
+          candidate.enabled &&
+          candidate.models.length > 0,
+      );
+    if (parent === undefined) return provider;
+    const mirrored = parent.models.map((model) => ({
+      ...model,
+      supportsTextGeneration: false,
+    }));
+    if (Equal.equals(provider.models, mirrored)) return provider;
+    changed = true;
+    return { ...provider, models: mirrored };
+  });
+  return changed ? next : providers;
+};
+
 const haveProvidersChanged = (
   previousProviders: ReadonlyArray<ServerProvider>,
   nextProviders: ReadonlyArray<ServerProvider>,
@@ -648,7 +688,9 @@ export const layer = Layer.effect(
         ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
       );
     const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>(
-      bootProviders.map((provider) => classifyCompatibility(provider, initialManifest)),
+      syncCloudChildModelsFromParent(
+        bootProviders.map((provider) => classifyCompatibility(provider, initialManifest)),
+      ),
     );
     const workspaceRefreshesRef = yield* Ref.make<
       ReadonlyMap<ProviderInstance, ReadonlyMap<string, Deferred.Deferred<void>>>
@@ -740,11 +782,17 @@ export const layer = Layer.effect(
             );
           }
 
-          const providers = orderProviderSnapshots(
+          const classified = orderProviderSnapshots(
             [...mergedProviders.values()].map((provider) =>
               classifyCompatibility(provider, manifest),
             ),
           );
+          const providers = syncCloudChildModelsFromParent(classified);
+          for (let index = 0; index < providers.length; index += 1) {
+            if (providers[index] !== classified[index]) {
+              updatedKeys.add(snapshotInstanceKey(providers[index]!));
+            }
+          }
           const providersToPersist = providers.filter((provider) =>
             updatedKeys.has(snapshotInstanceKey(provider)),
           );

@@ -23,6 +23,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Exit from "effect/Exit";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -33,7 +35,20 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
-import { confirmPendingEnvDelivery } from "../../peer/handoff/CloudEnvRelay.ts";
+import {
+  type CloudRunGit,
+  cloudBranchAdvanced,
+  cloudReattachBaseline,
+  formatCloudBranchSummary,
+  gatherCloudBranchSummary,
+  isCloudReattachTurn,
+  noGitResult,
+  parseLsRemoteRefs,
+} from "./ClaudeCloudAdapterV2.ts";
+import {
+  cloudEnvDecryptStepForRef,
+  confirmPendingEnvDelivery,
+} from "../../peer/handoff/CloudEnvRelay.ts";
 
 export const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
 export const CODEX_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("codex");
@@ -240,6 +255,29 @@ export function codexCloudOpeningPreamble(branch: string, envStep?: string | nul
   ].join("\n");
 }
 
+/** How often a re-attached Codex cloud turn asks origin whether its branch moved. */
+const CODEX_CLOUD_POLL_MS = 15_000;
+
+const activeCloudWatches = new Map<string, Deferred.Deferred<"completed" | "interrupted">>();
+
+/**
+ * Completes a re-attached Codex cloud turn in this process, as the branch watcher would. Only a
+ * turn watching after a restart listens; a live `codex exec` turn ends when its stream does.
+ */
+export function signalCodexCloudTurnComplete(threadId: string): boolean {
+  const watch = activeCloudWatches.get(threadId);
+  if (watch === undefined) return false;
+  Deferred.doneUnsafe(watch, Exit.succeed("completed"));
+  return true;
+}
+
+export interface CodexCloudAdapterV2Options {
+  /** Branch-watch poll cadence after a restart; the production default is 15 seconds. */
+  readonly pollIntervalMs?: number;
+}
+
+const noRefs: ReadonlyMap<string, string> = new Map();
+
 interface ActiveCloudTurn {
   readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
@@ -255,7 +293,9 @@ export type CodexCloudAdapterV2DriverEnv =
 
 export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")(function* (
   input: ProviderAdapterDriverCreateInput<CodexSettings>,
+  options?: CodexCloudAdapterV2Options,
 ) {
+  const pollIntervalMs = options?.pollIntervalMs ?? CODEX_CLOUD_POLL_MS;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const hostEnvironment = yield* HostProcess.Environment;
@@ -351,6 +391,43 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             },
           },
         });
+      });
+
+      const runGit = Effect.fnUntraced(function* (gitCwd: string, args: ReadonlyArray<string>) {
+        const spawnCommand = yield* resolveSpawnCommand("git", args, {
+          env: processEnvironment,
+          extendEnv: true,
+        });
+        const child = yield* spawner.spawn(
+          ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+            cwd: gitCwd,
+            env: processEnvironment,
+            extendEnv: true,
+            stdin: "ignore",
+            stdout: "pipe",
+            stderr: "pipe",
+            shell: spawnCommand.shell,
+          }),
+        );
+        const stdout = yield* child.stdout.pipe(
+          Stream.decodeText(),
+          Stream.runFold(
+            () => "",
+            (acc, chunk) => acc + chunk,
+          ),
+        );
+        const exitCode = yield* child.exitCode.pipe(Effect.orElseSucceed(() => -1));
+        return { exitCode: Number(exitCode), stdout };
+      });
+
+      const runGitSafe: CloudRunGit = (gitCwd, args) =>
+        runGit(gitCwd, args).pipe(Effect.orElseSucceed(noGitResult));
+
+      const lsRemoteRefs = Effect.fnUntraced(function* (gitCwd: string, branch: string) {
+        const result = yield* runGit(gitCwd, ["ls-remote", "origin", `refs/heads/${branch}`]).pipe(
+          Effect.orElseSucceed(() => ({ exitCode: -1, stdout: "" })),
+        );
+        return result.exitCode === 0 ? parseLsRemoteRefs(result.stdout) : new Map<string, string>();
       });
 
       const ensureThread: ProviderAdapter.ProviderAdapterSessionRuntime["ensureThread"] = Effect.fn(
@@ -488,6 +565,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         "CodexCloudAdapterV2.startTurn",
       )(function* (turnInput) {
         const startedAt = yield* DateTime.now;
+        const reattach = isCloudReattachTurn(turnInput.appThread);
         const nativeTurnId = `cloud:${turnInput.runId}`;
         const providerTurn: OrchestrationV2ProviderTurn = {
           id: idAllocator.derive.providerTurn({
@@ -510,7 +588,8 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           child: null,
           interrupted: false,
           terminalEmitted: false,
-          nextItemOrdinal: Math.max(1, turnInput.providerTurnOrdinal) * 100 + 1,
+          // A restart's second pass over this turn must not reuse the first pass's item positions.
+          nextItemOrdinal: Math.max(1, turnInput.providerTurnOrdinal) * 100 + (reattach ? 51 : 1),
         };
         activeTurns.set(providerTurn.id, turn);
         yield* emit({
@@ -535,11 +614,108 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           model: turnInput.modelSelection.model,
           launchArgs,
         });
+        const providerCloud = turnInput.appThread.providerCloud;
+        // The opening preamble (code checkout, env key) goes to the provider only; the stored
+        // message stays exactly what the user typed.
+        const openingPreamble =
+          taskId === undefined && providerCloud?.branch
+            ? codexCloudOpeningPreamble(
+                providerCloud.branch,
+                cloudEnvDecryptStepForRef(providerCloud.envRef),
+              )
+            : "";
         const promptText =
-          turnInput.message.text.trim().length > 0
+          openingPreamble +
+          (turnInput.message.text.trim().length > 0
             ? turnInput.message.text
-            : "Continue where you left off.";
+            : "Continue where you left off.");
         const turnScope = yield* Scope.fork(scope, "sequential");
+
+        const emitAssistantItem = Effect.fnUntraced(function* (
+          text: string,
+          nativeIdOverride?: string,
+          phase?: "commentary" | "partial_answer" | "final_answer",
+        ) {
+          const at = yield* DateTime.now;
+          const nativeItemId =
+            nativeIdOverride ?? `${providerTurn.id}:item:${turn.nextItemOrdinal}`;
+          const ordinal = turn.nextItemOrdinal++;
+          const nodeId = idAllocator.derive.nodeFromProviderItem({
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            nativeItemId,
+          });
+          const messageId = idAllocator.derive.messageFromProviderItem({
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            nativeItemId,
+          });
+          yield* emit({
+            type: "node.updated",
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            node: {
+              id: nodeId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              parentNodeId: turnInput.rootNodeId,
+              rootNodeId: turnInput.rootNodeId,
+              kind: "assistant_message",
+              status: "completed",
+              countsForRun: false,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId: providerTurn.id,
+              nativeItemRef: providerRef(nativeItemId, "strong"),
+              runtimeRequestId: null,
+              checkpointScopeId: null,
+              startedAt: at,
+              completedAt: at,
+            },
+          });
+          yield* emit({
+            type: "turn_item.updated",
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            turnItem: {
+              id: idAllocator.derive.turnItemFromProviderItem({
+                driver: CODEX_CLOUD_DRIVER_KIND,
+                nativeItemId,
+              }),
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId,
+              providerThreadId: turnInput.providerThread.id,
+              providerTurnId: providerTurn.id,
+              nativeItemRef: providerRef(nativeItemId, "strong"),
+              parentItemId: null,
+              ordinal,
+              status: "completed",
+              title: null,
+              startedAt: at,
+              completedAt: at,
+              updatedAt: at,
+              type: "assistant_message",
+              ...(phase ? { phase } : {}),
+              messageId,
+              text,
+              streaming: false,
+            },
+          });
+          yield* emit({
+            type: "message.updated",
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            message: {
+              id: messageId,
+              threadId: turnInput.threadId,
+              runId: turnInput.runId,
+              nodeId,
+              role: "assistant",
+              text,
+              attachments: [],
+              streaming: false,
+              createdBy: "agent",
+              creationSource: "provider",
+              createdAt: at,
+              updatedAt: at,
+            },
+          });
+        });
 
         const handleLine = Effect.fnUntraced(function* (line: string) {
           const event = parseCodexCloudExecLine(line);
@@ -557,85 +733,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
               return;
             }
             case "agent_message": {
-              const at = yield* DateTime.now;
-              const nativeItemId =
-                event.itemId ?? `${providerTurn.id}:item:${turn.nextItemOrdinal}`;
-              const ordinal = turn.nextItemOrdinal++;
-              const nodeId = idAllocator.derive.nodeFromProviderItem({
-                driver: CODEX_CLOUD_DRIVER_KIND,
-                nativeItemId,
-              });
-              const messageId = idAllocator.derive.messageFromProviderItem({
-                driver: CODEX_CLOUD_DRIVER_KIND,
-                nativeItemId,
-              });
-              yield* emit({
-                type: "node.updated",
-                driver: CODEX_CLOUD_DRIVER_KIND,
-                node: {
-                  id: nodeId,
-                  threadId: turnInput.threadId,
-                  runId: turnInput.runId,
-                  parentNodeId: turnInput.rootNodeId,
-                  rootNodeId: turnInput.rootNodeId,
-                  kind: "assistant_message",
-                  status: "completed",
-                  countsForRun: false,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId: providerTurn.id,
-                  nativeItemRef: providerRef(nativeItemId, "strong"),
-                  runtimeRequestId: null,
-                  checkpointScopeId: null,
-                  startedAt: at,
-                  completedAt: at,
-                },
-              });
-              yield* emit({
-                type: "turn_item.updated",
-                driver: CODEX_CLOUD_DRIVER_KIND,
-                turnItem: {
-                  id: idAllocator.derive.turnItemFromProviderItem({
-                    driver: CODEX_CLOUD_DRIVER_KIND,
-                    nativeItemId,
-                  }),
-                  threadId: turnInput.threadId,
-                  runId: turnInput.runId,
-                  nodeId,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId: providerTurn.id,
-                  nativeItemRef: providerRef(nativeItemId, "strong"),
-                  parentItemId: null,
-                  ordinal,
-                  status: "completed",
-                  title: null,
-                  startedAt: at,
-                  completedAt: at,
-                  updatedAt: at,
-                  type: "assistant_message",
-                  ...(event.phase ? { phase: event.phase } : {}),
-                  messageId,
-                  text: event.text,
-                  streaming: false,
-                },
-              });
-              yield* emit({
-                type: "message.updated",
-                driver: CODEX_CLOUD_DRIVER_KIND,
-                message: {
-                  id: messageId,
-                  threadId: turnInput.threadId,
-                  runId: turnInput.runId,
-                  nodeId,
-                  role: "assistant",
-                  text: event.text,
-                  attachments: [],
-                  streaming: false,
-                  createdBy: "agent",
-                  creationSource: "provider",
-                  createdAt: at,
-                  updatedAt: at,
-                },
-              });
+              yield* emitAssistantItem(event.text, event.itemId, event.phase);
               // The opening prompt asks the agent to reply "env ok" once the env files are
               // extracted; that confirms delivery, so the encrypted ref is deleted right away.
               if (event.text.toLowerCase().includes("env ok")) {
@@ -655,6 +753,91 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
               return;
           }
         });
+
+        // `codex exec` is the only live stream and it ended with the old server, so a re-attached
+        // turn can only watch the task's branch until the work lands.
+        const runReattached = Effect.gen(function* () {
+          const reattachedTaskId = taskId ?? providerCloud?.taskId ?? null;
+          const branch = providerCloud?.branch ?? null;
+          const turnCwd = turnInput.runtimePolicy.cwd ?? cwd;
+          yield* emitProviderCloudState(turnInput, reattachedTaskId, "running");
+          yield* emitAssistantItem(
+            [
+              `T3 Code restarted. Codex cloud keeps running without it, but its replies can no longer be streamed here, so T3 Code is watching ${branch ?? "origin"} on origin again.`,
+              "",
+              "When the work lands, T3 Code posts the commits and diffstat here and finishes the turn. If nothing is pushed, choose Refresh / Mark done. Open the task in Codex to read its replies.",
+            ].join("\n"),
+            `${providerTurn.id}:reattach:${turn.nextItemOrdinal}`,
+          );
+          const completion = yield* Deferred.make<"completed" | "interrupted">();
+          activeCloudWatches.set(turnInput.threadId, completion);
+          const watched = yield* Effect.gen(function* () {
+            if (branch === null) {
+              return { outcome: yield* Deferred.await(completion), baseline: noRefs };
+            }
+            const remote = yield* lsRemoteRefs(turnCwd, branch);
+            const baseline = yield* cloudReattachBaseline(runGitSafe, {
+              cwd: turnCwd,
+              branch,
+              remote,
+            });
+            // The branch may already have moved while the server was down.
+            if (cloudBranchAdvanced({ baseline, next: remote, branch })) {
+              return { outcome: "completed" as const, baseline };
+            }
+            while (true) {
+              const outcome = yield* Effect.raceFirst(
+                Deferred.await(completion),
+                Effect.sleep(Duration.millis(pollIntervalMs)).pipe(Effect.as("poll" as const)),
+              );
+              if (outcome !== "poll") return { outcome, baseline };
+              const next = yield* lsRemoteRefs(turnCwd, branch);
+              if (cloudBranchAdvanced({ baseline, next, branch })) {
+                return { outcome: "completed" as const, baseline };
+              }
+            }
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (activeCloudWatches.get(turnInput.threadId) === completion) {
+                  activeCloudWatches.delete(turnInput.threadId);
+                }
+              }),
+            ),
+          );
+          if (turn.interrupted || watched.outcome === "interrupted") {
+            return yield* finishTurn(turn, { status: "interrupted" });
+          }
+          yield* Effect.gen(function* () {
+            const summary =
+              branch === null
+                ? null
+                : yield* gatherCloudBranchSummary(runGitSafe, {
+                    cwd: turnCwd,
+                    branch,
+                    baseline: watched.baseline,
+                    next: yield* lsRemoteRefs(turnCwd, branch),
+                  });
+            yield* emitAssistantItem(
+              summary === null
+                ? "Codex cloud finished this turn without pushing new commits."
+                : `Codex cloud finished this turn.\n\n${formatCloudBranchSummary(summary)}`,
+              `${providerTurn.id}:result:${turn.nextItemOrdinal}`,
+            );
+          }).pipe(Effect.ignoreCause({ log: true }));
+          yield* finishTurn(turn, { status: "completed" });
+        }).pipe(
+          Effect.provideService(Scope.Scope, turnScope),
+          Effect.catchCause(() =>
+            turn.interrupted
+              ? finishTurn(turn, { status: "interrupted" })
+              : finishTurn(turn, {
+                  status: "failed",
+                  message: "Codex cloud could not be watched after the restart.",
+                }),
+          ),
+          Effect.ensuring(Scope.close(turnScope, Exit.void)),
+        );
 
         const runTurn = Effect.gen(function* () {
           const spawnCommand = yield* resolveSpawnCommand(binaryPath, args, {
@@ -732,7 +915,9 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           ),
           Effect.ensuring(Scope.close(turnScope, Exit.void)),
         );
-        yield* runTurn.pipe(Effect.forkIn(scope));
+        yield* (reattach && taskId !== undefined ? runReattached : runTurn).pipe(
+          Effect.forkIn(scope),
+        );
       });
 
       yield* emit({
@@ -770,6 +955,8 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           const turn = activeTurns.get(interruptInput.providerTurnId);
           if (turn === undefined) return;
           turn.interrupted = true;
+          const watch = activeCloudWatches.get(turn.turnInput.threadId);
+          if (watch !== undefined) Deferred.doneUnsafe(watch, Exit.succeed("interrupted"));
           const child = turn.child;
           if (child !== null) {
             yield* child.kill().pipe(Effect.ignoreCause({ log: true }));

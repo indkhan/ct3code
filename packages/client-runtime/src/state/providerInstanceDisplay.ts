@@ -1,10 +1,16 @@
 import {
   defaultInstanceIdForDriver,
+  PROVIDER_CLOUD_PARENT_DRIVERS,
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
+
+/** The driver whose vendor logo a driver shows: a provider-cloud child wears its parent's. */
+export function providerLogoDriver<T extends string>(driver: T): T | string {
+  return PROVIDER_CLOUD_PARENT_DRIVERS[driver] ?? driver;
+}
 
 function humanizeSlug(slug: string): string {
   return slug

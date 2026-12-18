@@ -37,8 +37,15 @@ const BUILT_IN_DRIVER_ORDER: ReadonlyArray<string> = [
   "kiro",
 ];
 
+const CLOUD_PARENT_DRIVER_ORDER: Readonly<Record<string, string>> = {
+  "codex-cloud": "codex",
+  "claude-cloud": "claudeAgent",
+  "antigravity-cloud": "antigravity",
+};
+
 const driverRank = (driver: string): number => {
-  const index = BUILT_IN_DRIVER_ORDER.indexOf(driver);
+  const canonical = CLOUD_PARENT_DRIVER_ORDER[driver] ?? driver;
+  const index = BUILT_IN_DRIVER_ORDER.indexOf(canonical);
   return index === -1 ? BUILT_IN_DRIVER_ORDER.length : index;
 };
 
