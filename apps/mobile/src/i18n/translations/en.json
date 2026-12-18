@@ -7935,7 +7935,13 @@
   "82aeb2358dc16045": ["Waiting on ", ["groups"]],
   "1bd9dfcadea4c554": ["Running ", ["groups"]],
   "5caab9cd43475707": ["Waiting on you · ", ["kind"]],
-  "ece450a743ee54dc": ["Waiting on you · ", { "i": 1, "v": "v" }],
+  "ece450a743ee54dc": [
+    "Waiting on you · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3e1325a7c4923f84": "Needs you",
   "94d9357656f20c22": ["Waiting on you · ", ["tasks"]],
   "d0a56145cb89b208": "Waiting on a subagent",
@@ -13430,7 +13436,14 @@
   "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
   "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
   "47cd1f3aafc890ef": [
-    ["count", "plural", { "one": [["shown"], " thread"], "other": [["shown"], " threads"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " thread"],
+        "other": [["shown"], " threads"]
+      }
+    ]
   ],
   "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "3e9a8eef15d24479": "Shows the group's threads.",
@@ -14040,15 +14053,15 @@
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "5daac68bc7948e12": [
-    "Live progress is in the terminal panel. T3 Code is watching ",
+  "750588b54f018c44": [
+    "Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " for a pushed result, or choose Refresh / Mark done to finish sooner."
   ],
-  "87c4ca172fdbd716": [
-    "Live progress is on claude.ai. T3 Code is watching ",
+  "2d4720d6ebb04cdd": [
+    "Live progress is on claude.ai. T3 Code watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai."
   ],
   "94982c3e30b4408c": [
     "Its result is on ",
@@ -14063,7 +14076,18 @@
   "1e8bc495805db46b": "Chooses the cloud provider",
   "8503a24b2bf8db37": ["Cloud provider: ", ["vendor"]],
   "59a44dd08b2a2349": "Cloud thread",
-  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "1030fe6878d90052": [
+    "Open ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "CR",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "025dcc42eb22e58a": "Open threads at your last message",
   "3b2d9ef9d4799c03": "Opening threads",
   "a4b4399b75cd2179": "Show your last message at the top with the reply below it, instead of jumping to the end.",

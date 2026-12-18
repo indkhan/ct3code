@@ -62,10 +62,10 @@ export function ProviderCloudCard(props: { readonly thread: EnvironmentThreadShe
   const description = active
     ? isAntigravityCloud
       ? m(
-          msg`Live progress is in the terminal panel. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
+          msg`Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`,
         )
       : m(
-          msg`Live progress is on claude.ai. T3 Code is watching ${{ branch: providerCloud.branch ?? "origin" }} for the pushed result, or choose Refresh / Mark done when this turn needs no more code.`,
+          msg`Live progress is on claude.ai. T3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`,
         )
     : m(
         msg`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`,

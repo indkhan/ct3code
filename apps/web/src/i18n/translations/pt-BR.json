@@ -6528,6 +6528,7 @@
     "\""
   ],
   "d4b2f7ee5a355f8b": "Workspace",
+  "914d0a2b0cfc73e9": "Cloud",
   "52fe31800606ec22": "Adicionar a outra máquina",
   "73aa44f35aa128cb": "Insight",
   "2336aeedb9bb9c14": "Nota",
@@ -8434,7 +8435,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8443,7 +8448,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -13653,7 +13662,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15312,7 +15331,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15345,10 +15371,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16038,7 +16078,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -23547,7 +23596,18 @@
   "ad975058d307782b": "Could not move to the cloud",
   "76446bcfe1746664": "Could not bring this thread back",
   "3cc006406760c29e": ["Move to ", ["vendor"], " cloud"],
-  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "1030fe6878d90052": [
+    "Open ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "CR",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "eac42471ec10bea0": ["Env files sent: ", ["files"]],
   "9bd31b8911a11607": "Bring back",
   "2249b761a335c70c": "Forward .env files to cloud sessions",
@@ -23556,7 +23616,6 @@
   "ef7038eacbf0bbee": "Codex",
   "4c04a4d24e2ad838": "Claude Code",
   "ea91b3f96a60b144": [["vendor"], " cloud"],
-  "acdb5b87e11fbdbc": "Cloud provider",
   "155c6cc7ef3649b7": "Could not mark this cloud turn done",
   "cbedf34c11958ac3": "Refresh / Mark done",
   "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
@@ -23564,10 +23623,15 @@
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "87c4ca172fdbd716": [
-    "Live progress is on claude.ai. T3 Code is watching ",
+  "750588b54f018c44": [
+    "Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " for a pushed result, or choose Refresh / Mark done to finish sooner."
+  ],
+  "2d4720d6ebb04cdd": [
+    "Live progress is on claude.ai. T3 Code watches ",
+    ["branch"],
+    " and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai."
   ],
   "94982c3e30b4408c": [
     "Its result is on ",
@@ -23582,11 +23646,6 @@
   "7ccc76ba9fd706b7": "Antigravity remote turn failed",
   "7d720c062e594541": "Antigravity remote disconnected",
   "b442af4d7271cf0f": "Antigravity remote is working on this",
-  "5daac68bc7948e12": [
-    "Live progress is in the terminal panel. T3 Code is watching ",
-    ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
-  ],
   "d53a4f4def547734": "Open live terminal",
   "025dcc42eb22e58a": "Abrir conversas na sua última mensagem",
   "3b2d9ef9d4799c03": "Abrir conversas",
@@ -23743,8 +23802,21 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "215ec8bfe5df602c": "Ainda inserindo as instruções da habilidade nesta mensagem.",

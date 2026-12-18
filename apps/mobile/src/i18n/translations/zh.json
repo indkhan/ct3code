@@ -7329,7 +7329,13 @@
   "82aeb2358dc16045": ["正在等待 ", ["groups"]],
   "1bd9dfcadea4c554": ["正在运行 ", ["groups"]],
   "5caab9cd43475707": ["等待你操作 · ", ["kind"]],
-  "ece450a743ee54dc": ["等待你操作 · ", { "i": 1, "v": "v" }],
+  "ece450a743ee54dc": [
+    "等待你操作 · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3e1325a7c4923f84": "需要你",
   "94d9357656f20c22": ["等待你操作 · ", ["tasks"]],
   "d0a56145cb89b208": "正在等待子智能体",
@@ -12523,14 +12529,30 @@
   "78b96e6088c4cb45": "从分组中移除",
   "e94e473de6830d10": "分组",
   "a65290b28738cfdc": "无法更新分组",
-  "fd27cb192580730f": [["count", "plural", { "other": [["count"], " 个会话无法更新"] }]],
+  "fd27cb192580730f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个会话无法更新"]
+      }
+    ]
+  ],
   "c2cb29128044e0d2": "新建分组",
   "2cec26b48868bb17": "创建",
   "24f4b84c739c460f": ["要取消分组「", ["name"], "」吗？"],
   "3399ff8d8652ca56": "会话会留在当前列表中。",
   "9f93cd2411723c4a": "长按会话，选择“更多”→“添加到分组”。已分组的会话请选择“更多”→“分组”。分叉和智能体发起的会话会自动加入分组。子智能体保持独立。",
   "3842b7c563d94e76": "长按会话，打开“更多”，如有“整理”子菜单，请将其打开。选择“添加到分组”或“移到分组”。分叉和智能体发起的会话会自动加入分组。子智能体保持独立。",
-  "47cd1f3aafc890ef": [["count", "plural", { "other": [["shown"], " 个会话"] }]],
+  "47cd1f3aafc890ef": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["shown"], " 个会话"]
+      }
+    ]
+  ],
   "5ca008b1629ffacb": ["PR：", ["count"]],
   "3e9a8eef15d24479": "显示分组中的会话。",
   "5de57696f3ecc2e5": "隐藏分组中的会话。",
@@ -13111,15 +13133,15 @@
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "5daac68bc7948e12": [
-    "Live progress is in the terminal panel. T3 Code is watching ",
+  "750588b54f018c44": [
+    "Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " for a pushed result, or choose Refresh / Mark done to finish sooner."
   ],
-  "87c4ca172fdbd716": [
-    "Live progress is on claude.ai. T3 Code is watching ",
+  "2d4720d6ebb04cdd": [
+    "Live progress is on claude.ai. T3 Code watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai."
   ],
   "94982c3e30b4408c": [
     "Its result is on ",
@@ -13134,12 +13156,39 @@
   "1e8bc495805db46b": "Chooses the cloud provider",
   "8503a24b2bf8db37": ["Cloud provider: ", ["vendor"]],
   "59a44dd08b2a2349": "Cloud thread",
-  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "1030fe6878d90052": [
+    "Open ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "CR",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "025dcc42eb22e58a": "在你的最后一条消息处打开线程",
   "3b2d9ef9d4799c03": "打开线程",
   "a4b4399b75cd2179": "将你最后发送的消息显示在顶部、回复显示在其下方，而不是跳到末尾。",
-  "d181b3bad4079daa": [["count", "plural", { "other": ["已撰写 ", ["count"], " 份 T3 反馈"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"] }]],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
   "99d5c1ebf7b55fa5": [
     [
       "status",
@@ -13154,8 +13203,24 @@
       }
     ]
   ],
-  "7691b8f075264bbf": [["count", "plural", { "other": ["已搜索 T3 工具 ", ["count"], " 次"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "other": ["尝试搜索 T3 工具 ", ["count"], " 次"] }]],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "0bbbf11cb77ddc50": [
     [
       "status",

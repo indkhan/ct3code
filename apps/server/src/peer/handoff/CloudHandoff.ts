@@ -28,6 +28,7 @@ import {
   signalClaudeCloudTurnComplete,
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
 import { signalAntigravityCloudTurnComplete } from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
+import { signalCodexCloudTurnComplete } from "../../orchestration-v2/Adapters/CodexCloudAdapterV2.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
@@ -683,6 +684,8 @@ const make = Effect.gen(function* () {
         signalClaudeCloudTurnComplete(threadId);
       } else if (providerCloud.providerDriver === "antigravity-cloud") {
         signalAntigravityCloudTurnComplete(threadId);
+      } else if (providerCloud.providerDriver === "codex-cloud") {
+        signalCodexCloudTurnComplete(threadId);
       }
     }
     const unique = (yield* random.uuidV4()).replaceAll("-", "");

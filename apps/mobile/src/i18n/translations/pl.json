@@ -8836,7 +8836,13 @@
   "82aeb2358dc16045": ["Oczekiwanie na ", ["groups"]],
   "1bd9dfcadea4c554": ["Uruchomiono ", ["groups"]],
   "5caab9cd43475707": ["Czeka na ciebie · ", ["kind"]],
-  "ece450a743ee54dc": ["Czeka na ciebie · ", { "i": 1, "v": "v" }],
+  "ece450a743ee54dc": [
+    "Czeka na ciebie · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3e1325a7c4923f84": "Czeka na ciebie",
   "94d9357656f20c22": ["Czeka na ciebie · ", ["tasks"]],
   "d0a56145cb89b208": "Oczekiwanie na subagenta",
@@ -15376,15 +15382,15 @@
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
-  "5daac68bc7948e12": [
-    "Live progress is in the terminal panel. T3 Code is watching ",
+  "750588b54f018c44": [
+    "Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " for a pushed result, or choose Refresh / Mark done to finish sooner."
   ],
-  "87c4ca172fdbd716": [
-    "Live progress is on claude.ai. T3 Code is watching ",
+  "2d4720d6ebb04cdd": [
+    "Live progress is on claude.ai. T3 Code watches ",
     ["branch"],
-    " for the pushed result, or choose Refresh / Mark done when this turn needs no more code."
+    " and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai."
   ],
   "94982c3e30b4408c": [
     "Its result is on ",
@@ -15399,7 +15405,18 @@
   "1e8bc495805db46b": "Chooses the cloud provider",
   "8503a24b2bf8db37": ["Cloud provider: ", ["vendor"]],
   "59a44dd08b2a2349": "Cloud thread",
-  "1030fe6878d90052": ["Open ", ["term", "select", { "cr": "CR", "mr": "MR", "other": "PR" }]],
+  "1030fe6878d90052": [
+    "Open ",
+    [
+      "term",
+      "select",
+      {
+        "cr": "CR",
+        "mr": "MR",
+        "other": "PR"
+      }
+    ]
+  ],
   "025dcc42eb22e58a": "Otwieraj wątki od ostatniej wiadomości",
   "3b2d9ef9d4799c03": "Otwieranie wątków",
   "a4b4399b75cd2179": "Pokazuje Twoją ostatnią wiadomość u góry, a odpowiedź pod nią, zamiast przewijać na koniec.",

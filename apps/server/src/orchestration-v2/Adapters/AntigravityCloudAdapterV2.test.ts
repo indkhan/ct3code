@@ -38,13 +38,17 @@ import {
   AntigravityCloudProviderCapabilitiesV2,
   antigravityCloudOpeningPreamble,
   antigravityCloudOutputReady,
+  antigravityCloudTurnWorked,
+  antigravityCloudTurnIdle,
   buildAntigravityCloudLaunchArgs,
   buildAntigravityCloudLaunchCommand,
   createAntigravityCloudAdapterV2,
+  extractAntigravityCloudReply,
   parseAntigravityConversationId,
   remoteRepoNameFromUrl,
   signalAntigravityCloudTurnComplete,
   shellQuoteArg,
+  type AntigravityCloudAdapterV2Options,
 } from "./AntigravityCloudAdapterV2.ts";
 
 const decodeAntigravitySettings = Schema.decodeSync(AntigravitySettings);
@@ -116,6 +120,111 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
     expect(AntigravityCloudProviderCapabilitiesV2.subagents.supportsSubagents).toBe(false);
     expect(antigravityCloudOutputReady("remote · CLI Project · ? for shortcuts")).toBe(true);
     expect(antigravityCloudOutputReady("plain shell output")).toBe(false);
+  });
+});
+
+const FOOTER_IDLE = "remote · CLI Project (indkhan) · Gemini 4 Neon    ? for shortcuts";
+const FOOTER_BUSY = "remote · CLI Project (indkhan) · Gemini 4 Neon    esc to cancel";
+const INPUT_BOX = [
+  "╭──────────────────────────────╮",
+  "│ >                            │",
+  "╰──────────────────────────────╯",
+];
+
+const FINISHED_TURN = [
+  "> Reply with the current branch and the README heading",
+  "",
+  "⠋ Generating...",
+  "Thought for 4s",
+  "● Bash(git branch --show-current)",
+  "  ⎿  t3code/cloud/abcd1234",
+  "● Read(README.md)",
+  "  ⎿  Read 120 lines",
+  "● The current branch is `t3code/cloud/abcd1234` and the README heading is `# T3 Code`.",
+  "",
+  "Read the README top to bottom; nothing else changed.",
+  "",
+  ...INPUT_BOX,
+  FOOTER_IDLE,
+].join("\n");
+
+describe("Antigravity remote TUI reading", () => {
+  it("reads the answer after the echoed prompt and drops tool calls and chrome", () => {
+    expect(
+      extractAntigravityCloudReply({
+        output: FINISHED_TURN,
+        prompt: "Reply with the current branch and the README heading",
+      }),
+    ).toBe(
+      "The current branch is `t3code/cloud/abcd1234` and the README heading is `# T3 Code`.\n\nRead the README top to bottom; nothing else changed.",
+    );
+  });
+
+  it("starts at the last echo when redraws repeat the screen", () => {
+    const output = [
+      "> Reply with the current branch and the README heading",
+      "⠙ Generating...",
+      "● Bash(git branch --show-current)",
+      ...INPUT_BOX,
+      FOOTER_BUSY,
+      "> Reply with the current branch and the README heading",
+      "Thought for 6s",
+      "● Bash(git branch --show-current)",
+      "  ⎿  t3code/cloud/abcd1234",
+      "● On branch `t3code/cloud/abcd1234`.",
+      ...INPUT_BOX,
+      FOOTER_IDLE,
+    ].join("\n");
+    expect(
+      extractAntigravityCloudReply({
+        output,
+        prompt: "Reply with the current branch and the README heading",
+      }),
+    ).toBe("On branch `t3code/cloud/abcd1234`.");
+  });
+
+  it("finds a pasted multi-line prompt by its first line or its paste placeholder", () => {
+    const answer = "● Cloned and checked out the branch.";
+    const prompt =
+      "T3 Code started this session in Antigravity remote.\nBefore doing anything else";
+    for (const echo of [
+      "> T3 Code started this session in Antigravity remote.",
+      "> [Pasted text #1 +12 lines]",
+    ]) {
+      expect(
+        extractAntigravityCloudReply({
+          output: [echo, "⠹ Generating...", answer, FOOTER_IDLE].join("\n"),
+          prompt,
+        }),
+      ).toBe("Cloned and checked out the branch.");
+    }
+  });
+
+  it("returns nothing while only chrome has been drawn", () => {
+    expect(
+      extractAntigravityCloudReply({
+        output: ["> Fix it", "⠋ Generating...", "Thought for 1s", FOOTER_BUSY].join("\n"),
+        prompt: "Fix it",
+      }),
+    ).toBe("");
+  });
+
+  it("collapses back-to-back repeated lines when no prompt echo is on screen", () => {
+    expect(
+      extractAntigravityCloudReply({
+        output: ["● Done.", "● Done.", "● It builds.", FOOTER_IDLE].join("\n"),
+        prompt: "Build it",
+      }),
+    ).toBe("Done.\nIt builds.");
+  });
+
+  it("calls the turn idle only when the footer last said it is ready and no tasks remain", () => {
+    expect(antigravityCloudTurnIdle(`${FOOTER_BUSY}\n${FOOTER_IDLE}`)).toBe(true);
+    expect(antigravityCloudTurnIdle(`${FOOTER_IDLE}\n${FOOTER_BUSY}`)).toBe(false);
+    expect(antigravityCloudTurnIdle("no footer yet")).toBe(false);
+    expect(antigravityCloudTurnIdle("2 tasks running    ? for shortcuts")).toBe(false);
+    expect(antigravityCloudTurnWorked(`${FOOTER_BUSY}\n${FOOTER_IDLE}`)).toBe(true);
+    expect(antigravityCloudTurnWorked(FOOTER_IDLE)).toBe(false);
   });
 });
 
@@ -257,6 +366,8 @@ function makeFakeTerminalManager(options: { readonly conversationId?: string | n
   return {
     service,
     sessions,
+    emitOutput: (threadId: string, data: string) =>
+      emit({ type: "output", threadId, terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID, data }),
     sessionFor: (threadId: string) => sessions.get(keyOf(threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID)),
     waitForWrite: (predicate: (data: string) => boolean) =>
       Effect.gen(function* () {
@@ -366,6 +477,7 @@ function openAdapter(
   spawns: Array<FakeSpawn>,
   fakeTerminals: ReturnType<typeof makeFakeTerminalManager>,
   lsRemoteOutputs: ReadonlyArray<string>,
+  adapterOptions?: AntigravityCloudAdapterV2Options,
 ) {
   return Effect.gen(function* () {
     const adapter = yield* createAntigravityCloudAdapterV2(
@@ -377,7 +489,13 @@ function openAdapter(
         enabled: true,
         config: decodeAntigravitySettings({}),
       },
-      { pollIntervalMs: 10, readyTimeoutMs: 5_000, readyQuietMs: 50, livePromptDelayMs: 0 },
+      {
+        pollIntervalMs: 10,
+        readyTimeoutMs: 5_000,
+        readyQuietMs: 50,
+        livePromptDelayMs: 0,
+        ...adapterOptions,
+      },
     ).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -637,6 +755,122 @@ it.live("completes on manual mark-done without a branch push", () =>
       expect(
         events.filter((event) => event.type === "turn.terminal" && event.status === "completed"),
       ).toHaveLength(2);
+    }),
+  ),
+);
+
+const IDLE_OPTIONS: AntigravityCloudAdapterV2Options = {
+  idlePollMs: 10,
+  idleQuietMs: 60,
+  idleMinMs: 0,
+  idleGraceMs: 60_000,
+};
+
+const assistantTexts = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>) =>
+  events.flatMap((event) =>
+    event.type === "message.updated" && event.message.role === "assistant"
+      ? [event.message.text]
+      : [],
+  );
+
+it.live("posts the agent's reply and finishes the turn once the TUI is back at its prompt", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const fakeTerminals = makeFakeTerminalManager({ conversationId: "conv-abc12345" });
+      const { session, events, terminal, cloudCompleted, providerThread } = yield* openAdapter(
+        spawns,
+        fakeTerminals,
+        [lsRemote("aaa111")],
+        IDLE_OPTIONS,
+      );
+      const now = yield* DateTime.now;
+      yield* session.startTurn(
+        turnInputFor("Reply with the current branch", 1, providerThread, makeAppThread(now)),
+      );
+      yield* fakeTerminals
+        .waitForWrite((data) => data.includes("Reply with the current branch"))
+        .pipe(Effect.timeout("10 seconds"));
+      yield* fakeTerminals.emitOutput(String(threadId), `${FOOTER_BUSY}\r\n`);
+      yield* fakeTerminals.emitOutput(
+        String(threadId),
+        [
+          "> T3 Code started this session in Antigravity remote.",
+          "Thought for 2s",
+          "● Bash(git branch --show-current)",
+          "  ⎿  t3code/cloud/abcd1234",
+          "● You are on `t3code/cloud/abcd1234`.",
+          FOOTER_IDLE,
+          "",
+        ].join("\r\n"),
+      );
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+      yield* Deferred.await(cloudCompleted).pipe(Effect.timeout("10 seconds"));
+
+      const texts = assistantTexts(events);
+      expect(texts.at(-1)).toBe("You are on `t3code/cloud/abcd1234`.");
+      expect(texts.some((text) => text.includes("posts the agent's reply here"))).toBe(true);
+      expect(
+        events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
+      ).toBe(true);
+    }),
+  ),
+);
+
+it.live("re-attaches after a restart without sending the prompt again", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const fakeTerminals = makeFakeTerminalManager({ conversationId: null });
+      const { session, events, terminal, providerThread } = yield* openAdapter(
+        spawns,
+        fakeTerminals,
+        [lsRemote("aaa111")],
+        { ...IDLE_OPTIONS, idleQuietMs: 300 },
+      );
+      const now = yield* DateTime.now;
+      const resumedThread: OrchestrationV2ProviderThread = {
+        ...providerThread,
+        nativeThreadRef: {
+          driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+          nativeId: "conv-abc12345",
+          strength: "weak",
+        },
+        status: "idle",
+      };
+      const appThread = makeAppThread(now, {
+        providerCloud: {
+          providerDriver: ProviderDriverKind.make("antigravity-cloud"),
+          branch: BRANCH,
+          remoteUrl: "https://github.com/indkhan/ct3code.git",
+          taskId: "conv-abc12345",
+          status: "running",
+        },
+      });
+      yield* session.startTurn(turnInputFor("Fix the bug", 1, resumedThread, appThread));
+      yield* fakeTerminals
+        .waitForWrite((data) => data.includes("--conversation=conv-abc12345"))
+        .pipe(Effect.timeout("10 seconds"));
+      // The resumed conversation prints its history before the prompt returns.
+      yield* fakeTerminals.emitOutput(
+        String(threadId),
+        ["> Fix the bug", "● The bug is fixed.", FOOTER_IDLE, ""].join("\r\n"),
+      );
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      const terminalSession = fakeTerminals.sessionFor(String(threadId));
+      expect((terminalSession?.writes ?? []).some((data) => data.includes("Fix the bug"))).toBe(
+        false,
+      );
+      expect(
+        (terminalSession?.writes ?? []).filter((data) => data.includes("--remote-agent")),
+      ).toHaveLength(1);
+      const texts = assistantTexts(events);
+      expect(texts.some((text) => text.includes("T3 Code restarted"))).toBe(true);
+      expect(texts.at(-1)).toBe("The bug is fixed.");
+      expect(
+        events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
+      ).toBe(true);
     }),
   ),
 );

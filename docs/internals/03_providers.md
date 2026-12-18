@@ -72,6 +72,13 @@ cloud provider's models. Capabilities are declared honestly: no checkpoints, rol
 approvals the vendor cloud cannot enforce, and no live stream where the vendor exposes none (Claude
 Code cloud progress lives on claude.ai; Antigravity remote progress in T3's terminal panel).
 
+A cloud task outlives the server, so restart recovery does not cut its turn. A turn that starts
+while its thread reads `running` with a task id is a re-attach (`isCloudReattachTurn`): recovery
+sends the same run back through `provider-turn.start`, and the adapter only watches (Antigravity
+reopens `agy --conversation=<id>` first; no adapter resends the prompt). Replies come from what each
+vendor exposes: Codex streams them, Antigravity's are read from the terminal when its footer returns
+to the prompt, and Claude's have no public source, so T3 posts the pushed commits and diffstat.
+
 In contracts and code this is always **provider-cloud**. Bare "cloud" means T3 Connect's relay
 ([T3 Connect](./06_t3-connect.md)); user-facing copy may say "Cloud" for the workspace mode.
 

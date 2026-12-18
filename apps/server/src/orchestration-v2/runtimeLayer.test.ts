@@ -92,6 +92,7 @@ import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import * as CloudTaskWatcher from "./CloudTaskWatcher.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
 import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
@@ -4386,6 +4387,148 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           status: "running",
           result: null,
         });
+      }),
+  );
+
+  it.effect.each([
+    { trigger: "startup" as const, taskId: "session_abc123", expected: "starting" },
+    { trigger: "shutdown" as const, taskId: "session_abc123", expected: "running" },
+    { trigger: "startup" as const, taskId: null, expected: "cancelled" },
+  ])(
+    "on $trigger leaves a provider-cloud turn $expected when the task id is $taskId",
+    ({ trigger, taskId, expected }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const threadId = ThreadId.make(`cloud-reattach-${trigger}-${taskId ?? "none"}`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:create`),
+          threadId,
+          projectId: ProjectId.make(`${threadId}:project`),
+          title: "Cloud thread",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: process.cwd(),
+          providerCloud: {
+            providerDriver: ProviderDriverKind.make("claude-cloud"),
+            branch: "t3code/cloud/abcd1234",
+            remoteUrl: null,
+            taskId,
+            status: taskId === null ? "starting" : "running",
+          },
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:message`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:message`),
+          text: "Fix the bug",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        const before = yield* orchestrator.getThreadProjection(threadId);
+        const run = before.runs[0]!;
+        const attempt = before.attempts.find((row) => row.id === run.activeAttemptId)!;
+        const rootNode = before.nodes.find((row) => row.id === run.rootNodeId)!;
+        const startedAt = yield* DateTime.now;
+        // A turn the cloud adapter had accepted: running, with a provider turn on its attempt.
+        yield* eventSink.write({
+          events: [
+            {
+              id: EventId.make(`${threadId}:running:run`),
+              type: "run.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: startedAt,
+              payload: { ...run, status: "running", startedAt },
+            },
+            {
+              id: EventId.make(`${threadId}:running:attempt`),
+              type: "run-attempt.updated",
+              threadId,
+              runId: run.id,
+              nodeId: rootNode.id,
+              occurredAt: startedAt,
+              payload: { ...attempt, status: "running", startedAt },
+            },
+            {
+              id: EventId.make(`${threadId}:running:node`),
+              type: "node.updated",
+              threadId,
+              runId: run.id,
+              nodeId: rootNode.id,
+              occurredAt: startedAt,
+              payload: { ...rootNode, status: "running", startedAt },
+            },
+            {
+              id: EventId.make(`${threadId}:running:turn`),
+              type: "provider-turn.updated",
+              threadId,
+              runId: run.id,
+              nodeId: rootNode.id,
+              occurredAt: startedAt,
+              payload: {
+                id: ProviderTurnId.make(`${threadId}:turn`),
+                providerThreadId: ProviderThreadId.make(`${threadId}:provider-thread`),
+                nodeId: rootNode.id,
+                runAttemptId: attempt.id,
+                nativeTurnRef: null,
+                ordinal: 1,
+                status: "running",
+                startedAt,
+                completedAt: null,
+                model: modelSelection.model,
+              },
+            },
+          ],
+        });
+
+        yield* recovery.reconcile(trigger);
+        if (trigger === "startup") {
+          yield* (yield* CloudTaskWatcher.CloudTaskWatcher).reconcileOnStartup;
+        }
+
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(after.runs[0]!.status, expected);
+        const resends = (yield* outbox.listByCommandId(
+          CommandId.make(`command:restart-resend:${run.id}`),
+        )).filter((effect) => effect.status === "pending");
+        if (expected === "starting") {
+          // The cloud task keeps running, so the same run is sent back to its adapter to watch it.
+          assert.equal(after.runs[0]!.startedAt, null);
+          assert.deepEqual(
+            resends.map((effect) => effect.request),
+            [{ type: "provider-turn.start", runId: run.id }],
+          );
+          // The watcher leaves a re-attached thread running instead of calling it disconnected.
+          assert.equal(after.thread.providerCloud?.status, "running");
+          assert.equal(
+            after.providerTurns.find((turn) => turn.runAttemptId === attempt.id)?.status,
+            "running",
+          );
+        } else {
+          assert.deepEqual(resends, []);
+        }
+        if (expected === "running") {
+          assert.equal(
+            after.providerTurns.find((turn) => turn.runAttemptId === attempt.id)?.status,
+            "running",
+          );
+        }
+        if (expected === "cancelled") {
+          // A task that never reported an id has nothing to re-attach to.
+          assert.equal(after.thread.providerCloud?.status, "disconnected");
+        }
       }),
   );
 });

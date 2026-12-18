@@ -32,8 +32,11 @@ import {
   buildClaudeCloudFollowUpArgs,
   CLAUDE_CLOUD_DRIVER_KIND,
   claudeCloudOpeningPreamble,
+  cloudAdvancedRef,
   cloudBranchAdvanced,
   createClaudeCloudAdapterV2,
+  formatCloudBranchSummary,
+  isCloudReattachTurn,
   parseClaudeCloudJsonResult,
   parseClaudeCloudPtyOutput,
   parseLsRemoteRefs,
@@ -42,6 +45,63 @@ import {
 } from "./ClaudeCloudAdapterV2.ts";
 
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
+
+describe("Claude cloud result summaries", () => {
+  const baseline = new Map([["refs/heads/t3code/cloud/abcd1234", "aaa111"]]);
+
+  it("picks the ref the cloud turn moved", () => {
+    expect(
+      cloudAdvancedRef({
+        baseline,
+        next: new Map([["refs/heads/t3code/cloud/abcd1234", "bbb222"]]),
+        branch: "t3code/cloud/abcd1234",
+      }),
+    ).toBe("refs/heads/t3code/cloud/abcd1234");
+    expect(
+      cloudAdvancedRef({
+        baseline,
+        next: new Map([
+          ["refs/heads/t3code/cloud/abcd1234", "aaa111"],
+          ["refs/heads/claude/fix-zz", "ccc333"],
+        ]),
+        branch: "t3code/cloud/abcd1234",
+      }),
+    ).toBe("refs/heads/claude/fix-zz");
+    expect(cloudAdvancedRef({ baseline, next: baseline, branch: "t3code/cloud/abcd1234" })).toBe(
+      undefined,
+    );
+  });
+
+  it("formats commits and a diffstat, keeping the totals line when the list is long", () => {
+    const files = Array.from({ length: 40 }, (_, index) => ` src/file-${index}.ts | 2 +-`);
+    const text = formatCloudBranchSummary({
+      branch: "claude/fix-zz",
+      commits: [{ sha: "abc1234", subject: "Fix the bug" }],
+      diffStat: [...files, " 40 files changed, 40 insertions(+), 40 deletions(-)"].join("\n"),
+    });
+    expect(text).toContain("Pushed 1 commit to `claude/fix-zz`:");
+    expect(text).toContain("- `abc1234` Fix the bug");
+    expect(text).toContain("40 files changed, 40 insertions(+), 40 deletions(-)");
+    expect(text).not.toContain("file-39.ts");
+  });
+
+  it("treats a turn that starts on a running task as a restart re-attach", () => {
+    const cloud = (status: "starting" | "running" | "completed", taskId: string | null) => ({
+      providerCloud: {
+        providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
+        branch: null,
+        remoteUrl: null,
+        taskId,
+        status,
+      },
+    });
+    expect(isCloudReattachTurn(cloud("running", "session_abc123"))).toBe(true);
+    expect(isCloudReattachTurn(cloud("running", null))).toBe(false);
+    expect(isCloudReattachTurn(cloud("completed", "session_abc123"))).toBe(false);
+    expect(isCloudReattachTurn(cloud("starting", null))).toBe(false);
+    expect(isCloudReattachTurn({})).toBe(false);
+  });
+});
 
 describe("ClaudeCloudAdapterV2 parsing", () => {
   it("strips ANSI escapes from PTY output", () => {
@@ -161,7 +221,18 @@ function makeFakePtyAdapter(spawns: Array<PtyAdapter.PtySpawnInput>) {
   });
 }
 
-function makeFakeSpawner(spawns: Array<FakeSpawn>, lsRemoteOutputs: ReadonlyArray<string>) {
+interface FakeGitOutputs {
+  /** What `refs/remotes/origin/<branch>` resolves to on this machine. */
+  readonly trackedSha?: string;
+  readonly log?: string;
+  readonly diffStat?: string;
+}
+
+function makeFakeSpawner(
+  spawns: Array<FakeSpawn>,
+  lsRemoteOutputs: ReadonlyArray<string>,
+  git: FakeGitOutputs = {},
+) {
   let lsRemoteCall = 0;
   return ChildProcessSpawner.make((command) => {
     const args = ChildProcess.isStandardCommand(command)
@@ -183,7 +254,13 @@ function makeFakeSpawner(spawns: Array<FakeSpawn>, lsRemoteOutputs: ReadonlyArra
     const stdoutFor = (text: string) =>
       text.length === 0 ? Stream.empty : Stream.make(new TextEncoder().encode(text));
     let stdout: Stream.Stream<Uint8Array> = Stream.empty;
-    if (args[0] === "rev-parse") {
+    if (args[0] === "rev-parse" && args[1] === "--verify") {
+      stdout = stdoutFor(git.trackedSha === undefined ? "" : `${git.trackedSha}\n`);
+    } else if (args[0] === "log") {
+      stdout = stdoutFor(git.log ?? "");
+    } else if (args[0] === "diff") {
+      stdout = stdoutFor(git.diffStat ?? "");
+    } else if (args[0] === "rev-parse") {
       stdout = stdoutFor("/repo\n");
     } else if (args[0] === "ls-remote") {
       const output = lsRemoteOutputs[Math.min(lsRemoteCall, lsRemoteOutputs.length - 1)] ?? "";
@@ -267,6 +344,7 @@ function openAdapter(
   spawns: Array<FakeSpawn>,
   ptySpawns: Array<PtyAdapter.PtySpawnInput>,
   lsRemoteOutputs: ReadonlyArray<string>,
+  git?: FakeGitOutputs,
 ) {
   return Effect.gen(function* () {
     const adapter = yield* createClaudeCloudAdapterV2(
@@ -284,7 +362,7 @@ function openAdapter(
         Layer.mergeAll(
           Layer.succeed(
             ChildProcessSpawner.ChildProcessSpawner,
-            makeFakeSpawner(spawns, lsRemoteOutputs),
+            makeFakeSpawner(spawns, lsRemoteOutputs, git),
           ),
           Layer.succeed(PtyAdapter.PtyAdapter, makeFakePtyAdapter(ptySpawns)),
           IdAllocator.layer,
@@ -454,6 +532,129 @@ it.live("sends follow-ups as JSON and completes on manual mark-done", () =>
         "json",
       ]);
       expect(claudeSpawns[0]?.stdinClosed).toBe(true);
+      expect(
+        events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
+      ).toBe(true);
+    }),
+  ),
+);
+
+const assistantTexts = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>) =>
+  events.flatMap((event) =>
+    event.type === "message.updated" && event.message.role === "assistant"
+      ? [event.message.text]
+      : [],
+  );
+
+it.live("posts the pushed commits and diffstat when the branch lands", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const ptySpawns: Array<PtyAdapter.PtySpawnInput> = [];
+      const { session, events, terminal, providerThread } = yield* openAdapter(
+        spawns,
+        ptySpawns,
+        [lsRemote("aaa111"), lsRemote("aaa111"), lsRemote("bbb222")],
+        {
+          log: "abc1234\tFix the bug\n",
+          diffStat: " src/a.ts | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n",
+        },
+      );
+      const now = yield* DateTime.now;
+      yield* session.startTurn(turnInputFor("Fix the bug", 1, providerThread, makeAppThread(now)));
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      const summary = assistantTexts(events).at(-1) ?? "";
+      expect(summary).toContain("Claude Code cloud finished this turn.");
+      expect(summary).toContain("Pushed 1 commit to `t3code/cloud/abcd1234`:");
+      expect(summary).toContain("- `abc1234` Fix the bug");
+      expect(summary).toContain("1 file changed, 1 insertion(+), 1 deletion(-)");
+      expect(summary).toContain("claude --teleport session_abc123");
+      // The summary reads from the sha the turn began at, not from a guess.
+      expect(
+        spawns.some(
+          (spawn) => spawn.args[0] === "log" && spawn.args.includes("aaa111..FETCH_HEAD"),
+        ),
+      ).toBe(true);
+    }),
+  ),
+);
+
+it.live("says plainly that nothing was pushed when the turn is marked done", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const ptySpawns: Array<PtyAdapter.PtySpawnInput> = [];
+      const { session, events, terminal, providerThread } = yield* openAdapter(spawns, ptySpawns, [
+        lsRemote("aaa111"),
+      ]);
+      const now = yield* DateTime.now;
+      const appThread = makeAppThread(now, {
+        providerCloud: {
+          providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
+          branch: BRANCH,
+          remoteUrl: "https://claude.ai/code/session_abc123",
+          taskId: "session_abc123",
+          status: "completed",
+        },
+      });
+      yield* session.startTurn(turnInputFor("Just answer", 2, providerThread, appThread));
+      expect(signalClaudeCloudTurnComplete(threadId)).toBe(true);
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+      const note = assistantTexts(events).at(-1) ?? "";
+      expect(note).toContain("finished this turn without pushing new commits");
+      expect(note).toContain("[claude.ai](https://claude.ai/code/session_abc123)");
+    }),
+  ),
+);
+
+it.live("re-attaches after a restart by watching the branch, never relaunching the task", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const ptySpawns: Array<PtyAdapter.PtySpawnInput> = [];
+      const { session, events, terminal, cloudCompleted, providerThread } = yield* openAdapter(
+        spawns,
+        ptySpawns,
+        // The branch moved while the server was down: origin is past what this machine tracked.
+        [lsRemote("bbb222")],
+        { trackedSha: "aaa111", log: "abc1234\tFix the bug\n" },
+      );
+      const now = yield* DateTime.now;
+      const appThread = makeAppThread(now, {
+        providerCloud: {
+          providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
+          branch: BRANCH,
+          remoteUrl: "https://claude.ai/code/session_abc123",
+          taskId: "session_abc123",
+          status: "running",
+        },
+      });
+      const resumedThread: OrchestrationV2ProviderThread = {
+        ...providerThread,
+        nativeThreadRef: {
+          driver: CLAUDE_CLOUD_DRIVER_KIND,
+          nativeId: "session_abc123",
+          strength: "strong",
+        },
+        status: "idle",
+      };
+      yield* session.startTurn(turnInputFor("Fix the bug", 1, resumedThread, appThread));
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+      yield* Deferred.await(cloudCompleted).pipe(Effect.timeout("10 seconds"));
+
+      expect(ptySpawns).toHaveLength(0);
+      expect(spawns.filter((spawn) => spawn.args[0] === "-p")).toHaveLength(0);
+      const texts = assistantTexts(events);
+      expect(texts.some((text) => text.includes("T3 Code restarted"))).toBe(true);
+      expect(texts.at(-1)).toContain("- `abc1234` Fix the bug");
+      expect(
+        events.some(
+          (event) =>
+            event.type === "app_thread.created" &&
+            event.appThread.providerCloud?.status === "completed",
+        ),
+      ).toBe(true);
       expect(
         events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
       ).toBe(true);

@@ -344,3 +344,141 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
     }),
   ),
 );
+
+it.live("re-attaches after a restart by watching the branch instead of resuming the task", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const branch = "t3code/cloud/abcd1234";
+      const spawns: Array<FakeSpawn> = [];
+      const gitOutputs: Record<string, string> = {
+        // This machine last saw aaa111; origin has moved on while the server was down.
+        "rev-parse": "aaa111\n",
+        "ls-remote": `bbb222\trefs/heads/${branch}\n`,
+        log: "abc1234\tFix the bug\n",
+      };
+      const spawner = ChildProcessSpawner.make((command) => {
+        const args = ChildProcess.isStandardCommand(command)
+          ? command.args.map((word) => String(word))
+          : [];
+        spawns.push({
+          command: ChildProcess.isStandardCommand(command) ? command.command : "",
+          args,
+          stdinText: "",
+          stdinClosed: false,
+        });
+        const text = gitOutputs[args[0] ?? ""] ?? "";
+        return Effect.succeed(
+          ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(424242),
+            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+            exitStatus: Effect.never,
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: text.length === 0 ? Stream.empty : Stream.make(new TextEncoder().encode(text)),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          }),
+        );
+      });
+      const adapter = yield* createCodexCloudAdapterV2(
+        {
+          instanceId,
+          displayName: undefined,
+          accentColor: undefined,
+          environment: [],
+          enabled: true,
+          config: decodeCodexSettings({}),
+        },
+        { pollIntervalMs: 10 },
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            IdAllocator.layer,
+          ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+        ),
+      );
+      const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+        runtimeMode: "auto",
+        interactionMode: "default",
+        cwd: "/repo",
+      });
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
+      const terminal = yield* Deferred.make<void>();
+      yield* session.events.pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            events.push(event);
+            if (event.type === "turn.terminal") Deferred.doneUnsafe(terminal, Exit.void);
+          }),
+        ),
+        Effect.forkScoped,
+      );
+      const providerThread = yield* session.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const now = yield* DateTime.now;
+      const appThread: OrchestrationV2AppThread = {
+        ...makeAppThread(now),
+        providerCloud: {
+          providerDriver: CODEX_CLOUD_DRIVER_KIND,
+          branch,
+          remoteUrl: null,
+          taskId: "task-123",
+          status: "running",
+        },
+      };
+      yield* session.startTurn({
+        appThread,
+        threadId,
+        runId: RunId.make("run:cloud-test:1"),
+        runOrdinal: 1,
+        providerTurnOrdinal: 1,
+        attemptId: RunAttemptId.make("attempt:cloud-test:1"),
+        rootNodeId: NodeId.make("node:cloud-test:1"),
+        providerThread: {
+          ...providerThread,
+          nativeThreadRef: {
+            driver: CODEX_CLOUD_DRIVER_KIND,
+            nativeId: "task-123",
+            strength: "strong",
+          },
+        },
+        message: {
+          messageId: MessageId.make("message:cloud-test:1"),
+          text: "Fix the bug",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      expect(spawns.some((spawn) => spawn.command === "codex" || spawn.args[0] === "exec")).toBe(
+        false,
+      );
+      const texts = events.flatMap((event) =>
+        event.type === "message.updated" ? [event.message.text] : [],
+      );
+      expect(texts.some((text) => text.includes("T3 Code restarted"))).toBe(true);
+      expect(texts.at(-1)).toContain("- `abc1234` Fix the bug");
+      expect(
+        events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
+      ).toBe(true);
+    }),
+  ),
+);
