@@ -454,7 +454,9 @@ it.live("launches the first turn in a PTY worktree and completes on the branch p
       yield* Deferred.await(cloudCompleted).pipe(Effect.timeout("10 seconds"));
 
       expect(ptySpawns).toHaveLength(1);
-      expect(ptySpawns[0]?.args).toEqual(["--cloud", "Fix the bug"]);
+      expect(ptySpawns[0]?.args?.[0]).toBe("--cloud");
+      expect(ptySpawns[0]?.args?.[1]).toContain("t3code/cloud/abcd1234");
+      expect(ptySpawns[0]?.args?.[1]).toMatch(/Fix the bug$/);
       expect(ptySpawns[0]?.cwd).toContain(".t3-cloud-worktrees");
       expect(spawns.some((spawn) => spawn.args[0] === "worktree" && spawn.args[1] === "add")).toBe(
         true,

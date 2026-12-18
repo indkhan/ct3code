@@ -807,8 +807,8 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         // The opening preamble (env key) goes to the provider only; the stored message stays
         // exactly what the user typed.
         const openingPreamble =
-          (turnInput.providerThread.nativeThreadRef?.nativeId ?? providerCloud?.taskId) ===
-            undefined && providerCloud?.branch
+          (turnInput.providerThread.nativeThreadRef?.nativeId ?? providerCloud?.taskId ?? null) ===
+            null && providerCloud?.branch
             ? claudeCloudOpeningPreamble(
                 providerCloud.branch,
                 cloudEnvDecryptStepForRef(providerCloud.envRef),
