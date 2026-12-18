@@ -29,6 +29,7 @@ import * as Layer from "effect/Layer";
 import * as terminals from "../../terminal/Manager.ts";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
+import XtermHeadless from "@xterm/headless";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -38,6 +39,7 @@ import {
   AntigravityCloudProviderCapabilitiesV2,
   antigravityCloudOpeningPreamble,
   antigravityCloudOutputReady,
+  antigravityScreenText,
   antigravityCloudTurnWorked,
   antigravityCloudTurnIdle,
   buildAntigravityCloudLaunchArgs,
@@ -45,6 +47,7 @@ import {
   createAntigravityCloudAdapterV2,
   extractAntigravityCloudReply,
   parseAntigravityConversationId,
+  parseAntigravityLogConversationId,
   remoteRepoNameFromUrl,
   signalAntigravityCloudTurnComplete,
   shellQuoteArg,
@@ -61,6 +64,16 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
       "--remote-agent",
       "--conversation=conv-abc123",
     ]);
+    expect(buildAntigravityCloudLaunchArgs({ logFile: "/tmp/a.log" })).toEqual([
+      "--remote-agent",
+      "--log-file=/tmp/a.log",
+    ]);
+    expect(
+      parseAntigravityLogConversationId(
+        "I1218 server.go:1555] Created conversation 1526e0f6-01d3-4444-83ce-7ce461750588 (backend=REMOTE)",
+      ),
+    ).toBe("1526e0f6-01d3-4444-83ce-7ce461750588");
+    expect(parseAntigravityLogConversationId("no id yet")).toBeNull();
   });
 
   it("quotes launch commands per shell", () => {
@@ -225,6 +238,25 @@ describe("Antigravity remote TUI reading", () => {
     expect(antigravityCloudTurnIdle("2 tasks running    ? for shortcuts")).toBe(false);
     expect(antigravityCloudTurnWorked(`${FOOTER_BUSY}\n${FOOTER_IDLE}`)).toBe(true);
     expect(antigravityCloudTurnWorked(FOOTER_IDLE)).toBe(false);
+  });
+
+  it("reads the redrawn agy screen: no idle while a task runs, reply after the last tool call", async () => {
+    const screen = new XtermHeadless.Terminal({ cols: 120, rows: 30, allowProposedApi: true });
+    const write = (data: string) => new Promise<void>((resolve) => screen.write(data, resolve));
+    const rule = "\u2500".repeat(120);
+    await write(
+      `> Fix it\r\n  Cloning now.\r\n● Ran (git clone x) (ctrl+o to expand)\r\n${rule}\r\n`,
+    );
+    await write("esc to cancel        remote · Gemini · 1 task(s)");
+    // agy repaints only the footer's left side when it hands off to a background task.
+    await write("\r? for shortcuts");
+    expect(antigravityCloudTurnIdle(antigravityScreenText(screen, true))).toBe(false);
+    await write("\r\n  • Branch: main\r\n  ## Heading\r\n");
+    await write("\u001b[2K? for shortcuts        remote · Gemini");
+    expect(antigravityCloudTurnIdle(antigravityScreenText(screen, true))).toBe(true);
+    expect(
+      extractAntigravityCloudReply({ output: antigravityScreenText(screen), prompt: "Fix it" }),
+    ).toBe("- Branch: main\n## Heading");
   });
 });
 

@@ -245,7 +245,8 @@ export function buildClaudeCloudFollowUpArgs(input: {
 export function claudeCloudOpeningPreamble(branch: string, envStep?: string | null): string {
   return [
     "T3 Code started this session in Claude Code cloud.",
-    `You are already on ${branch}, the branch T3 Code pushed for this session.`,
+    `Before doing anything else, run: git fetch origin ${branch} && git checkout -B ${branch} FETCH_HEAD`,
+    `${branch} holds the work T3 Code pushed for this session; stay on it rather than your own claude/ branch.`,
     ...(envStep ? [envStep] : []),
     `When you are done, commit your changes and push them to ${branch} on origin.`,
     "",
@@ -738,6 +739,14 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             completedAt,
           },
         });
+        yield* emitProviderCloudState(turnInput, {
+          taskId,
+          remoteUrl,
+          status: outcome.status === "interrupted" ? "disconnected" : "completed",
+        });
+        if (known !== undefined) {
+          yield* emitProviderThread({ ...known, status: "idle", updatedAt: completedAt });
+        }
         yield* emit({
           type: "turn.terminal",
           driver: CLAUDE_CLOUD_DRIVER_KIND,
@@ -747,14 +756,6 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           status: outcome.status === "interrupted" ? "interrupted" : "completed",
           failure: null,
           threadDisposition: "reusable",
-        });
-        if (known !== undefined) {
-          yield* emitProviderThread({ ...known, status: "idle", updatedAt: completedAt });
-        }
-        yield* emitProviderCloudState(turnInput, {
-          taskId,
-          remoteUrl,
-          status: outcome.status === "interrupted" ? "disconnected" : "completed",
         });
       });
 

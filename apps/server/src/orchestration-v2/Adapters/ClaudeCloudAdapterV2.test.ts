@@ -172,11 +172,11 @@ describe("ClaudeCloudAdapterV2 parsing", () => {
     ).toBe(true);
   });
 
-  it("opens on the pushed branch without a checkout step", () => {
+  // Claude cloud starts on its own claude/ branch, so the session must check out T3's.
+  it("checks out the pushed branch before the task", () => {
     const preamble = claudeCloudOpeningPreamble("t3code/cloud/abcd1234");
-    expect(preamble).toContain("already on t3code/cloud/abcd1234");
+    expect(preamble).toContain("git checkout -B t3code/cloud/abcd1234 FETCH_HEAD");
     expect(preamble).toContain("push them to t3code/cloud/abcd1234 on origin");
-    expect(preamble).not.toContain("checkout -b");
   });
 });
 
