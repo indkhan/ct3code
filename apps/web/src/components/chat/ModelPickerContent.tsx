@@ -2,6 +2,8 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  canonicalModelPreferencesInstanceId,
+  canonicalProviderDriver,
   type ProviderInstanceId,
   type EnvironmentId,
   type ProviderDriverKind,
@@ -100,7 +102,11 @@ export function resolveModelPickerSelectedModel(input: {
   model: string;
   options: ReadonlyArray<ModelEsque>;
 }) {
-  if (input.driverKind === "antigravity" && input.model === ANTIGRAVITY_DEFAULT_MODEL) {
+  if (
+    input.driverKind !== undefined &&
+    canonicalProviderDriver(input.driverKind) === "antigravity" &&
+    input.model === ANTIGRAVITY_DEFAULT_MODEL
+  ) {
     const availableModels = input.options.filter(
       (option) => option.slug !== ANTIGRAVITY_DEFAULT_MODEL && !option.isUnavailable,
     );
@@ -118,7 +124,10 @@ function shouldIncludeModelPickerOption(input: {
   readonly activeInstanceId: ProviderInstanceId;
   readonly activeModel: string;
 }): boolean {
-  if (input.entry.driverKind === "antigravity" && input.option.slug === ANTIGRAVITY_DEFAULT_MODEL) {
+  if (
+    canonicalProviderDriver(input.entry.driverKind) === "antigravity" &&
+    input.option.slug === ANTIGRAVITY_DEFAULT_MODEL
+  ) {
     return false;
   }
   if (isProviderInstancePickerReady(input.entry)) return true;
@@ -451,10 +460,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         return props.activeInstanceId;
       }
       const hasPickableFavorite = favorites.some((favorite) => {
-        const entry = instanceEntries.find((entry) => entry.instanceId === favorite.provider);
-        return (
-          entry !== undefined &&
-          (modelOptionsByInstance.get(favorite.provider) ?? []).some(
+        const matchingEntries = instanceEntries.filter(
+          (entry) =>
+            entry.instanceId === favorite.provider ||
+            canonicalModelPreferencesInstanceId(
+              entry.instanceId,
+              entry.driverKind,
+              entry.parentDriver,
+            ) === favorite.provider,
+        );
+        return matchingEntries.some((entry) =>
+          (modelOptionsByInstance.get(entry.instanceId) ?? []).some(
             (option) =>
               option.slug === favorite.model &&
               shouldIncludeModelPickerOption({
@@ -463,7 +479,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 activeInstanceId: props.activeInstanceId,
                 activeModel: activeModelSlug,
               }),
-          )
+          ),
         );
       });
       return hasPickableFavorite ? "favorites" : props.activeInstanceId;
@@ -474,7 +490,23 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     gitCwd: props.workspaceCwd ?? null,
     instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
   });
-  const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
+  // Cloud children inherit favorites from their parent default instance so starring works across local and cloud.
+  const favoritesSet = new Set<string>();
+  for (const fav of favorites) {
+    favoritesSet.add(providerModelKey(fav.provider, fav.model));
+    for (const entry of instanceEntries) {
+      if (
+        entry.instanceId !== fav.provider &&
+        canonicalModelPreferencesInstanceId(
+          entry.instanceId,
+          entry.driverKind,
+          entry.parentDriver,
+        ) === fav.provider
+      ) {
+        favoritesSet.add(providerModelKey(entry.instanceId, fav.model));
+      }
+    }
+  }
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
     () =>
       new Set<ProviderInstanceId>(
@@ -496,7 +528,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
   const [searchHeight, setSearchHeight] = useState(0);
-  const toggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
+  const rawToggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
+  const toggleFavorite = (instanceId: ProviderInstanceId, model: string) => {
+    const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
+    const canonicalId = entry
+      ? canonicalModelPreferencesInstanceId(entry.instanceId, entry.driverKind, entry.parentDriver)
+      : canonicalModelPreferencesInstanceId(instanceId);
+    rawToggleFavorite(canonicalId, model);
+  };
 
   const focusSearchInput = () => {
     searchInputRef.current?.focus({ preventScroll: true });

@@ -2,7 +2,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderDriverKind } from "./providerInstance.ts";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  type ProviderInstanceId,
+} from "./providerInstance.ts";
 
 export const ProviderOptionDescriptorType = Schema.Literals(["select", "boolean"]);
 export type ProviderOptionDescriptorType = typeof ProviderOptionDescriptorType.Type;
@@ -137,6 +141,51 @@ const PI_DRIVER_KIND = ProviderDriverKind.make("pi");
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const OPENCODE_DRIVER_KIND = ProviderDriverKind.make("opencode");
 
+const ANTIGRAVITY_DRIVER_KIND = ProviderDriverKind.make("antigravity");
+const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
+const CLAUDE_CLOUD_DRIVER_KIND = ProviderDriverKind.make("claude-cloud");
+const ANTIGRAVITY_CLOUD_DRIVER_KIND = ProviderDriverKind.make("antigravity-cloud");
+
+export const PROVIDER_CLOUD_PARENT_DRIVERS: Readonly<Record<string, ProviderDriverKind>> = {
+  [CODEX_CLOUD_DRIVER_KIND]: CODEX_DRIVER_KIND,
+  [CLAUDE_CLOUD_DRIVER_KIND]: CLAUDE_DRIVER_KIND,
+  [ANTIGRAVITY_CLOUD_DRIVER_KIND]: ANTIGRAVITY_DRIVER_KIND,
+};
+
+const LOCAL_TO_CLOUD_PROVIDER_DRIVERS: Readonly<Record<string, ProviderDriverKind>> = {
+  [CODEX_DRIVER_KIND]: CODEX_CLOUD_DRIVER_KIND,
+  [CLAUDE_DRIVER_KIND]: CLAUDE_CLOUD_DRIVER_KIND,
+  [ANTIGRAVITY_DRIVER_KIND]: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+};
+
+/** Maps a provider-cloud child driver (`*-cloud`) to its parent local driver; returns others unchanged. */
+export function canonicalProviderDriver(driver: ProviderDriverKind): ProviderDriverKind {
+  return PROVIDER_CLOUD_PARENT_DRIVERS[driver] ?? driver;
+}
+
+/** Returns the provider-cloud child driver for a local driver, if one exists. */
+export function cloudDriverForLocalDriver(
+  driver: ProviderDriverKind | null | undefined,
+): ProviderDriverKind | undefined {
+  return driver == null ? undefined : LOCAL_TO_CLOUD_PROVIDER_DRIVERS[driver];
+}
+
+/**
+ * Cloud drivers are hidden from Settings and share favorites, model order, hidden models and
+ * sticky per-model options with their parent default instance.
+ */
+export function canonicalModelPreferencesInstanceId(
+  instanceId: ProviderInstanceId,
+  driverKind?: ProviderDriverKind | null | undefined,
+  parentDriver?: ProviderDriverKind | null | undefined,
+): ProviderInstanceId {
+  const parent =
+    parentDriver ??
+    (driverKind != null ? PROVIDER_CLOUD_PARENT_DRIVERS[driverKind] : undefined) ??
+    PROVIDER_CLOUD_PARENT_DRIVERS[instanceId];
+  return parent ? defaultInstanceIdForDriver(parent) : instanceId;
+}
+
 export const DEFAULT_MODEL = "gpt-6.3-astra";
 
 /** First model present in model/list wins; otherwise use Codex's isDefault. */
@@ -166,7 +215,10 @@ export const DEFAULT_MODEL_BY_PROVIDER: Partial<Record<ProviderDriverKind, strin
   // "default" defers to the user's own Pi settings.json model selection.
   [PI_DRIVER_KIND]: "default",
   [OPENCODE_DRIVER_KIND]: "openai/gpt-5",
-  [ProviderDriverKind.make("antigravity")]: ANTIGRAVITY_DEFAULT_MODEL,
+  [ANTIGRAVITY_DRIVER_KIND]: ANTIGRAVITY_DEFAULT_MODEL,
+  [CODEX_CLOUD_DRIVER_KIND]: DEFAULT_MODEL,
+  [CLAUDE_CLOUD_DRIVER_KIND]: "claude-opus-5-5",
+  [ANTIGRAVITY_CLOUD_DRIVER_KIND]: ANTIGRAVITY_DEFAULT_MODEL,
 };
 
 export const DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER: Partial<

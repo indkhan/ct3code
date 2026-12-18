@@ -4,11 +4,13 @@ import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import {
+  canonicalModelPreferencesInstanceId,
   DEFAULT_SERVER_SETTINGS,
   managedRuntimeModeDenial,
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
+  type ProviderInstanceId,
   type ProviderOptionDescriptor,
   type RuntimeMode,
   type ThreadId,
@@ -78,7 +80,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
-import { defaultCloudProviderDriver } from "./providerCloud.ts";
+import { cloudDriverForLocalDriverKind } from "./providerCloud.ts";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -126,15 +128,11 @@ export function useThreadPicks(ref: ThreadRef | null) {
   const draftProjectId =
     shell === null && draft !== null && draft.threadId === ref?.threadId ? draft.projectId : null;
   const projectId = shell?.projectId ?? draftProjectId;
-  // A new-thread draft in Cloud mode picks only the selected cloud provider's models.
+  // A new-thread draft in Cloud mode picks from all enabled cloud providers, just like local mode.
   const draftEnvFilter =
     shell === null && draft !== null && draft.threadId === ref?.threadId
       ? draft.workspaceMode === "cloud"
-        ? {
-            workspaceMode: "cloud" as const,
-            cloudProviderDriver:
-              draft.cloudProviderDriver ?? defaultCloudProviderDriver(config?.providers ?? []),
-          }
+        ? { workspaceMode: "cloud" as const }
         : { workspaceMode: (draft.workspaceMode ?? "local") as "local" | "worktree" }
       : undefined;
   const project = useAtomValue(
@@ -151,12 +149,40 @@ export function useThreadPicks(ref: ThreadRef | null) {
       : null) ??
     (draftProjectId ? defaultNewThreadModel(config, project, draftEnvFilter) : null);
   const options = buildModelOptions(config, selection, projectId, draftEnvFilter);
-  // A Cloud draft whose saved pick is a local model shows the cloud provider's default instead.
+  // Toggling Local/Worktree <-> Cloud carries the vendor's model across before falling back.
   const effectiveSelection =
-    draftEnvFilter?.workspaceMode === "cloud" &&
+    draftEnvFilter !== undefined &&
     selection !== null &&
     findModelOption(config, options, selection) === null
-      ? defaultNewThreadModel(config, project, draftEnvFilter)
+      ? (() => {
+          const sourceProvider = config?.providers.find(
+            (provider) => provider.instanceId === selection.instanceId,
+          );
+          const counterpartDriver =
+            draftEnvFilter.workspaceMode === "cloud"
+              ? cloudDriverForLocalDriverKind(sourceProvider?.driver)
+              : sourceProvider?.parentDriver;
+          const counterpartOption =
+            counterpartDriver !== undefined
+              ? (options.find(
+                  (option) =>
+                    option.driver === counterpartDriver &&
+                    option.selection.model === selection.model,
+                ) ??
+                options.find((option) => option.driver === counterpartDriver && option.isDefault) ??
+                options.find((option) => option.driver === counterpartDriver))
+              : undefined;
+          if (counterpartOption !== undefined) {
+            return {
+              ...counterpartOption.selection,
+              ...(selection.options !== undefined &&
+              counterpartOption.selection.model === selection.model
+                ? { options: selection.options }
+                : {}),
+            };
+          }
+          return defaultNewThreadModel(config, project, draftEnvFilter);
+        })()
       : selection;
   const current = findModelOption(config, options, effectiveSelection);
   return {
@@ -666,13 +692,22 @@ function ModelPickerContent() {
 
   const favorites = resolveModelPreferences(config?.settings ?? DEFAULT_SERVER_SETTINGS).favorites;
   const providers = config?.providers ?? [];
-  // A favorite saved under an alias sits on its catalog row.
-  const favoriteKeys = new Set(
-    favorites.map(
-      (favorite) => `${favorite.provider}:${resolveModelFavoriteSlug(providers, favorite)}`,
-    ),
-  );
+  // A favorite saved under an alias sits on its catalog row; cloud children inherit their parent's favorites.
   const groups = groupByProvider(options);
+  const favoriteKeys = new Set<string>();
+  for (const favorite of favorites) {
+    const slug = resolveModelFavoriteSlug(providers, favorite);
+    favoriteKeys.add(`${favorite.provider}:${slug}`);
+    for (const group of groups) {
+      if (
+        group.providerKey !== favorite.provider &&
+        canonicalModelPreferencesInstanceId(group.providerKey as ProviderInstanceId) ===
+          favorite.provider
+      ) {
+        favoriteKeys.add(`${group.providerKey}:${slug}`);
+      }
+    }
+  }
   const validRailChoice =
     railChoice !== null &&
     (railChoice === "favorites" || groups.some((group) => group.providerKey === railChoice))
@@ -761,7 +796,10 @@ function ModelPickerContent() {
               setModelFavorites: modelFavoriteChanges(
                 providers,
                 favorites,
-                { provider: option.selection.instanceId, model: option.selection.model },
+                {
+                  provider: canonicalModelPreferencesInstanceId(option.selection.instanceId),
+                  model: option.selection.model,
+                },
                 !favoriteKeys.has(option.key),
               ),
               // A first write claims the list, as apps/mobile's migration does.

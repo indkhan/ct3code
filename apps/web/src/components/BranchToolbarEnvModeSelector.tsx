@@ -47,10 +47,7 @@ interface BranchToolbarEnvModeSelectorProps {
   /** Vendor clouds offered when the mode is Cloud. */
   cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
   cloudProviderDriver?: ProviderDriverKind | undefined;
-  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
-
-const CLOUD_PROVIDER_VALUE_PREFIX = "cloud-provider:";
 
 export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSelector({
   forceNewWorktree = false,
@@ -63,7 +60,6 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
   onUsePreviousWorktree,
   cloudProviderOptions,
   cloudProviderDriver,
-  onCloudProviderChange,
 }: BranchToolbarEnvModeSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -78,17 +74,14 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     { cloudProviderDriver, options: cloudProviderOptions },
     m,
   );
-  const cloudModeLabel =
-    effectiveEnvMode === "cloud" && cloudProviderLabel !== null
-      ? m(msg`${{ vendor: cloudProviderLabel }} cloud`)
-      : resolveEnvModeLabel("cloud", m);
+  const cloudModeLabel = resolveEnvModeLabel("cloud", m);
   const envModeItems = [
     {
       value: "local",
       label: resolveCurrentWorkspaceLabel(activeWorktreePath, m),
     },
     { value: "worktree", label: resolveEnvModeLabel("worktree", m) },
-    { value: "cloud", label: cloudModeLabel },
+    ...(hasCloudProviders ? [{ value: "cloud", label: cloudModeLabel }] : []),
     ...(showPreviousWorktree && previousWorktreeLabel
       ? [{ value: PREVIOUS_WORKTREE_SELECT_VALUE, label: previousWorktreeLabel }]
       : []),
@@ -145,13 +138,6 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
       onValueChange={(value: string | null) => {
         if (value === PREVIOUS_WORKTREE_SELECT_VALUE) {
           onUsePreviousWorktree?.();
-          return;
-        }
-        if (value !== null && value.startsWith(CLOUD_PROVIDER_VALUE_PREFIX)) {
-          if (effectiveEnvMode !== "cloud") onEnvModeChange("cloud");
-          onCloudProviderChange?.(
-            value.slice(CLOUD_PROVIDER_VALUE_PREFIX.length) as ProviderDriverKind,
-          );
           return;
         }
         onEnvModeChange(value as EnvMode);
@@ -218,35 +204,20 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
               {resolveEnvModeLabel("worktree", m)}
             </span>
           </SelectItem>
+          {hasCloudProviders ? (
+            <SelectItem value="cloud">
+              <span className="inline-flex items-center gap-1.5">
+                <CloudIcon className="size-3" />
+                {cloudModeLabel}
+              </span>
+            </SelectItem>
+          ) : null}
           {showPreviousWorktree && previousWorktreeLabel ? (
             <SelectItem value={PREVIOUS_WORKTREE_SELECT_VALUE}>
               <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
             </SelectItem>
           ) : null}
         </SelectGroup>
-        {hasCloudProviders ? (
-          <SelectGroup>
-            <SelectGroupLabel>
-              <T>Cloud</T>
-            </SelectGroupLabel>
-            {cloudProviderOptions.map((option) => (
-              <SelectItem
-                key={option.driverKind}
-                value={`${CLOUD_PROVIDER_VALUE_PREFIX}${option.driverKind}`}
-              >
-                <span className="inline-flex w-full items-center gap-1.5">
-                  <CloudIcon className="size-3 shrink-0" />
-                  <span className="truncate">{option.label}</span>
-                  {effectiveEnvMode === "cloud" && option.driverKind === cloudProviderDriver ? (
-                    <span className="ml-auto pl-2 text-muted-foreground" aria-hidden="true">
-                      ✓
-                    </span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ) : null}
       </SelectPopup>
     </Select>
   );

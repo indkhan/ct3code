@@ -246,10 +246,7 @@ export async function startNewChat(input: {
   const workspaceMode = canWorktree
     ? (draft.workspaceMode ?? defaultWorkspaceMode(config, project))
     : "local";
-  const cloudProviderDriver =
-    draft.cloudProviderDriver ?? defaultCloudProviderDriver(config?.providers ?? []);
-  const envFilter: ModelOptionsEnvFilter =
-    workspaceMode === "cloud" ? { workspaceMode, cloudProviderDriver } : { workspaceMode };
+  const envFilter: ModelOptionsEnvFilter = { workspaceMode };
   const cloudOptions =
     workspaceMode === "cloud" ? buildModelOptions(config, null, project.id, envFilter) : null;
   const settingsModel = settings.modelSelection ?? null;
@@ -261,6 +258,15 @@ export async function startNewChat(input: {
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }
+  const selectedProvider = config?.providers.find(
+    (provider) => provider.instanceId === modelSelection.instanceId,
+  );
+  const cloudProviderDriver =
+    (selectedProvider?.executionLocation === "provider-cloud"
+      ? selectedProvider.driver
+      : undefined) ??
+    draft.cloudProviderDriver ??
+    defaultCloudProviderDriver(config?.providers ?? []);
   const runtimeMode =
     settings.runtimeMode !== undefined &&
     managedRuntimeModeDenial(config?.managedPolicy, settings.runtimeMode) === undefined

@@ -87,11 +87,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import {
-  defaultCloudProviderDriver,
-  nextCloudProviderDriver,
-  providerCloudVendorLabel,
-} from "../../lib/providerCloud";
+import { defaultCloudProviderDriver } from "../../lib/providerCloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,
@@ -983,24 +979,6 @@ export function NewTaskDraftScreen(props: {
         }
         showChevron={false}
       />
-
-      {runsInCloud ? (
-        <View className="min-w-0 shrink">
-          <ComposerInlineControl
-            accessibilityHint={gt`Chooses the cloud provider`}
-            accessibilityLabel={gt`Cloud provider: ${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }}`}
-            disabled={isComposerInteractionLocked}
-            icon="cloud"
-            label={gt`${{ vendor: providerCloudVendorLabel(flow.cloudProviderDriver) }} cloud`}
-            maxWidth="100%"
-            onPress={() => {
-              const next = nextCloudProviderDriver(flow.serverProviders, flow.cloudProviderDriver);
-              if (next !== undefined) flow.setCloudProviderDriver(next);
-            }}
-            showChevron={false}
-          />
-        </View>
-      ) : null}
 
       {offersRepositoryChoice ? (
         <View className="min-w-0 shrink">

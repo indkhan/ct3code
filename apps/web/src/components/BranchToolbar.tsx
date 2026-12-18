@@ -183,7 +183,6 @@ interface BranchToolbarProps {
   /** Vendor clouds offered when the mode is Cloud. */
   cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
   cloudProviderDriver?: ProviderDriverKind | undefined;
-  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
 
 function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string, m: M) {
@@ -246,7 +245,6 @@ interface RunContextSelectorProps {
   onAddToMachine: (environmentId: EnvironmentId) => void;
   cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
   cloudProviderDriver?: ProviderDriverKind | undefined;
-  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
 }
 
 const RunContextSelector = memo(function RunContextSelector({
@@ -274,7 +272,6 @@ const RunContextSelector = memo(function RunContextSelector({
   onAddToMachine,
   cloudProviderOptions,
   cloudProviderDriver,
-  onCloudProviderChange,
 }: RunContextSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -312,7 +309,9 @@ const RunContextSelector = memo(function RunContextSelector({
   const workspaceLabel = forceNewWorktree
     ? resolveEnvModeLabel("worktree", m)
     : effectiveEnvMode === "cloud"
-      ? cloudModeLabel
+      ? envLocked || envModeLocked
+        ? cloudModeLabel
+        : resolveEnvModeLabel("cloud", m)
       : envModeLocked
         ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)
         : effectiveEnvMode === "worktree"
@@ -587,45 +586,20 @@ const RunContextSelector = memo(function RunContextSelector({
                   <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
                 </span>
               </MenuRadioItem>
+              {cloudProviderOptions !== undefined && cloudProviderOptions.length > 0 ? (
+                <MenuRadioItem disabled={envModeLocked} value="cloud" closeOnClick>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CloudIcon className="size-3" />
+                    <span className="min-w-0 truncate">{resolveEnvModeLabel("cloud", m)}</span>
+                  </span>
+                </MenuRadioItem>
+              ) : null}
               {previousWorktreeLabel ? (
                 <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
                   <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
                 </MenuRadioItem>
               ) : null}
             </MenuRadioGroup>
-          </MenuGroup>
-        ) : null}
-        {showWorkspaceMenu &&
-        cloudProviderOptions !== undefined &&
-        cloudProviderOptions.length > 0 ? (
-          <MenuGroup>
-            <MenuSub>
-              <MenuSubTrigger disabled={envModeLocked}>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <CloudIcon className="size-3" />
-                  <span className="min-w-0 truncate">
-                    {effectiveEnvMode === "cloud"
-                      ? workspaceLabel
-                      : resolveEnvModeLabel("cloud", m)}
-                  </span>
-                </span>
-              </MenuSubTrigger>
-              <MenuSubPopup {...(!isPanel ? composerFloatingLayerProps : {})}>
-                <MenuRadioGroup
-                  value={effectiveEnvMode === "cloud" ? (cloudProviderDriver ?? null) : null}
-                  onValueChange={(value) => {
-                    if (effectiveEnvMode !== "cloud") onEnvModeChange("cloud");
-                    onCloudProviderChange?.(value as ProviderDriverKind);
-                  }}
-                >
-                  {cloudProviderOptions.map((option) => (
-                    <MenuRadioItem key={option.driverKind} value={option.driverKind} closeOnClick>
-                      <span className="min-w-0 truncate">{option.label}</span>
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </MenuSubPopup>
-            </MenuSub>
           </MenuGroup>
         ) : null}
       </MenuPopup>
@@ -825,7 +799,6 @@ export const BranchToolbar = memo(function BranchToolbar({
   onEnvironmentChange,
   cloudProviderOptions,
   cloudProviderDriver,
-  onCloudProviderChange,
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
@@ -929,7 +902,6 @@ export const BranchToolbar = memo(function BranchToolbar({
     onAddToMachine,
     cloudProviderOptions,
     cloudProviderDriver,
-    onCloudProviderChange,
   } satisfies RunContextSelectorProps;
 
   if (layout === "panel") {
@@ -1029,7 +1001,6 @@ export const BranchToolbar = memo(function BranchToolbar({
               onUsePreviousWorktree={onUsePreviousWorktree}
               cloudProviderOptions={cloudProviderOptions}
               cloudProviderDriver={cloudProviderDriver}
-              onCloudProviderChange={onCloudProviderChange}
             />
           ) : null}
         </div>

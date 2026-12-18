@@ -1,6 +1,8 @@
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
+  canonicalModelPreferencesInstanceId,
+  canonicalProviderDriver,
   isManagedDriverAllowed,
   isProviderDriverKind,
   resolveReportedProviderEnabled,
@@ -125,10 +127,10 @@ function computeModelOptions(
   const currentProvider = current
     ? config?.providers.find((candidate) => candidate.instanceId === current.instanceId)
     : undefined;
-  // "local" hides cloud drivers; a driver kind (or null for any cloud) offers only cloud drivers.
+  // "local" hides cloud drivers; null in Cloud mode offers all enabled cloud providers.
   const cloudFilter: string | null =
     envFilter?.workspaceMode === "cloud"
-      ? (envFilter.cloudProviderDriver ?? null)
+      ? null
       : envFilter !== undefined
         ? "local"
         : currentProvider !== undefined && isProviderCloudProvider(currentProvider)
@@ -156,7 +158,14 @@ function computeModelOptions(
       driver: provider.driver,
       displayName: provider.displayName,
     });
-    const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
+    const preferencesInstanceId = canonicalModelPreferencesInstanceId(
+      provider.instanceId,
+      isProviderDriverKind(provider.driver) ? provider.driver : undefined,
+      provider.parentDriver,
+    );
+    const preferences =
+      config?.settings?.providerModelPreferences?.[provider.instanceId] ??
+      config?.settings?.providerModelPreferences?.[preferencesInstanceId];
     const hidden = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));
     const selectedSlug =
@@ -267,7 +276,9 @@ export function isModelSelectionUnavailable(
     return true;
   }
   return (
-    driver === "antigravity" &&
+    driver !== undefined &&
+    isProviderDriverKind(driver) &&
+    canonicalProviderDriver(driver) === "antigravity" &&
     (!provider ||
       !provider.installed ||
       provider.auth.status === "unauthenticated" ||

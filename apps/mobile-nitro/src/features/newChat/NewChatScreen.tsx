@@ -44,11 +44,7 @@ import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
-import {
-  defaultCloudProviderDriver,
-  nextCloudProviderDriver,
-  providerCloudVendorLabel,
-} from "../modelPicker/providerCloud.ts";
+import { defaultCloudProviderDriver } from "../modelPicker/providerCloud.ts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
@@ -404,16 +400,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             }
           : {})}
       />
-      {cloud ? (
-        <InlineControl
-          icon="cloud"
-          label={m(msg`${{ vendor: providerCloudVendorLabel(cloudProviderDriver) }} cloud`)}
-          onPress={() => {
-            const next = nextCloudProviderDriver(serverProviders, cloudProviderDriver);
-            if (next !== undefined) updateNewChat({ cloudProviderDriver: next });
-          }}
-        />
-      ) : null}
       {worktree && (context.repositoryChoices?.length ?? 0) > 0 ? (
         <InlineControl
           icon="folder.badge.plus"

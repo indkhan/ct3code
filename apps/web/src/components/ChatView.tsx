@@ -270,6 +270,7 @@ import {
   filterProviderInstanceEntriesForEnvMode,
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
+  resolveCounterpartInstanceIdForEnvMode,
   resolveProjectDefaultProviderModelSelection,
   shouldShowInstanceBadge,
 } from "../providerInstances";
@@ -1706,32 +1707,52 @@ export default function ChatView(props: ChatViewProps) {
   const [pendingServerCloudProviderDriver, setPendingServerCloudProviderDriver] = useState<
     ProviderDriverKind | undefined
   >(undefined);
-  // A started cloud thread is pinned to its driver; before that, honor the user's pick, then the first available cloud.
-  const effectiveCloudProviderDriver =
-    activeThread?.providerCloud?.providerDriver ??
-    (isLocalDraftThread ? draftThread?.cloudProviderDriver : pendingServerCloudProviderDriver) ??
-    cloudProviderOptions[0]?.driverKind;
+  const effectiveEnvModeForProviders =
+    activeThread?.providerCloud !== undefined
+      ? "cloud"
+      : isLocalDraftThread
+        ? draftThread?.envMode
+        : pendingServerThreadEnvModeEntry !== null &&
+            pendingServerThreadEnvModeEntry.threadId === activeThread?.id
+          ? pendingServerThreadEnvModeEntry.mode
+          : undefined;
   const providerInstanceEntries = filterProviderInstanceEntriesForEnvMode(
     providerInstanceEntriesFor(providerStatuses, settings, activeProject?.id ?? null),
     {
-      envMode:
-        activeThread?.providerCloud !== undefined ? "cloud" : (draftThread?.envMode ?? undefined),
-      cloudProviderDriver: effectiveCloudProviderDriver,
+      envMode: effectiveEnvModeForProviders,
     },
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
+  const rawCandidateInstanceIds = [
+    selectedProviderByThreadId,
+    activeRuntime?.providerInstanceId,
+    activeThreadModelInstanceId,
+    activeProjectDefaultModelSelection?.instanceId,
+  ];
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
-    candidateInstanceIds: [
-      selectedProviderByThreadId,
-      activeRuntime?.providerInstanceId,
-      activeThreadModelInstanceId,
-      activeProjectDefaultModelSelection?.instanceId,
-    ],
+    candidateInstanceIds:
+      lockedProvider === null
+        ? rawCandidateInstanceIds.map((candidate) =>
+            resolveCounterpartInstanceIdForEnvMode(
+              candidate,
+              providerStatuses,
+              effectiveEnvModeForProviders,
+            ),
+          )
+        : rawCandidateInstanceIds,
     lockedProvider,
     lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
   });
   const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
+  // A started cloud thread is pinned to its driver; before that, follow the picked cloud model, then draft/default.
+  const effectiveCloudProviderDriver =
+    activeThread?.providerCloud?.providerDriver ??
+    (selectedProviderEntry?.executionLocation === "provider-cloud"
+      ? selectedProviderEntry.driverKind
+      : undefined) ??
+    (isLocalDraftThread ? draftThread?.cloudProviderDriver : pendingServerCloudProviderDriver) ??
+    cloudProviderOptions[0]?.driverKind;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const activeUsageModel =
@@ -3195,26 +3216,6 @@ export default function ChatView(props: ChatViewProps) {
       if (!terminalUiState.terminalOpen) toggleTerminalVisibilityStable();
     },
   );
-  const onCloudProviderChange = (driverKind: ProviderDriverKind) => {
-    if (!isLocalDraftThread && !canOverrideServerThreadEnvMode) return;
-    if (isLocalDraftThread) {
-      setDraftThreadContext(composerDraftTarget, {
-        envMode: "cloud",
-        cloudProviderDriver: driverKind,
-        workspaceExplicit: true,
-      });
-    } else {
-      setPendingServerCloudProviderDriver(driverKind);
-    }
-    const target = providerStatuses.find(
-      (provider) => provider.driver === driverKind && provider.enabled,
-    );
-    const model =
-      target?.models.find((candidate) => candidate.isDefault)?.slug ?? target?.models[0]?.slug;
-    if (target !== undefined && model !== undefined) {
-      onProviderModelSelectStable(target.instanceId, model);
-    }
-  };
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3618,6 +3619,7 @@ export default function ChatView(props: ChatViewProps) {
     isLocalDraftThread,
     canOverrideServerThreadEnvMode,
     setPendingServerThreadEnvModeEntry,
+    setPendingServerCloudProviderDriver,
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
@@ -4499,6 +4501,7 @@ export default function ChatView(props: ChatViewProps) {
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
+                                  envMode !== "cloud" &&
                                   serverConfig?.environment.capabilities
                                     .requiredWorktreeBootstrap === true
                                 }
@@ -4696,7 +4699,7 @@ export default function ChatView(props: ChatViewProps) {
                                   cloudProviderDriver={effectiveCloudProviderDriver}
                                   {...((isLocalDraftThread || canOverrideServerThreadEnvMode) &&
                                   cloudProviderOptions.length > 0
-                                    ? { cloudProviderOptions, onCloudProviderChange }
+                                    ? { cloudProviderOptions }
                                     : {})}
                                   {...(canOverrideServerThreadEnvMode
                                     ? {
@@ -4836,7 +4839,7 @@ export default function ChatView(props: ChatViewProps) {
                   cloudProviderDriver={effectiveCloudProviderDriver}
                   {...((isLocalDraftThread || canOverrideServerThreadEnvMode) &&
                   cloudProviderOptions.length > 0
-                    ? { cloudProviderOptions, onCloudProviderChange }
+                    ? { cloudProviderOptions }
                     : {})}
                   {...(canOverrideServerThreadEnvMode
                     ? {

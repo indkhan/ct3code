@@ -3725,4 +3725,85 @@ it.layer(
       ),
     );
   });
+
+  describe("syncCloudChildModelsFromParent", () => {
+    it("mirrors live Antigravity models (including Neon and thinking capabilities) onto antigravity-cloud", () => {
+      const checkedAt = "2026-12-18T00:00:00.000Z";
+      const neonCapabilities = {
+        optionDescriptors: [
+          {
+            id: "thought_level",
+            label: "Thinking",
+            type: "select" as const,
+            options: [
+              { id: "low", label: "Low" },
+              { id: "high", label: "High" },
+            ],
+            currentValue: "high",
+          },
+        ],
+      };
+      const providers: ReadonlyArray<ServerProvider> = [
+        {
+          instanceId: ProviderInstanceId.make("antigravity"),
+          driver: ProviderDriverKind.make("antigravity"),
+          enabled: true,
+          installed: true,
+          version: "1.6.0",
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt,
+          slashCommands: [],
+          skills: [],
+          models: [
+            {
+              slug: "gemini-4-neon",
+              name: "Gemini 4 Neon",
+              isCustom: false,
+              isDefault: true,
+              supportsTextGeneration: true,
+              capabilities: neonCapabilities,
+            },
+          ],
+        },
+        {
+          instanceId: ProviderInstanceId.make("antigravity-cloud"),
+          driver: ProviderDriverKind.make("antigravity-cloud"),
+          executionLocation: "provider-cloud",
+          parentDriver: ProviderDriverKind.make("antigravity"),
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt,
+          slashCommands: [],
+          skills: [],
+          models: [
+            {
+              slug: "gemini-4-carbon",
+              name: "Gemini 4 Carbon",
+              isCustom: false,
+              supportsTextGeneration: false,
+              capabilities: null,
+            },
+          ],
+        },
+      ];
+
+      const synced = ProviderRegistry.syncCloudChildModelsFromParent(providers);
+      const cloud = synced.find((entry) => entry.driver === "antigravity-cloud");
+      assert.ok(cloud);
+      assert.deepStrictEqual(cloud.models, [
+        {
+          slug: "gemini-4-neon",
+          name: "Gemini 4 Neon",
+          isCustom: false,
+          isDefault: true,
+          supportsTextGeneration: false,
+          capabilities: neonCapabilities,
+        },
+      ]);
+    });
+  });
 });

@@ -11,6 +11,8 @@ import {
 import { base64Bytes } from "./lib/base64";
 import { elementContextToPreviewAnnotation } from "./lib/elementContext";
 import {
+  canonicalModelPreferencesInstanceId,
+  canonicalProviderDriver,
   ResponseContextRecord,
   ElementContextDetails,
   DEFAULT_MODEL,
@@ -1395,16 +1397,64 @@ export function deriveEffectiveComposerModelState(input: {
 }): EffectiveComposerModelState {
   const draft = draftModelSelectionApplies(input.draft, input.threadStarted) ? input.draft : null;
   const { requestedInstanceId, selectedInstanceId } = input;
+  const canonicalSelectedProvider = canonicalProviderDriver(input.selectedProvider);
+  const selectedSnapshot = selectedInstanceId
+    ? input.providers.find((provider) => provider.instanceId === selectedInstanceId)
+    : undefined;
+  const canonicalSelectedInstanceId = selectedInstanceId
+    ? canonicalModelPreferencesInstanceId(
+        selectedInstanceId,
+        input.selectedProvider,
+        selectedSnapshot?.parentDriver,
+      )
+    : undefined;
   const instanceSelection = selectedInstanceId
     ? draft?.modelSelectionByProvider?.[selectedInstanceId]
     : undefined;
+  const counterpartSelection = (() => {
+    if (instanceSelection !== undefined || !selectedInstanceId || !draft) return undefined;
+    // Switching Local <-> Cloud carries the vendor's active draft model and options across.
+    if (
+      canonicalSelectedInstanceId !== undefined &&
+      canonicalSelectedInstanceId !== selectedInstanceId
+    ) {
+      if (draft.activeProvider) {
+        const activeSnapshot = input.providers.find(
+          (provider) => provider.instanceId === draft.activeProvider,
+        );
+        if (
+          activeSnapshot !== undefined &&
+          canonicalProviderDriver(activeSnapshot.driver) === canonicalSelectedProvider &&
+          draft.modelSelectionByProvider[draft.activeProvider] !== undefined
+        ) {
+          return draft.modelSelectionByProvider[draft.activeProvider];
+        }
+      }
+      return draft.modelSelectionByProvider[canonicalSelectedInstanceId];
+    }
+    if (draft.activeProvider && draft.activeProvider !== selectedInstanceId) {
+      const activeSnapshot = input.providers.find(
+        (provider) => provider.instanceId === draft.activeProvider,
+      );
+      if (
+        activeSnapshot?.parentDriver !== undefined &&
+        defaultInstanceIdForDriver(activeSnapshot.parentDriver) === selectedInstanceId
+      ) {
+        return draft.modelSelectionByProvider[draft.activeProvider];
+      }
+    }
+    return undefined;
+  })();
   const fallbackSource =
     requestedInstanceId &&
     selectedInstanceId &&
     requestedInstanceId !== selectedInstanceId &&
     !instanceSelection &&
-    input.providers.find((provider) => provider.instanceId === requestedInstanceId)?.driver ===
-      input.selectedProvider
+    !counterpartSelection &&
+    canonicalProviderDriver(
+      input.providers.find((provider) => provider.instanceId === requestedInstanceId)?.driver ??
+        input.selectedProvider,
+    ) === canonicalSelectedProvider
       ? requestedInstanceId
       : null;
   const requestedDraft =
@@ -1432,7 +1482,7 @@ export function deriveEffectiveComposerModelState(input: {
         )
       : null) ??
     // Antigravity has no static model or cross-account catalog fallback.
-    (input.selectedProvider === "antigravity" && input.selectedInstanceId ? "" : null) ??
+    (canonicalSelectedProvider === "antigravity" && input.selectedInstanceId ? "" : null) ??
     resolveAppModelSelection(
       input.selectedProvider,
       input.settings,
@@ -1447,10 +1497,11 @@ export function deriveEffectiveComposerModelState(input: {
     input.selectedInstanceId !== defaultInstanceIdForDriver(input.selectedProvider)
       ? undefined
       : draft?.modelSelectionByProvider?.[ProviderInstanceId.make(input.selectedProvider)];
-  const activeSelection = instanceSelection ?? legacySelection;
-  const activeSelectionInstanceId = instanceSelection
-    ? (input.selectedInstanceId ?? ProviderInstanceId.make(input.selectedProvider))
-    : ProviderInstanceId.make(input.selectedProvider);
+  const activeSelection = instanceSelection ?? counterpartSelection ?? legacySelection;
+  const activeSelectionInstanceId =
+    instanceSelection || counterpartSelection
+      ? (input.selectedInstanceId ?? ProviderInstanceId.make(input.selectedProvider))
+      : ProviderInstanceId.make(input.selectedProvider);
   const selectedModel = activeSelection?.model
     ? (resolveAppModelSelectionForInstance(
         activeSelectionInstanceId,
@@ -1459,7 +1510,7 @@ export function deriveEffectiveComposerModelState(input: {
         activeSelection.model,
         { preserveUnavailableSelection: true },
       ) ??
-      (input.selectedProvider === "antigravity" ? "" : null) ??
+      (canonicalSelectedProvider === "antigravity" ? "" : null) ??
       resolveAppModelSelection(
         input.selectedProvider,
         input.settings,
@@ -1483,6 +1534,17 @@ export function deriveEffectiveComposerModelState(input: {
       isSameModel(input, source, { instanceId: selectedInstanceId, model: selectedModel })
     ) {
       return { ...options, [selectedInstanceId]: source.options };
+    }
+    if (
+      selectedInstanceId &&
+      !options?.[selectedInstanceId] &&
+      counterpartSelection?.options?.length &&
+      isSameModel(input, counterpartSelection, {
+        instanceId: selectedInstanceId,
+        model: selectedModel,
+      })
+    ) {
+      return { ...options, [selectedInstanceId]: counterpartSelection.options };
     }
     return options;
   };
@@ -3499,24 +3561,29 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!normalized) {
               return state;
             }
-            const current = state.stickyModelSelectionByProvider[normalized.instanceId];
+            // Cloud drivers share sticky model memory with their parent local instance so new chats
+            // (which open local/worktree by default) keep the vendor and model picked in Cloud.
+            const stickyInstanceId = canonicalModelPreferencesInstanceId(normalized.instanceId);
+            const current =
+              state.stickyModelSelectionByProvider[stickyInstanceId] ??
+              state.stickyModelSelectionByProvider[normalized.instanceId];
             // Model-only updates omit options; preserve sticky traits across model switches and new chats.
             const nextSelection =
               normalized.options !== undefined
-                ? normalized
-                : createModelSelection(normalized.instanceId, normalized.model, current?.options);
+                ? createModelSelection(stickyInstanceId, normalized.model, normalized.options)
+                : createModelSelection(stickyInstanceId, normalized.model, current?.options);
             const nextMap: Partial<Record<ProviderInstanceId, ModelSelection>> = {
               ...state.stickyModelSelectionByProvider,
-              [normalized.instanceId]: nextSelection,
+              [stickyInstanceId]: nextSelection,
             };
             if (Equal.equals(state.stickyModelSelectionByProvider, nextMap)) {
-              return state.stickyActiveProvider === normalized.instanceId
+              return state.stickyActiveProvider === stickyInstanceId
                 ? state
-                : { stickyActiveProvider: normalized.instanceId };
+                : { stickyActiveProvider: stickyInstanceId };
             }
             return {
               stickyModelSelectionByProvider: nextMap,
-              stickyActiveProvider: normalized.instanceId,
+              stickyActiveProvider: stickyInstanceId,
             };
           });
         },
@@ -3714,47 +3781,51 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             let nextOptionsByModel = state.stickyOptionsByModelByProvider;
             let nextStickyActiveProvider = state.stickyActiveProvider;
             if (options?.persistSticky === true) {
+              const stickyInstanceKey = canonicalModelPreferencesInstanceId(instanceKey);
               nextStickyMap = { ...state.stickyModelSelectionByProvider };
               const stickyBase =
-                nextStickyMap[instanceKey] ??
+                nextStickyMap[stickyInstanceKey] ??
                 base.modelSelectionByProvider[instanceKey] ??
-                createModelSelection(instanceKey, fallbackModel);
+                createModelSelection(stickyInstanceKey, fallbackModel);
               const rememberedModel = normalizeCustomModelSlug(options?.model) ?? stickyBase.model;
               // Traits for another shown model belong in per-model memory only;
               // the sticky selection keeps its own model's traits.
               const appliesToSticky = rememberedModel === stickyBase.model;
               if (providerOpts) {
                 if (appliesToSticky) {
-                  nextStickyMap[instanceKey] = createModelSelection(
-                    instanceKey,
+                  nextStickyMap[stickyInstanceKey] = createModelSelection(
+                    stickyInstanceKey,
                     stickyBase.model,
                     providerOpts,
                   );
                 }
                 nextOptionsByModel = {
                   ...state.stickyOptionsByModelByProvider,
-                  [instanceKey]: {
-                    ...state.stickyOptionsByModelByProvider[instanceKey],
+                  [stickyInstanceKey]: {
+                    ...state.stickyOptionsByModelByProvider[stickyInstanceKey],
                     [rememberedModel]: providerOpts,
                   },
                 };
               } else {
                 if (appliesToSticky && (stickyBase.options?.length ?? 0) > 0) {
                   const { options: _, ...rest } = stickyBase;
-                  nextStickyMap[instanceKey] = rest as ModelSelection;
+                  nextStickyMap[stickyInstanceKey] = {
+                    ...(rest as ModelSelection),
+                    instanceId: stickyInstanceKey,
+                  };
                 }
                 const rememberedByModel = {
-                  ...state.stickyOptionsByModelByProvider[instanceKey],
+                  ...state.stickyOptionsByModelByProvider[stickyInstanceKey],
                 };
                 delete rememberedByModel[rememberedModel];
                 nextOptionsByModel = {
                   ...state.stickyOptionsByModelByProvider,
-                  [instanceKey]: rememberedByModel,
+                  [stickyInstanceKey]: rememberedByModel,
                 };
               }
               nextStickyActiveProvider = options.instanceId
-                ? instanceKey
-                : (base.activeProvider ?? instanceKey);
+                ? stickyInstanceKey
+                : canonicalModelPreferencesInstanceId(base.activeProvider ?? instanceKey);
             }
 
             const { modelSelectionExplicit: _previousExplicit, ...restBase } = base;

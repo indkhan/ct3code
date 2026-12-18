@@ -1,4 +1,6 @@
 import {
+  canonicalModelPreferencesInstanceId,
+  canonicalProviderDriver,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
@@ -49,8 +51,10 @@ export function readInstanceCustomModels(
   instanceId: ProviderInstanceId,
   driverKind: ProviderDriverKind,
 ): ReadonlyArray<CustomModelDefinition> {
-  if (driverKind === "antigravity") return [];
-  const instance = settings.providerInstances?.[instanceId];
+  if (canonicalProviderDriver(driverKind) === "antigravity") return [];
+  const preferencesInstanceId = canonicalModelPreferencesInstanceId(instanceId, driverKind);
+  const instance =
+    settings.providerInstances?.[instanceId] ?? settings.providerInstances?.[preferencesInstanceId];
   const config = instance?.config;
   if (config !== null && typeof config === "object") {
     const value = (config as Record<string, unknown>).customModels;
@@ -115,8 +119,13 @@ function toAppModelOption(
 function readInstanceModelPreferences(
   settings: UnifiedSettings,
   instanceId: ProviderInstanceId,
+  driverKind?: ProviderDriverKind,
 ): { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> } {
-  const preferences = settings.providerModelPreferences?.[instanceId];
+  const preferences =
+    settings.providerModelPreferences?.[instanceId] ??
+    settings.providerModelPreferences?.[
+      canonicalModelPreferencesInstanceId(instanceId, driverKind)
+    ];
   return preferences?.hiddenModels ? preferences : { hiddenModels: [], modelOrder: [] };
 }
 
@@ -195,7 +204,7 @@ function getAppModelOptions(
     });
   }
 
-  const preferences = readInstanceModelPreferences(settings, defaultInstanceId);
+  const preferences = readInstanceModelPreferences(settings, defaultInstanceId, provider);
   return appendUnavailableDynamicModelSelection(
     applyInstanceModelPreferences(options, preferences),
     rawModels,
@@ -238,7 +247,7 @@ export function getAppModelOptionsForInstance(
     });
   }
 
-  const preferences = readInstanceModelPreferences(settings, entry.instanceId);
+  const preferences = readInstanceModelPreferences(settings, entry.instanceId, entry.driverKind);
   return appendUnavailableDynamicModelSelection(
     applyInstanceModelPreferences(
       options,
@@ -294,7 +303,11 @@ export function resolveAppModelSelectionForInstance(
   }
   if (resolutionOptions?.preserveUnavailableSelection && hasRuntimeModelCatalog(entry.driverKind)) {
     const unavailableSelection = normalizeCustomModelSlug(selectedModel);
-    const hiddenModels = readInstanceModelPreferences(settings, entry.instanceId).hiddenModels;
+    const hiddenModels = readInstanceModelPreferences(
+      settings,
+      entry.instanceId,
+      entry.driverKind,
+    ).hiddenModels;
     if (
       unavailableSelection &&
       !hiddenModels.includes(unavailableSelection) &&

@@ -19,6 +19,8 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import {
+  canonicalModelPreferencesInstanceId,
+  cloudDriverForLocalDriver,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -524,20 +526,72 @@ export function NewTaskFlowProvider(
     projectId: selectedProject?.id ?? null,
     now: modelSelectionNow,
   }).selection;
-  // A Cloud draft runs on the selected cloud provider's models only; a stale local
-  // draft, project-default or sticky pick falls back to that provider's default model.
-  const cloudModelSelection =
-    workspaceMode === "cloud" &&
-    selectedModel !== null &&
-    !modelOptions.some(
-      (option) =>
-        option.selection.instanceId === selectedModel.instanceId &&
-        option.selection.model === selectedModel.model,
-    )
-      ? (modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
-        modelOptions[0]?.selection ??
-        null)
-      : selectedModel;
+  // When toggling Local/Worktree <-> Cloud, carry the vendor's model across to its counterpart
+  // before falling back to the cloud default.
+  const mapSelectionAcrossMode = (selection: ModelSelection | null): ModelSelection | null => {
+    if (selection === null) return null;
+    if (
+      modelOptions.some(
+        (option) =>
+          option.selection.instanceId === selection.instanceId &&
+          option.selection.model === selection.model,
+      )
+    ) {
+      return selection;
+    }
+    const sourceProvider = selectedEnvironmentServerConfig?.providers.find(
+      (provider) => provider.instanceId === selection.instanceId,
+    );
+    const targetDriver =
+      workspaceMode === "cloud"
+        ? cloudDriverForLocalDriver(sourceProvider?.driver)
+        : (sourceProvider?.parentDriver ??
+          (canonicalModelPreferencesInstanceId(selection.instanceId) !== selection.instanceId
+            ? selectedEnvironmentServerConfig?.providers.find(
+                (provider) =>
+                  provider.instanceId === canonicalModelPreferencesInstanceId(selection.instanceId),
+              )?.driver
+            : undefined));
+    if (targetDriver !== undefined) {
+      const counterpartOption =
+        modelOptions.find(
+          (option) =>
+            option.providerDriver === targetDriver && option.selection.model === selection.model,
+        ) ??
+        modelOptions.find(
+          (option) =>
+            option.providerDriver === targetDriver && option.isDefault && !option.isUnavailable,
+        ) ??
+        modelOptions.find(
+          (option) => option.providerDriver === targetDriver && !option.isUnavailable,
+        );
+      if (counterpartOption !== undefined) {
+        return {
+          ...counterpartOption.selection,
+          ...(selection.options !== undefined &&
+          counterpartOption.selection.model === selection.model
+            ? { options: selection.options }
+            : {}),
+        };
+      }
+    }
+    return (
+      modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
+      modelOptions[0]?.selection ??
+      selection
+    );
+  };
+  const cloudModelSelection = mapSelectionAcrossMode(selectedModel);
+  const selectedCloudOption =
+    workspaceMode === "cloud" && cloudModelSelection !== null
+      ? modelOptions.find(
+          (option) =>
+            option.selection.instanceId === cloudModelSelection.instanceId &&
+            option.selection.model === cloudModelSelection.model,
+        )
+      : undefined;
+  const resolvedCloudProviderDriver =
+    (selectedCloudOption?.providerDriver as ProviderDriverKind | undefined) ?? cloudProviderDriver;
   const selectedModelKey = cloudModelSelection
     ? `${cloudModelSelection.instanceId}:${cloudModelSelection.model}`
     : null;
@@ -944,8 +998,11 @@ export function NewTaskFlowProvider(
         projectCwd: selectedProject.workspaceRoot,
         workspaceMode: mode,
         ...(mode === "cloud" &&
-        (workspaceSelection.cloudProviderDriver ?? cloudProviderDriver) !== undefined
-          ? { cloudProviderDriver: workspaceSelection.cloudProviderDriver ?? cloudProviderDriver }
+        (resolvedCloudProviderDriver ?? workspaceSelection.cloudProviderDriver) !== undefined
+          ? {
+              cloudProviderDriver:
+                resolvedCloudProviderDriver ?? workspaceSelection.cloudProviderDriver,
+            }
           : {}),
         ...(mode === "worktree" && workspaceSelection?.pullRequestReference
           ? { pullRequestReference: workspaceSelection.pullRequestReference }

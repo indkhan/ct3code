@@ -1,16 +1,11 @@
 import {
   defaultInstanceIdForDriver,
+  PROVIDER_CLOUD_PARENT_DRIVERS,
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
-
-const PROVIDER_CLOUD_PARENT_DRIVERS: Readonly<Record<string, string>> = {
-  "codex-cloud": "codex",
-  "claude-cloud": "claudeAgent",
-  "antigravity-cloud": "antigravity",
-};
 
 /** The driver whose vendor logo a driver shows: a provider-cloud child wears its parent's. */
 export function providerLogoDriver<T extends string>(driver: T): T | string {

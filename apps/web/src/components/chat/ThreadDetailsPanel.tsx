@@ -93,7 +93,6 @@ interface ThreadDetailsPanelProps extends Pick<
   envMode: EnvMode;
   cloudProviderOptions?: ReadonlyArray<CloudProviderOption> | undefined;
   cloudProviderDriver?: ProviderDriverKind | undefined;
-  onCloudProviderChange?: ((driverKind: ProviderDriverKind) => void) | undefined;
   activeThreadBranchOverride?: string | null;
   onActiveThreadBranchOverrideChange?: (branch: string | null) => void;
   startFromOrigin: boolean;
@@ -165,9 +164,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       : {}),
     ...(props.cloudProviderDriver !== undefined
       ? { cloudProviderDriver: props.cloudProviderDriver }
-      : {}),
-    ...(props.onCloudProviderChange !== undefined
-      ? { onCloudProviderChange: props.onCloudProviderChange }
       : {}),
     ...(props.activeThreadBranchOverride !== undefined
       ? { activeThreadBranchOverride: props.activeThreadBranchOverride }

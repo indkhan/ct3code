@@ -4,6 +4,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import {
+  canonicalModelPreferencesInstanceId,
   DEFAULT_SERVER_SETTINGS,
   type ScopedProjectRef,
   type T3ProjectFile,
@@ -165,7 +166,20 @@ export function createNewThreadHandler(router: AnyRouter) {
     const composerModelSelection = composerActiveProvider
       ? (carrySourceComposer?.modelSelectionByProvider[composerActiveProvider] ?? null)
       : null;
-    const carryModelSelection = composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
+    const rawCarryModelSelection =
+      composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
+    // New chats default to local/worktree, so carrying a cloud thread's model maps back to its local parent.
+    const carryModelSelection =
+      rawCarryModelSelection !== null && options?.envMode !== "cloud"
+        ? (() => {
+            const canonicalId = canonicalModelPreferencesInstanceId(
+              rawCarryModelSelection.instanceId,
+            );
+            return canonicalId === rawCarryModelSelection.instanceId
+              ? rawCarryModelSelection
+              : { ...rawCarryModelSelection, instanceId: canonicalId };
+          })()
+        : rawCarryModelSelection;
     const carryInteractionMode =
       carrySourceComposer?.interactionMode ??
       carrySourceShell?.interactionMode ??

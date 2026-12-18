@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   AntigravitySettings,
   MessageId,
   NodeId,
@@ -49,6 +50,7 @@ import {
   parseAntigravityConversationId,
   parseAntigravityLogConversationId,
   remoteRepoNameFromUrl,
+  resolveAntigravityCloudEffort,
   signalAntigravityCloudTurnComplete,
   shellQuoteArg,
   type AntigravityCloudAdapterV2Options,
@@ -68,6 +70,33 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
       "--remote-agent",
       "--log-file=/tmp/a.log",
     ]);
+    expect(
+      buildAntigravityCloudLaunchArgs({
+        model: "gemini-4-neon",
+        effort: "high",
+        logFile: "/tmp/a.log",
+      }),
+    ).toEqual([
+      "--remote-agent",
+      "--model=gemini-4-neon",
+      "--effort=high",
+      "--log-file=/tmp/a.log",
+    ]);
+    expect(
+      buildAntigravityCloudLaunchArgs({
+        model: ANTIGRAVITY_DEFAULT_MODEL,
+        effort: "invalid",
+      }),
+    ).toEqual(["--remote-agent"]);
+    expect(
+      buildAntigravityCloudLaunchArgs({
+        taskId: "conv-abc123",
+        model: "gemini-4-neon",
+        effort: "high",
+      }),
+    ).toEqual(["--remote-agent", "--conversation=conv-abc123"]);
+    expect(resolveAntigravityCloudEffort([{ id: "thought_level", value: "high" }])).toBe("high");
+    expect(resolveAntigravityCloudEffort([{ id: "thought_level", value: "bogus" }])).toBeNull();
     expect(
       parseAntigravityLogConversationId(
         "I1218 server.go:1555] Created conversation 1526e0f6-01d3-4444-83ce-7ce461750588 (backend=REMOTE)",

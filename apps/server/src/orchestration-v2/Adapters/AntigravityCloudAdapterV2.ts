@@ -1,4 +1,5 @@
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   AntigravitySettings,
   DEFAULT_TERMINAL_ID,
   ProviderDriverKind,
@@ -8,6 +9,7 @@ import {
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
+  type ProviderOptionSelection,
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -176,15 +178,43 @@ export class AntigravityCloudLaunchError extends Schema.TaggedError<AntigravityC
 
 const launchError = (message: string) => new AntigravityCloudLaunchError({ message });
 
+const ANTIGRAVITY_CLI_EFFORT_VALUES = new Set(["none", "low", "medium", "high", "xhigh", "max"]);
+
+export function resolveAntigravityCloudEffort(
+  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+): string | null {
+  if (!options) return null;
+  for (const option of options) {
+    if (
+      option.id !== "thought_level" &&
+      option.id !== "effort" &&
+      option.id !== "reasoningEffort"
+    ) {
+      continue;
+    }
+    const normalized = typeof option.value === "string" ? option.value.trim().toLowerCase() : "";
+    if (ANTIGRAVITY_CLI_EFFORT_VALUES.has(normalized)) return normalized;
+  }
+  return null;
+}
+
 /** `agy --remote-agent` for a fresh remote conversation, or a resume of one by its id. */
 export function buildAntigravityCloudLaunchArgs(input: {
   readonly taskId?: string | null | undefined;
   readonly logFile?: string | undefined;
+  readonly model?: string | null | undefined;
+  readonly effort?: string | null | undefined;
 }): ReadonlyArray<string> {
   const taskId = input.taskId?.trim();
+  const model = input.model?.trim();
+  const effort = input.effort?.trim().toLowerCase();
   return [
     "--remote-agent",
     ...(taskId ? [`--conversation=${taskId}`] : []),
+    ...(!taskId && model && model !== ANTIGRAVITY_DEFAULT_MODEL ? [`--model=${model}`] : []),
+    ...(!taskId && effort && ANTIGRAVITY_CLI_EFFORT_VALUES.has(effort)
+      ? [`--effort=${effort}`]
+      : []),
     ...(input.logFile ? [`--log-file=${input.logFile}`] : []),
   ];
 }
@@ -1157,6 +1187,8 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             const launchArgs = buildAntigravityCloudLaunchArgs({
               taskId: resumeTaskId,
               logFile: session.logFile,
+              model: turnInput.modelSelection.model,
+              effort: resolveAntigravityCloudEffort(turnInput.modelSelection.options),
             });
             const binaryPath = yield* resolveBinaryPath();
             const command = buildAntigravityCloudLaunchCommand(binaryPath, launchArgs, platform);

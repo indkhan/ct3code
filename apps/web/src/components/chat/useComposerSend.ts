@@ -1639,6 +1639,17 @@ export function useComposerSend(input: ComposerSendInput) {
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
       const sendGroup = draftSendGroup(draftThread?.group, environmentId);
+      const selectedCloudEntry = providerInstanceEntries.find(
+        (entry) =>
+          entry.instanceId === ctxSelectedModelSelection.instanceId &&
+          entry.executionLocation === "provider-cloud",
+      );
+      const resolvedCloudProviderDriver =
+        selectedCloudEntry?.driverKind ??
+        cloudProviderDriver ??
+        providerInstanceEntries.find((entry) => entry.executionLocation === "provider-cloud")
+          ?.driverKind ??
+        ProviderDriverKind.make("codex-cloud");
       const bootstrap =
         isLocalDraftThread || prepareWorktree || prepareCloud
           ? {
@@ -1678,7 +1689,7 @@ export function useComposerSend(input: ComposerSendInput) {
               ...(prepareCloud
                 ? {
                     prepareProviderCloud: {
-                      providerDriver: cloudProviderDriver ?? ProviderDriverKind.make("codex-cloud"),
+                      providerDriver: resolvedCloudProviderDriver,
                     },
                   }
                 : {}),
