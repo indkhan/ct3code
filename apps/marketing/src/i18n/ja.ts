@@ -8,6 +8,7 @@ export const ja: Messages = {
     socialImageAlt:
       "CT3 Code：Claude Code、Codex、Antigravity、OpenCode、Grok Build、Muse Code に対応したネイティブクラウド搭載の T3 Code 非公式フォーク。",
     homeLabel: "CT3 Code ホーム",
+    demo: "デモ",
     cloud: "クラウド",
     docs: "ドキュメント",
     releases: "リリース",
@@ -40,6 +41,17 @@ export const ja: Messages = {
     downloadForLinux: "Linux 版をダウンロード",
     downloadForIos: "iOS 版をダウンロード",
     downloadForAndroid: "Android 版をダウンロード",
+    watchDemo: "50秒デモを見る",
+    demoTitle: "CT3 Code · ローカル＆クラウド紹介",
+    demoPlay: "再生",
+    demoPause: "一時停止",
+    demoFullscreen: "全画面",
+    demoChapters: [
+      { label: "1つのチャット", detail: "3つのクラウドタブ → 1つのワークスペース" },
+      { label: "クラウドで開始", detail: "Cloud を選び Codex クラウドで実行" },
+      { label: "いつでも移動", detail: "ローカル → クラウド → ローカル復帰" },
+      { label: "4エージェント同時", detail: "ローカル + 3クラウドを並列実行" },
+    ],
     sourceLink: "はい、本当にコードを盗みました（合法的に）",
     mobileLine:
       "公式 T3 Code モバイルアプリ（{ios} · {android}）対応：お使いの CT3 Code サーバーにそのまま接続できます。",
@@ -66,6 +78,9 @@ export const ja: Messages = {
       "CT3 Code のネイティブクラウドプロバイダーの図：Claude Code Cloud、Codex Cloud、Antigravity Cloud の切り替え、Move to Cloud、ライブストリーミング、Bring Back、PR 作成。",
     cloudModeLocal: "ローカル",
     cloudModeCloud: "クラウド",
+    cloudTabParallel: "4エージェント",
+    cloudTabMove: "移動 ⇄ 復帰",
+    cloudTabStart: "クラウド開始",
     cloudStatusStreaming: "応答をストリーミング中 · クラウドサンドボックス",
     cloudStatusRunning: "テスト実行中 · PR 準備完了",
     cloudStatusConnected: "接続済み · Google サインイン",
@@ -150,5 +165,7 @@ export const ja: Messages = {
     releasesPage: "indkhan/ct3code の GitHub リリースページ",
     builtAgo: "{age}にビルド",
     releasesFallback: "GitHub でリリースを見る",
+    copyCommand: "コピー",
+    copiedCommand: "コピー済み",
   },
 };

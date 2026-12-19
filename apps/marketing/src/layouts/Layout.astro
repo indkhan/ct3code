@@ -49,6 +49,7 @@ const {
 const currentLocale = localeInfo(locale);
 const homeHref = localizedHref(locale, "/");
 const downloadHref = localizedHref(locale, "/download");
+const demoHref = `${homeHref}#demo`;
 const cloudHref = `${homeHref}#cloud`;
 const docsHref = withBase("/docs");
 // English-only pages still declare themselves, so every indexable page carries hreflang and x-default.
@@ -117,8 +118,19 @@ const starCount = MARKETING_STATS.githubStars;
       <nav class="nav">
         <div class="nav-inner">
           <a href={homeHref} class="nav-brand" aria-label={t.homeLabel}>
-            <span class="nav-brand-badge" aria-hidden="true">CT3</span>
-            <span class="nav-brand-name">Code</span>
+            <Image
+              class="nav-brand-icon"
+              src={appIcon}
+              alt=""
+              width={26}
+              height={26}
+              densities={[1, 2, 3]}
+              format="webp"
+              quality={92}
+              loading="eager"
+              decoding="async"
+            />
+            <span class="nav-brand-name">CT3 Code</span>
             <span class="nav-brand-fork">FORK</span>
           </a>
           <div class="nav-right">
@@ -148,6 +160,7 @@ const starCount = MARKETING_STATS.githubStars;
                 </ul>
               </details>
             )}
+            <a class="nav-link nav-link--demo" href={demoHref}>{t.demo}</a>
             <a class="nav-link" href={cloudHref}>{t.cloud}</a>
             <a class="nav-link" href={docsHref}>{t.docs}</a>
             <a class="nav-link" href={downloadHref}>{t.download}</a>
@@ -253,8 +266,9 @@ const starCount = MARKETING_STATS.githubStars;
     --fg-faint: #525252;
     --border: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.14);
-    --accent-h: 264;
-    --accent: oklch(0.68 0.17 var(--accent-h));
+    --accent-h: 256;
+    --accent: oklch(0.67 0.19 var(--accent-h));
+    --accent-sky: #60a5fa;
     --ok: oklch(0.72 0.16 150);
     --warn: oklch(0.76 0.15 75);
     --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
@@ -342,14 +356,16 @@ const starCount = MARKETING_STATS.githubStars;
   }
 
   .btn-primary {
-    background: oklch(0.571 0.21 264);
+    background: oklch(0.56 0.22 258);
     color: #fff;
     font-weight: 600;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 8px 24px -10px oklch(0.56 0.22 258 / 0.7);
   }
 
   .btn-primary:hover {
     transform: translateY(-1px);
-    background: oklch(0.62 0.2 264);
+    background: oklch(0.61 0.22 258);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 12px 28px -10px oklch(0.61 0.22 258 / 0.85);
   }
 
   .btn-primary:active {
@@ -449,7 +465,7 @@ const starCount = MARKETING_STATS.githubStars;
   .nav-brand {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 9px;
     color: var(--fg);
     transition: color 0.2s ease;
   }
@@ -458,28 +474,20 @@ const starCount = MARKETING_STATS.githubStars;
     color: #fff;
   }
 
-  .nav-brand-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3px 7px;
-    border-radius: 6px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.12));
-    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, #111), rgba(255, 255, 255, 0.04));
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    line-height: 1.1;
-    color: #fff;
+  .nav-brand-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    box-shadow: 0 2px 10px rgba(36, 89, 245, 0.35);
+    flex-shrink: 0;
   }
 
   .nav-brand-name {
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 15.5px;
+    font-weight: 600;
     letter-spacing: -0.025em;
     line-height: 1;
-    color: var(--fg-muted);
+    color: var(--fg);
   }
 
   .nav-brand-fork {
@@ -758,7 +766,8 @@ const starCount = MARKETING_STATS.githubStars;
   }
 
   @media (max-width: 600px) {
-    .nav-stars {
+    .nav-stars,
+    .nav-link--demo {
       display: none;
     }
   }

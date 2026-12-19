@@ -8,6 +8,7 @@ export const ptBR: Messages = {
     socialImageAlt:
       "CT3 Code: um fork não oficial do T3 Code com provedores nativos em nuvem para Claude Code, Codex, Antigravity, OpenCode, Grok Build e Muse Code.",
     homeLabel: "Página inicial do CT3 Code",
+    demo: "Demo",
     cloud: "Nuvem",
     docs: "Docs",
     releases: "Releases",
@@ -40,6 +41,17 @@ export const ptBR: Messages = {
     downloadForLinux: "Baixar para Linux",
     downloadForIos: "Baixar para iOS",
     downloadForAndroid: "Baixar para Android",
+    watchDemo: "Ver demo de 50s",
+    demoTitle: "CT3 Code · Tour local e nuvem",
+    demoPlay: "Reproduzir",
+    demoPause: "Pausar",
+    demoFullscreen: "Tela cheia",
+    demoChapters: [
+      { label: "Um só chat", detail: "Três abas na nuvem → um espaço" },
+      { label: "Comece na nuvem", detail: "Escolha Nuvem e rode no Codex Cloud" },
+      { label: "Mova quando quiser", detail: "Notebook → nuvem → trazer de volta" },
+      { label: "4 agentes juntos", detail: "1 local + 3 na nuvem lado a lado" },
+    ],
     sourceLink: "Sim, nós realmente roubamos o código (legalmente)",
     mobileLine:
       "Funciona com o app móvel oficial do T3 Code ({ios} · {android}), conecta diretamente ao seu servidor CT3 Code.",
@@ -66,6 +78,9 @@ export const ptBR: Messages = {
       "Ilustração dos provedores nativos em nuvem do CT3 Code: Claude Code Cloud, Codex Cloud e Antigravity Cloud com troca local/nuvem, Move to Cloud, streaming ao vivo, Bring Back e Open PR.",
     cloudModeLocal: "Local",
     cloudModeCloud: "Nuvem",
+    cloudTabParallel: "4 agentes",
+    cloudTabMove: "Mover ⇄ Voltar",
+    cloudTabStart: "Início nuvem",
     cloudStatusStreaming: "Transmitindo resposta · sandbox na nuvem",
     cloudStatusRunning: "Executando testes · PR pronto",
     cloudStatusConnected: "Conectado · Login com Google",
@@ -150,5 +165,7 @@ export const ptBR: Messages = {
     releasesPage: "página de releases do indkhan/ct3code no GitHub",
     builtAgo: "Compilado {age}",
     releasesFallback: "Ver releases no GitHub",
+    copyCommand: "Copiar",
+    copiedCommand: "Copiado",
   },
 };

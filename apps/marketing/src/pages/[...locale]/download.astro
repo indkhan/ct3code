@@ -120,7 +120,7 @@ const imageProps = {
         </p>
       </section>
 
-      <section class="platform-section" data-rise style="--d:300ms">
+      <section id="windows" class="platform-section" data-rise style="--d:300ms">
         <div class="platform-header">
           <svg class="platform-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" aria-hidden="true"><path fill="currentColor" d="m0 12.402 35.687-4.86.016 34.423-35.67.203zm35.67 33.529.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349-.011 41.34-47.318-6.678-.066-34.739z"/></svg>
           <h2 class="platform-name">Windows</h2>
@@ -197,17 +197,38 @@ const imageProps = {
         </div>
       </section>
 
-      <section class="platform-section platform-section--cli" data-rise style="--d:420ms">
+      <section
+        class="platform-section platform-section--cli"
+        data-rise
+        style="--d:420ms"
+        data-copy-label={t.copyCommand}
+        data-copied-label={t.copiedCommand}
+      >
         <div class="platform-header">
           <svg class="platform-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12 17h7"/></svg>
           <h2 class="platform-name">{t.terminal}</h2>
         </div>
-        <code class="cli-line cli-line--stable">curl -fsSL {installShUrl} | sh</code>
-        <code class="cli-line cli-line--stable">irm {installPs1Url} | iex</code>
-        <code class="cli-line cli-line--nightly">curl -fsSL {installShUrl} | T3CODE_CHANNEL=nightly sh</code>
-        <code class="cli-line cli-line--nightly">$env:T3CODE_CHANNEL="nightly"; irm {installPs1Url} | iex</code>
+        <div class="cli-row cli-line--stable">
+          <code class="cli-line">curl -fsSL {installShUrl} | sh</code>
+          <button type="button" class="cli-copy" data-copy={`curl -fsSL ${installShUrl} | sh`}>{t.copyCommand}</button>
+        </div>
+        <div class="cli-row cli-line--stable">
+          <code class="cli-line">irm {installPs1Url} | iex</code>
+          <button type="button" class="cli-copy" data-copy={`irm ${installPs1Url} | iex`}>{t.copyCommand}</button>
+        </div>
+        <div class="cli-row cli-line--nightly">
+          <code class="cli-line">curl -fsSL {installShUrl} | T3CODE_CHANNEL=nightly sh</code>
+          <button type="button" class="cli-copy" data-copy={`curl -fsSL ${installShUrl} | T3CODE_CHANNEL=nightly sh`}>{t.copyCommand}</button>
+        </div>
+        <div class="cli-row cli-line--nightly">
+          <code class="cli-line">$env:T3CODE_CHANNEL="nightly"; irm {installPs1Url} | iex</code>
+          <button type="button" class="cli-copy" data-copy={`$env:T3CODE_CHANNEL="nightly"; irm ${installPs1Url} | iex`}>{t.copyCommand}</button>
+        </div>
         <p class="cli-note">{t.tryOnce}</p>
-        <code class="cli-line">git clone {GITHUB_REPOSITORY_URL}.git &amp;&amp; cd ct3code &amp;&amp; vp install &amp;&amp; vp run dev</code>
+        <div class="cli-row">
+          <code class="cli-line">git clone {GITHUB_REPOSITORY_URL}.git &amp;&amp; cd ct3code &amp;&amp; vp install &amp;&amp; vp run dev</code>
+          <button type="button" class="cli-copy" data-copy={`git clone ${GITHUB_REPOSITORY_URL}.git && cd ct3code && vp install && vp run dev`}>{t.copyCommand}</button>
+        </div>
       </section>
     </div>
 
@@ -235,7 +256,13 @@ const imageProps = {
 
   const page = document.getElementById("download-page")!;
   const platform = detectPlatform(navigator.userAgent, navigator.maxTouchPoints);
-  if (platform?.os === "linux") {
+  if (platform?.os === "win") {
+    const win = document.getElementById("windows");
+    if (win) {
+      win.parentElement!.prepend(win);
+      win.style.setProperty("--d", "240ms");
+    }
+  } else if (platform?.os === "linux") {
     const linux = document.getElementById("linux")!;
     linux.parentElement!.prepend(linux);
     linux.style.setProperty("--d", "240ms");
@@ -247,6 +274,25 @@ const imageProps = {
         label.textContent = label.dataset.armLabel!;
       }
     }
+  }
+
+  const cliSection = document.querySelector<HTMLElement>(".platform-section--cli");
+  const copyLabel = cliSection?.dataset.copyLabel ?? "Copy";
+  const copiedLabel = cliSection?.dataset.copiedLabel ?? "Copied";
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(".cli-copy")) {
+    btn.addEventListener("click", async () => {
+      const value = btn.dataset.copy;
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        btn.textContent = copiedLabel;
+        btn.classList.add("is-copied");
+        window.setTimeout(() => {
+          btn.textContent = copyLabel;
+          btn.classList.remove("is-copied");
+        }, 1600);
+      } catch {}
+    });
   }
 
   const versionLabel = document.getElementById("version-label")!;
@@ -539,7 +585,36 @@ const imageProps = {
   }
 
   .download-page[data-channel="nightly"] .cli-line--nightly {
-    display: block;
+    display: flex;
+  }
+
+  .cli-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .cli-copy {
+    flex-shrink: 0;
+    padding: 0.52rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .cli-copy:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--fg);
+  }
+
+  .cli-copy.is-copied {
+    border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+    color: var(--ok);
   }
 
   .platform-header {

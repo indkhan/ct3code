@@ -8,6 +8,7 @@ export const sv: Messages = {
     socialImageAlt:
       "CT3 Code: en inofficiell fork av T3 Code med inbyggda molnleverantörer för Claude Code, Codex, Antigravity, OpenCode, Grok Build och Muse Code.",
     homeLabel: "CT3 Codes startsida",
+    demo: "Demo",
     cloud: "Moln",
     docs: "Dokumentation",
     releases: "Releaser",
@@ -40,6 +41,17 @@ export const sv: Messages = {
     downloadForLinux: "Ladda ned för Linux",
     downloadForIos: "Ladda ned för iOS",
     downloadForAndroid: "Ladda ned för Android",
+    watchDemo: "Se 50s demo",
+    demoTitle: "CT3 Code · Genomgång lokalt & i molnet",
+    demoPlay: "Spela",
+    demoPause: "Pausa",
+    demoFullscreen: "Helskärm",
+    demoChapters: [
+      { label: "En chatt", detail: "Tre molnflikar → en arbetsyta" },
+      { label: "Starta i molnet", detail: "Välj Moln, kör i Codex Cloud" },
+      { label: "Flytta när som helst", detail: "Dator → moln → ta hem igen" },
+      { label: "4 agenter samtidigt", detail: "1 lokal + 3 molnagenter sida vid sida" },
+    ],
     sourceLink: "Ja, vi snodde faktiskt koden (lagligt)",
     mobileLine:
       "Fungerar med officiella T3 Code-mobilappen ({ios} · {android}), ansluter direkt till din CT3 Code-server.",
@@ -66,6 +78,9 @@ export const sv: Messages = {
       "Illustration av CT3 Codes inbyggda molnleverantörer: Claude Code Cloud, Codex Cloud och Antigravity Cloud med växling mellan lokalt/moln, Move to Cloud, livestreaming, Bring Back och Open PR.",
     cloudModeLocal: "Lokalt",
     cloudModeCloud: "Moln",
+    cloudTabParallel: "4 agenter",
+    cloudTabMove: "Flytta ⇄ Hem",
+    cloudTabStart: "Molnstart",
     cloudStatusStreaming: "Streamar svar · molnsandlåda",
     cloudStatusRunning: "Kör tester · PR klar",
     cloudStatusConnected: "Ansluten · Google-inloggning",
@@ -150,5 +165,7 @@ export const sv: Messages = {
     releasesPage: "releasesidan för indkhan/ct3code på GitHub",
     builtAgo: "Byggd {age}",
     releasesFallback: "Visa releaser på GitHub",
+    copyCommand: "Kopiera",
+    copiedCommand: "Kopierad",
   },
 };

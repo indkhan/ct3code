@@ -8,6 +8,7 @@ export const de: Messages = {
     socialImageAlt:
       "CT3 Code: ein inoffizieller Fork von T3 Code mit nativen Cloud-Providern für Claude Code, Codex, Antigravity, OpenCode, Grok Build und Muse Code.",
     homeLabel: "Startseite von CT3 Code",
+    demo: "Demo",
     cloud: "Cloud",
     docs: "Doku",
     releases: "Releases",
@@ -40,6 +41,17 @@ export const de: Messages = {
     downloadForLinux: "Für Linux herunterladen",
     downloadForIos: "Für iOS herunterladen",
     downloadForAndroid: "Für Android herunterladen",
+    watchDemo: "50s-Demo ansehen",
+    demoTitle: "CT3 Code · Lokal- & Cloud-Walkthrough",
+    demoPlay: "Abspielen",
+    demoPause: "Pause",
+    demoFullscreen: "Vollbild",
+    demoChapters: [
+      { label: "Ein Chat", detail: "Drei Cloud-Tabs → ein Workspace" },
+      { label: "In der Cloud starten", detail: "Cloud wählen, in Codex Cloud ausführen" },
+      { label: "Jederzeit wechseln", detail: "Laptop → Cloud → zurückholen" },
+      { label: "4 Agenten parallel", detail: "Lokal + 3 Cloud-Agenten nebeneinander" },
+    ],
     sourceLink: "Ja, wir haben den Code wirklich geklaut (legal)",
     mobileLine:
       "Funktioniert mit der offiziellen T3-Code-Mobile-App ({ios} · {android}) – verbindet sich direkt mit deinem CT3-Code-Server.",
@@ -66,6 +78,9 @@ export const de: Messages = {
       "Illustration der nativen Cloud-Provider in CT3 Code: Claude Code Cloud, Codex Cloud und Antigravity Cloud mit Lokal/Cloud-Wechsel, Move to Cloud, Live-Streaming, Bring Back und PR öffnen.",
     cloudModeLocal: "Lokal",
     cloudModeCloud: "Cloud",
+    cloudTabParallel: "4 Agenten",
+    cloudTabMove: "Hin ⇄ Zurück",
+    cloudTabStart: "Cloud-Start",
     cloudStatusStreaming: "Streamt Antwort · Cloud-Sandbox",
     cloudStatusRunning: "Tests laufen · PR bereit",
     cloudStatusConnected: "Verbunden · Google-Anmeldung",
@@ -150,5 +165,7 @@ export const de: Messages = {
     releasesPage: "GitHub-Releases-Seite von indkhan/ct3code",
     builtAgo: "Erstellt {age}",
     releasesFallback: "Releases auf GitHub ansehen",
+    copyCommand: "Kopieren",
+    copiedCommand: "Kopiert",
   },
 };

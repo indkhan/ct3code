@@ -8,6 +8,7 @@ export const en = {
     socialImageAlt:
       "CT3 Code: an unofficial fork of T3 Code with native cloud providers for Claude Code, Codex, Antigravity, OpenCode, Grok Build, and Muse Code.",
     homeLabel: "CT3 Code home",
+    demo: "Demo",
     cloud: "Cloud",
     docs: "Docs",
     releases: "Releases",
@@ -40,6 +41,17 @@ export const en = {
     downloadForLinux: "Download for Linux",
     downloadForIos: "Download for iOS",
     downloadForAndroid: "Download for Android",
+    watchDemo: "Watch 50s demo",
+    demoTitle: "CT3 Code · Local & cloud walkthrough",
+    demoPlay: "Play",
+    demoPause: "Pause",
+    demoFullscreen: "Fullscreen",
+    demoChapters: [
+      { label: "One chat", detail: "Three cloud tabs → one workspace" },
+      { label: "Start in cloud", detail: "Pick Cloud, run in Codex cloud" },
+      { label: "Move anytime", detail: "Laptop → cloud → bring back" },
+      { label: "4 agents at once", detail: "Local + 3 cloud agents side by side" },
+    ],
     sourceLink: "Yes, we actually stole the code (legally)",
     mobileLine:
       "Works with the official T3 Code mobile app ({ios} · {android}), connects directly to your CT3 Code server.",
@@ -66,6 +78,9 @@ export const en = {
       "Illustration of CT3 Code native cloud providers: Claude Code Cloud, Codex Cloud, and Antigravity Cloud with local and cloud switching, Move to Cloud, live streaming replies, Bring Back, and Open PR.",
     cloudModeLocal: "Local",
     cloudModeCloud: "Cloud",
+    cloudTabParallel: "4 agents",
+    cloudTabMove: "Move ⇄ Back",
+    cloudTabStart: "Start in Cloud",
     cloudStatusStreaming: "Streaming reply · cloud sandbox",
     cloudStatusRunning: "Running tests · PR ready",
     cloudStatusConnected: "Connected · Google sign-in",
@@ -144,6 +159,8 @@ export const en = {
     releasesPage: "indkhan/ct3code GitHub releases page",
     builtAgo: "Built {age}",
     releasesFallback: "View releases on GitHub",
+    copyCommand: "Copy",
+    copiedCommand: "Copied",
   },
 };
 

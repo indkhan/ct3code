@@ -7,6 +7,7 @@ export const zh: Messages = {
     socialImageAlt:
       "CT3 Code：由 indkhan 维护的 T3 Code 非官方分支，内置 Claude Code、Codex、Antigravity 等原生云端与本地智能体支持。",
     homeLabel: "CT3 Code 首页",
+    demo: "演示",
     cloud: "云端",
     docs: "文档",
     releases: "发布",
@@ -39,6 +40,17 @@ export const zh: Messages = {
     downloadForLinux: "下载 Linux 版",
     downloadForIos: "下载 iOS 版",
     downloadForAndroid: "下载 Android 版",
+    watchDemo: "观看 50 秒演示",
+    demoTitle: "CT3 Code · 本地与云端实机演示",
+    demoPlay: "播放",
+    demoPause: "暂停",
+    demoFullscreen: "全屏",
+    demoChapters: [
+      { label: "一个对话", detail: "三个云端标签页 → 同一个工作区" },
+      { label: "云端直启", detail: "选择云端，直接在 Codex Cloud 运行" },
+      { label: "随时切换", detail: "笔记本 → 云端 → 一键拉回本地" },
+      { label: "4 智能体并行", detail: "1 本地 + 3 云端智能体同屏协作" },
+    ],
     sourceLink: "没错，我们真的把代码“偷”来了（合法地）",
     mobileLine:
       "支持官方 T3 Code 移动应用（{ios} · {android}），直接无缝连接你的 CT3 Code 服务器。",
@@ -65,6 +77,9 @@ export const zh: Messages = {
       "CT3 Code 原生云端提供方示意图：Claude Code Cloud、Codex Cloud 与 Antigravity Cloud，支持本地/云端切换、Move to Cloud、实时流式回复、Bring Back 与 Open PR。",
     cloudModeLocal: "本地",
     cloudModeCloud: "云端",
+    cloudTabParallel: "4 智能体",
+    cloudTabMove: "上云 ⇄ 拉回",
+    cloudTabStart: "云端直启",
     cloudStatusStreaming: "实时流式回复 · 云端沙箱",
     cloudStatusRunning: "正在运行测试 · PR 已就绪",
     cloudStatusConnected: "已连接 · Google 登录",
@@ -141,5 +156,7 @@ export const zh: Messages = {
     releasesPage: "indkhan/ct3code 的 GitHub 发布页面",
     builtAgo: "{age}构建",
     releasesFallback: "前往 GitHub 查看发布",
+    copyCommand: "复制",
+    copiedCommand: "已复制",
   },
 };

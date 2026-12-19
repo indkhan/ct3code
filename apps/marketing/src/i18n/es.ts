@@ -8,6 +8,7 @@ export const es: Messages = {
     socialImageAlt:
       "CT3 Code: un fork no oficial de T3 Code con proveedores nativos en la nube para Claude Code, Codex, Antigravity, OpenCode, Grok Build y Muse Code.",
     homeLabel: "Inicio de CT3 Code",
+    demo: "Demo",
     cloud: "Nube",
     docs: "Docs",
     releases: "Versiones",
@@ -40,6 +41,17 @@ export const es: Messages = {
     downloadForLinux: "Descargar para Linux",
     downloadForIos: "Descargar para iOS",
     downloadForAndroid: "Descargar para Android",
+    watchDemo: "Ver demo de 50s",
+    demoTitle: "CT3 Code · Recorrido local y nube",
+    demoPlay: "Reproducir",
+    demoPause: "Pausar",
+    demoFullscreen: "Pantalla completa",
+    demoChapters: [
+      { label: "Un solo chat", detail: "Tres pestañas en la nube → un espacio" },
+      { label: "Empieza en la nube", detail: "Elige Nube y ejecuta en Codex Cloud" },
+      { label: "Mueve cuando quieras", detail: "Portátil → nube → traer de vuelta" },
+      { label: "4 agentes a la vez", detail: "1 local + 3 agentes en la nube" },
+    ],
     sourceLink: "Sí, realmente robamos el código (legalmente)",
     mobileLine:
       "Funciona con la app móvil oficial de T3 Code ({ios} · {android}): se conecta directamente a tu servidor CT3 Code.",
@@ -66,6 +78,9 @@ export const es: Messages = {
       "Ilustración de proveedores nativos en la nube en CT3 Code: Claude Code Cloud, Codex Cloud y Antigravity Cloud con cambio local/nube, Move to Cloud, streaming en vivo, Bring Back y Open PR.",
     cloudModeLocal: "Local",
     cloudModeCloud: "Nube",
+    cloudTabParallel: "4 agentes",
+    cloudTabMove: "Mover ⇄ Volver",
+    cloudTabStart: "Inicio nube",
     cloudStatusStreaming: "Transmitiendo respuesta · sandbox en la nube",
     cloudStatusRunning: "Ejecutando pruebas · PR listo",
     cloudStatusConnected: "Conectado · Inicio con Google",
@@ -147,5 +162,7 @@ export const es: Messages = {
     releasesPage: "página de versiones de indkhan/ct3code en GitHub",
     builtAgo: "Compilada {age}",
     releasesFallback: "Ver versiones en GitHub",
+    copyCommand: "Copiar",
+    copiedCommand: "Copiado",
   },
 };

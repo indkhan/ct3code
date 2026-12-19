@@ -9,6 +9,7 @@ export const pl: Messages = {
     socialImageAlt:
       "CT3 Code: nieoficjalny fork T3 Code z natywnymi dostawcami chmurowymi dla Claude Code, Codex, Antigravity, OpenCode, Grok Build i Muse Code.",
     homeLabel: "Strona główna CT3 Code",
+    demo: "Demo",
     cloud: "Chmura",
     docs: "Dokumentacja",
     releases: "Wydania",
@@ -41,6 +42,17 @@ export const pl: Messages = {
     downloadForLinux: "Pobierz na Linuksa",
     downloadForIos: "Pobierz na iOS",
     downloadForAndroid: "Pobierz na Androida",
+    watchDemo: "Zobacz demo (50s)",
+    demoTitle: "CT3 Code · Przegląd lokalnie i w chmurze",
+    demoPlay: "Odtwórz",
+    demoPause: "Pauza",
+    demoFullscreen: "Pełny ekran",
+    demoChapters: [
+      { label: "Jeden czat", detail: "Trzy karty chmurowe → jeden obszar" },
+      { label: "Start w chmurze", detail: "Wybierz Chmurę, uruchom w Codex Cloud" },
+      { label: "Przenoś kiedy chcesz", detail: "Laptop → chmura → powrót lokalny" },
+      { label: "4 agentów naraz", detail: "1 lokalny + 3 chmurowych obok siebie" },
+    ],
     sourceLink: "Tak, naprawdę ukradliśmy kod (legalnie)",
     mobileLine:
       "Działa z oficjalną aplikacją mobilną T3 Code ({ios} · {android}), łączy się bezpośrednio z Twoim serwerem CT3 Code.",
@@ -67,6 +79,9 @@ export const pl: Messages = {
       "Ilustracja natywnych dostawców chmurowych CT3 Code: Claude Code Cloud, Codex Cloud i Antigravity Cloud z przełączaniem lokalnym/chmurowym, Move to Cloud, streamingiem na żywo, Bring Back i Open PR.",
     cloudModeLocal: "Lokalnie",
     cloudModeCloud: "Chmura",
+    cloudTabParallel: "4 agentów",
+    cloudTabMove: "Przenieś ⇄ Wróć",
+    cloudTabStart: "Start w chmurze",
     cloudStatusStreaming: "Streaming odpowiedzi · piaskownica w chmurze",
     cloudStatusRunning: "Testy w toku · PR gotowy",
     cloudStatusConnected: "Połączono · Logowanie Google",
@@ -151,5 +166,7 @@ export const pl: Messages = {
     releasesPage: "stronie wydań indkhan/ct3code na GitHubie",
     builtAgo: "Zbudowano {age}",
     releasesFallback: "Zobacz wydania na GitHubie",
+    copyCommand: "Kopiuj",
+    copiedCommand: "Skopiowano",
   },
 };

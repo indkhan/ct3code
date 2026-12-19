@@ -8,6 +8,7 @@ export const ru: Messages = {
     socialImageAlt:
       "CT3 Code: неофициальный форк T3 Code с нативными облачными провайдерами для Claude Code, Codex, Antigravity, OpenCode, Grok Build и Muse Code.",
     homeLabel: "Главная страница CT3 Code",
+    demo: "Демо",
     cloud: "Облако",
     docs: "Документация",
     releases: "Релизы",
@@ -40,6 +41,17 @@ export const ru: Messages = {
     downloadForLinux: "Скачать для Linux",
     downloadForIos: "Скачать для iOS",
     downloadForAndroid: "Скачать для Android",
+    watchDemo: "Демо за 50 сек",
+    demoTitle: "CT3 Code · Обзор локально и в облаке",
+    demoPlay: "Смотреть",
+    demoPause: "Пауза",
+    demoFullscreen: "На весь экран",
+    demoChapters: [
+      { label: "Один чат", detail: "Три облачные вкладки → одно окно" },
+      { label: "Старт в облаке", detail: "Выберите Облако и запустите Codex Cloud" },
+      { label: "Перенос в любой момент", detail: "Ноутбук → облако → возврат локально" },
+      { label: "4 агента сразу", detail: "1 локальный + 3 облачных рядом" },
+    ],
     sourceLink: "Да, мы реально украли код (легально)",
     mobileLine:
       "Работает с официальным мобильным приложением T3 Code ({ios} · {android}), напрямую подключается к вашему серверу CT3 Code.",
@@ -66,6 +78,9 @@ export const ru: Messages = {
       "Схема нативных облачных провайдеров CT3 Code: Claude Code Cloud, Codex Cloud и Antigravity Cloud с переключением локально/облако, Move to Cloud, стримингом, Bring Back и Open PR.",
     cloudModeLocal: "Локально",
     cloudModeCloud: "Облако",
+    cloudTabParallel: "4 агента",
+    cloudTabMove: "Туда ⇄ Обратно",
+    cloudTabStart: "Старт в облаке",
     cloudStatusStreaming: "Стриминг ответа · облачная песочница",
     cloudStatusRunning: "Запуск тестов · PR готов",
     cloudStatusConnected: "Подключено · Вход через Google",
@@ -147,5 +162,7 @@ export const ru: Messages = {
     releasesPage: "странице релизов indkhan/ct3code на GitHub",
     builtAgo: "Собрано {age}",
     releasesFallback: "Смотреть релизы на GitHub",
+    copyCommand: "Копировать",
+    copiedCommand: "Скопировано",
   },
 };
