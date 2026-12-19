@@ -163,6 +163,16 @@ export function canonicalProviderDriver(driver: ProviderDriverKind): ProviderDri
   return PROVIDER_CLOUD_PARENT_DRIVERS[driver] ?? driver;
 }
 
+/** Whether a driver runs its agents on the provider's machines. */
+export function isProviderCloudDriver(driver: string | null | undefined): boolean {
+  return driver != null && Object.hasOwn(PROVIDER_CLOUD_PARENT_DRIVERS, driver);
+}
+
+/** The claude.ai page of a Claude Code cloud session, or null before its id is known. */
+export function claudeCloudSessionUrl(sessionId: string | null | undefined): string | null {
+  return sessionId?.startsWith("session_") ? `https://claude.ai/code/${sessionId}` : null;
+}
+
 /** Returns the provider-cloud child driver for a local driver, if one exists. */
 export function cloudDriverForLocalDriver(
   driver: ProviderDriverKind | null | undefined,

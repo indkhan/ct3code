@@ -23,10 +23,10 @@
   "ece7c59acc26a52f": "Deltas werden aufgelöst",
   "72ff7998c0bc5796": "Dateien werden ausgecheckt",
   "f999afca00c8768e": "Stockt",
-  "1c0b60942485e277": [["organization"], " manages T3 Code updates."],
-  "3790963245580be2": [
+  "a632ce5e6f3c2bfe": [["organization"], " verwaltet die Updates von CT3 Code."],
+  "13d83e26b7d033a3": [
     ["organization"],
-    " manages T3 Code updates. Only stable releases can be installed."
+    " verwaltet die Updates von CT3 Code. Nur stabile Versionen können installiert werden."
   ],
   "78f24f0bffc911e5": [["organization"], " beschränkt Threads auf „Beaufsichtigt“."],
   "3d01047596ba4f86": [
@@ -62,11 +62,11 @@
     " erlaubt keine Worktree-Layout-Befehle von Projekten."
   ],
   "b13dfb8a465528df": [
-    "Prepare context while the agent works with ",
+    "Kontext vorbereiten, während der Agent mit ",
     ["providers"],
-    ". For ",
+    " arbeitet. Für ",
     ["openCode"],
-    ", changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+    " werden Änderungen beim nächsten Start des Servers durch CT3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
   ],
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
@@ -75,7 +75,7 @@
   "173fdc5b4643db9d": "Auf diesem Rechner nicht installiert.",
   "844111bf06abda7b": "Benötigt Zugriff auf den Schlüsselbund, um die Cookies zu lesen.",
   "5200d1e06ba2b6af": "Kein Verschlüsselungsschlüssel in deinem Schlüsselbund. Melde dich einmal in diesem Browser an und versuche es dann erneut.",
-  "5ca851d41763ed6e": "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
+  "d25a0cbfde2c37f1": "Gib CT3 Code in Systemeinstellungen → Datenschutz & Sicherheit den Festplattenvollzugriff und versuche es dann erneut.",
   "0014fd338f658c7e": "Beende zuerst den Browser, damit seine Cookie-Datenbank gelesen werden kann.",
   "a9c9b92f663fa340": "Der Import aus diesem Browser ist auf dieser Plattform nicht möglich.",
   "d8429a8868b599d8": "Auf den System-Schlüsselbund konnte nicht zugegriffen werden. Stelle sicher, dass der Schlüsselbund deines Desktops läuft und entsperrt ist, und versuche es dann erneut.",
@@ -2746,23 +2746,27 @@
     ["host"],
     " zu verbinden."
   ],
-  "c74f5d4944999841": [
-    "This client requires a newer server. Update T3 Code on ",
+  "79845ef31a55f1af": [
+    "Dieser Client benötigt einen neueren Server. Aktualisiere CT3 Code auf ",
     ["host"],
-    " to connect."
+    ", um dich zu verbinden."
   ],
   "061db4286660c980": "Dieses Gerät ist offline",
   "7ada273df5553bca": "Dieses Gerät lädt noch seine T3-Connect-Anmeldung",
   "bc1e9f13486ec3a5": [["host"], " wartet darauf, dass jemand dieses Gerät genehmigt"],
-  "48914c27b7c236c1": [["host"], " runs an older T3 Code"],
+  "dba49597f36644be": [["host"], " verwendet eine ältere T3-Code-Version"],
   "1264a8595d7f54c0": "Die Uhr dieses Geräts geht falsch",
   "7f1fbbeca06af652": [["host"], " ist nicht mit deinem T3-Connect-Konto verknüpft"],
   "a74cb03733de05dd": "T3 Connect hat einen Fehler zurückgegeben",
   "9cb566bb725d2984": ["Der Tunnel von ", ["host"], " wird noch eingerichtet"],
   "57dea97fc7fb406f": ["T3 Connect ist für ", ["host"], " nicht aktiviert"],
   "ec84381209552a7a": ["Der Tunnel von ", ["host"], " ist offline"],
-  "ff7dd3aab2eb7853": ["Tunnel works, but T3 Code on ", ["host"], " did not answer"],
-  "d5e292bd317ce0f5": ["T3 Code on ", ["host"], " sent an unexpected answer"],
+  "7f38ef6d148198dd": [
+    "Der Tunnel funktioniert, aber CT3 Code auf ",
+    ["host"],
+    " hat nicht geantwortet"
+  ],
+  "4adbc9441523acfb": ["CT3 Code auf ", ["host"], " hat eine unerwartete Antwort gesendet"],
   "1eaee247ae41504e": ["Die Tunneladresse von ", ["host"], " konnte nicht aufgelöst werden"],
   "e10f24b8aaffb6cc": ["Sichere Verbindung zum Tunnel von ", ["host"], " fehlgeschlagen"],
   "89afd6fd3f7e1da0": ["Der Tunnel von ", ["host"], " hat die Verbindung abgelehnt"],
@@ -2777,9 +2781,9 @@
     ["host"],
     " Einstellungen > Freigabe & Zugriff oder führe `t3 connect status` aus."
   ],
-  "b3fb340aca1c3cf1": "Connect this device to the internet. T3 Code reconnects on its own.",
-  "6c121f1343c70355": "Wait a moment. T3 Code retries on its own.",
-  "50aa3d832d08ed63": "If it keeps waiting, reload or restart T3 Code on this device.",
+  "47e18cb62f293f58": "Verbinde dieses Gerät mit dem Internet. CT3 Code verbindet sich von selbst neu.",
+  "6961a84f7e97c8a9": "Warte einen Moment. CT3 Code versucht es von selbst erneut.",
+  "d43d3e0a0e732deb": "Wenn es weiter wartet, lade CT3 Code auf diesem Gerät neu oder starte es neu.",
   "d8acbd125d2486c5": [
     "Öffne auf einem Gerät, das bereits mit ",
     ["host"],
@@ -2799,7 +2803,7 @@
     ["host"],
     " aus."
   ],
-  "2cdb53a074eaf3e2": ["Update T3 Code on ", ["host"], "."],
+  "ff0ae372584248bd": ["Aktualisiere CT3 Code auf ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Aktiviere automatisches Datum und Uhrzeit auf diesem Gerät und auf ",
     ["host"],
@@ -2811,18 +2815,18 @@
     ["host"],
     " Einstellungen > Freigabe & Zugriff und aktiviere T3 Connect."
   ],
-  "5aa542d96a0586e4": "Wait a minute. T3 Code retries on its own.",
-  "da20a85d67fc4a71": "Wait a few minutes. T3 Code retries on its own.",
+  "dd55fb9248de1403": "Warte eine Minute. CT3 Code versucht es von selbst erneut.",
+  "7db7037d52732772": "Warte ein paar Minuten. CT3 Code versucht es von selbst erneut.",
   "e3f82d69d5f4af68": "Wenn es weiter fehlschlägt, kopiere die Diagnosedaten und melde den Fehler.",
-  "22c061bbf746d551": ["Make sure ", ["host"], " is awake and T3 Code is running on it."],
+  "fb8a172e16d61a25": ["Stelle sicher, dass ", ["host"], " wach ist und CT3 Code darauf läuft."],
   "39eb7a38b5f05efa": [
     "Ein VPN oder Tailscale-Exit-Node auf ",
     ["host"],
     " kann den Tunnel blockieren (Port 7844). Deaktiviere ihn oder lass den Tunnel zu."
   ],
-  "3819e28f9f4791d8": ["Open or restart T3 Code on ", ["host"], "."],
+  "c20ad31501cc9e42": ["Öffne CT3 Code auf ", ["host"], " oder starte es neu."],
   "9bf7e48e6694d2cf": ["Stelle sicher, dass ", ["host"], " wach und online ist."],
-  "66be29976146fa46": "Restart T3 Code on this device.",
+  "c4ef1ffef90cae76": "Starte CT3 Code auf diesem Gerät neu.",
   "a06bdd94d9a766d7": [
     "Wenn es weiter fehlschlägt, entferne ",
     ["host"],
@@ -2840,11 +2844,11 @@
     ["host"],
     "."
   ],
-  "af6e26f55b8534f4": ["Make sure T3 Code is running on ", ["host"], "."],
+  "305c13e4c5797be2": ["Stelle sicher, dass CT3 Code auf ", ["host"], " läuft."],
   "908211dc25baaa25": "Versuche es erneut. Wenn es weiter fehlschlägt, kopiere die Diagnosedaten.",
   "d794ec1b0592d85a": "Dieses Gerät",
   "febd60fc49e52e52": ["Tunnel von ", ["host"]],
-  "77cf0dd437e97fc8": ["T3 Code on ", ["host"]],
+  "f6ca40be40361f86": ["CT3 Code auf ", ["host"]],
   "19525502f7f9d83d": "Ursache",
   "142615b813f083e3": "HTTP-Status",
   "5097e97ca9105f0b": "Versuche",
@@ -2858,12 +2862,12 @@
   "1a0b465bc6ae14a6": [["host"], " hat auf keiner gespeicherten Route geantwortet."],
   "f5ab5f07f6647836": ["Verbindungsprofil ", ["connectionId"], " ist nicht verfügbar."],
   "1b71a62f4551088c": ["Zugangsdaten der Verbindung ", ["connectionId"], " sind nicht verfügbar."],
-  "14c3786a3f156c23": [
-    "This address now runs a different T3 Code install (",
+  "24e1a741d41222ae": [
+    "Unter dieser Adresse läuft jetzt eine andere CT3 Code-Installation (",
     ["actual"],
-    ", not ",
+    ", nicht ",
     ["expected"],
-    "). Remove this connection and add it again."
+    "). Entferne diese Verbindung und füge sie erneut hinzu."
   ],
   "6a7eefcdebd51956": "Die Zugangsdaten der Umgebung sind ungültig.",
   "0a923bdf389555ac": "Die Zugangsdaten der Umgebung gewähren nicht den erforderlichen Zugriff.",
@@ -2886,7 +2890,7 @@
     ],
     ")."
   ],
-  "c8b5aa11f271a13f": ["T3 Code on ", ["host"], " was too busy to answer."],
+  "c83bfa05bc53867c": ["CT3 Code auf ", ["host"], " war zu beschäftigt, um zu antworten."],
   "8abbb805af80b2a5": "Die Kopplungsdaten sind ungültig.",
   "f0d1a3ad1f6a872f": [
     "Diese Adresse führt zu ",
@@ -2896,8 +2900,15 @@
   "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
   "78b74c9039fcde9a": "Nur gespeicherte Bearer-Umgebungen können bearbeitet werden.",
   "3aebd53b885b54da": "Die gespeicherten Bearer-Zugangsdaten sind nicht verfügbar.",
-  "b621c5f18bf15dbe": ["Update T3 Code on ", ["host"], " manually; it cannot update itself."],
-  "eb5348123c451d7e": [["host"], " did not come back on a compatible T3 Code version."],
+  "5a5aa4469c32d3de": [
+    "Aktualisiere CT3 Code auf ",
+    ["host"],
+    " manuell; es kann sich nicht selbst aktualisieren."
+  ],
+  "c456d138fdc20af4": [
+    ["host"],
+    " ist nicht mit einer kompatiblen T3-Code-Version zurückgekommen."
+  ],
   "967e098b5f1cd486": "Verfügbar",
   "7ca97056e5a14fad": "Offline",
   "e5178e2feb17b236": "Verbinde...",
@@ -3055,7 +3066,7 @@
   "95690dfe04bff138": ["Im Relay ist ein interner Fehler aufgetreten (", ["reason"], ")."],
   "451052f59781a678": "Zeitüberschreitung des Relays vor Abschluss der Anfrage (HTTP 504). Versuche es in ein paar Minuten erneut. Wenn es weiter fehlschlägt, kopiere beim Melden die Trace-ID.",
   "cd1b7f7fe4209f60": ["Das Relay hat unerwartet HTTP ", ["status"], " zurückgegeben."],
-  "9aaa21da01497d8d": "Offline for a while, so its T3 Connect tunnel was removed. Start T3 Code on that computer and update it to the latest version to reconnect.",
+  "6d6b5965f5653e2c": "Eine Weile offline, daher wurde der T3-Connect-Tunnel entfernt. Starte CT3 Code auf diesem Computer und aktualisiere es auf die neueste Version, um die Verbindung wiederherzustellen.",
   "2047a3b7ca77f365": "Der DPoP-Nachweisschlüssel des Relays konnte nicht geladen werden.",
   "9516251633488486": "Zeitüberschreitung beim Austausch des DPoP-Zugriffstokens des Relays.",
   "1860144bdea16f13": "Zeitüberschreitung beim Auflisten der Relay-Umgebungen.",
@@ -3450,8 +3461,8 @@
   "94e485621988ab44": ["Pfad: ", ["path"]],
   "ff56417bdb195448": ["Umgebung: ", ["environment"]],
   "d4c2ae84e841347e": ["Dadurch werden ", ["count"], " gruppierte Projekteinträge entfernt."],
-  "883dcb0264d65bf1": "Those threads and any archived threads are deleted from T3 Code. Provider sessions are kept.",
-  "f8991a490732b907": "Any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "f95132840230cf7e": "Diese Threads und alle archivierten Threads werden aus CT3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
+  "b85ba4edbe4fcae0": "Alle archivierten Threads werden aus CT3 Code gelöscht. Anbietersitzungen bleiben erhalten.",
   "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
   "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -3516,7 +3527,7 @@
     " erneut zu versuchen."
   ],
   "bea831d808c58a30": "Server-Update fehlgeschlagen:",
-  "806f44c2bf6a1aa6": "T3 Code tools",
+  "806f44c2bf6a1aa6": "CT3 Code-Tools",
   "4794fd5ae2302a97": [["count"], " immer erlaubt"],
   "7d58eea9b7b3617b": "Die Umgebungsdaten konnten nicht synchronisiert werden.",
   "1f18ce565b54190e": [
@@ -3712,7 +3723,7 @@
   "86fd5e56fce46f08": "Konfigurierter Hook",
   "983f531acc51c3c2": "Warum werde ich das gefragt?",
   "2f74dfe54d8347e3": "Vollzugriff überspringt Genehmigungen, aber eine Nachfrageregel in den Einstellungen des Agenten trifft auf diese Aktion zu, daher fragt er trotzdem. Entferne diese Regel oder schränke sie ein, um diese Nachfragen zu beenden.",
-  "ec72bcb7a2beb08b": "Full access skips approvals, but the agent still stops for a few safety checks of its own that no setting can skip, such as a delete whose path it can't verify. T3 Code can't turn these off, so check the request and approve it if it's what you expect.",
+  "3faf7ca097c1f262": "Vollzugriff überspringt Genehmigungen, aber der Agent hält trotzdem für einige eigene Sicherheitsprüfungen an, die keine Einstellung überspringen kann, etwa beim Löschen eines Pfads, den er nicht prüfen kann. CT3 Code kann diese nicht abschalten. Prüfe also die Anfrage und genehmige sie, wenn sie deinen Erwartungen entspricht.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5801,15 +5812,15 @@
   "b6696b946a92478c": [["name"], " (Setup, beim Erledigen)"],
   "28876a1af0f91aaf": [["name"], " (Setup)"],
   "88cabe9d3d76aa3c": [["name"], " (beim Erledigen)"],
-  "1d532ae8b2574e59": [
+  "52001e1caf475e55": [
     "Dieser Prompt ist länger als ",
     ["maxLength"],
-    " Zeichen, daher hat T3 Code ihn nicht geöffnet."
+    " Zeichen, daher hat CT3 Code ihn nicht geöffnet."
   ],
-  "6c259b0d84925fb1": "Dieser Prompt enthielt nur unsichtbare Zeichen und ist daher möglicherweise schädlich. T3 Code hat ihn nicht geöffnet.",
-  "5ce2e1997e265e92": "Dieser Link verweist auf einen Pull Request, den T3 Code nicht lesen kann.",
+  "a7831fc0bb4c6d99": "Dieser Prompt enthielt nur unsichtbare Zeichen und ist daher möglicherweise schädlich. CT3 Code hat ihn nicht geöffnet.",
+  "efd9b782c35d0656": "Dieser Link verweist auf einen Pull Request, den CT3 Code nicht lesen kann.",
   "7e2a2a42f64ae9aa": "Dieser Link enthält keinen Prompt.",
-  "a1c2c8fb58478ef7": "Dieser Link verweist auf ein Repository, das T3 Code nicht lesen kann.",
+  "d1329f0e95061f78": "Dieser Link verweist auf ein Repository, das CT3 Code nicht lesen kann.",
   "f6dd82054d2c8b75": [
     "Wenn du stoppst, sendet ",
     ["environment"],
@@ -6983,7 +6994,7 @@
   "dd2bf8db8f44ab76": "Lokal",
   "bdad1a43dd00bd8f": "Änderungen",
   "47e42af053fd291e": ["Runde ", ["count"]],
-  "08ee131f304c3cfa": "Commit",
+  "08ee131f304c3cfa": "Committen",
   "7a5d1c9379d91c1d": "Letzte Runde",
   "44ef16f15cee8fc2": "Projektordner",
   "e1672565cc9545a3": "Diff des Tool-Aufrufs wird geladen...",
@@ -8633,7 +8644,7 @@
   "cfd874b32f0c1855": "Mehr erfahren",
   "9592253e7bd2bc04": "Starte die App über die Update-Schaltfläche neu, um es zu installieren.",
   "d79fec3060cebf1f": "Abspielen",
-  "4bd6d5c945dae995": "Test",
+  "4bd6d5c945dae995": "Testen",
   "e31ab43e664b6759": "Lint",
   "6fe02f72ebeedc56": "Konfigurieren",
   "1a1f6c37865a03ce": "Build",
@@ -8644,7 +8655,7 @@
   "ac6056a72d92d747": "Befehl ist erforderlich.",
   "5a1e279044183e5f": "Aktion konnte nicht gespeichert werden.",
   "62f028f671eb6131": "Symbol auswählen",
-  "beb87ea1e0d728a0": "Test",
+  "beb87ea1e0d728a0": "Testen",
   "c1ba0779be6482c2": "Tastenkürzel drücken",
   "c0018424e1f46ddb": [
     "Aktion „",
@@ -10354,7 +10365,7 @@
   "0cd7bc65f49511c7": "Plan im Arbeitsbereich gespeichert",
   "63dd1b5421a581ed": "Plan konnte nicht gespeichert werden",
   "a5f71ece2dcb7510": "Beim Speichern ist ein Fehler aufgetreten.",
-  "aa777039f667dfd0": "Plan",
+  "aa777039f667dfd0": "Tarif",
   "edc383735f7efaa6": "Planaktionen",
   "b873028b281c2720": "Kopiert!",
   "493f112918702671": "In die Zwischenablage kopieren",
@@ -11323,6 +11334,8 @@
   "576dfa37e05731fb": "Fork öffnen",
   "1e18736c5a0b0c8f": ["auf ", ["environment"]],
   "173bb3a942561a0e": "Neue Sitzung",
+  "6964456814d98418": ["In ", ["cloud"], " verschoben"],
+  "5598975cf50f098d": ["Zurückgeholt aus ", ["cloud"]],
   "e068ab7312d3a55a": "Kontextübergabe ausstehend",
   "50f167ba2a9765f4": "Kontextübergabe",
   "37c5c772522019f5": [
@@ -11406,7 +11419,7 @@
   "8747248ce40d33be": "Branch",
   "6769d95831ddd2d2": "Basis",
   "8a26eab2f53bfc4e": "Pfad",
-  "dc60a55261658ce6": "Setup",
+  "dc60a55261658ce6": "Einrichten",
   "23b8c1f7de1c0d65": "Terminal öffnen",
   "d493907255bf9f03": "Lokal arbeiten",
   "ca5397d714dca11e": [["name"], ", zoombares Bild"],
@@ -11491,13 +11504,14 @@
   "112aa42155af0019": "Vor Befehlen und Dateiänderungen nachfragen.",
   "1d90e83ff6260ec8": "Änderungen automatisch annehmen",
   "3f046b9e4db36b46": "Änderungen automatisch genehmigen, vor anderen Aktionen nachfragen.",
-  "575aecafdb7dbe30": "Auto",
+  "575aecafdb7dbe30": "Automatisch",
   "9fcf43f2644e7fe9": "Unterstützte Anbieter genehmigen Routineaktionen; andere fragen weiterhin nach.",
   "782f53e41d8cb118": "Vollzugriff",
   "6420d1b544e25bc0": "Befehle und Änderungen ohne Nachfrage erlauben.",
   "f3e628efe079a3fc": [["organization"], " beschränkt Threads auf ", ["mode"], "."],
   "d7cb45af5c78b157": "Lokaler Checkout oder Worktree",
   "4a5b2fa42b4f00e5": "Branch und Pull Request",
+  "b905961b591dc662": "In die Cloud verschieben und zurückholen",
   "aa3c0b142e86e0b7": "Änderungen",
   "89b47ad6c14843e3": "Server",
   "bc3eb65b3b8e1dd9": "Abstammung",
@@ -11817,7 +11831,7 @@
   "491887c4084c9d9a": "Server konnte nicht getrennt werden",
   "edf6969e56e3b571": "Trennen fehlgeschlagen.",
   "bc57fdef2cf44507": ["Server ", ["environment"]],
-  "b83f5703f97a76a1": "Server",
+  "da36e85bcb7628ec": "Server",
   "d64269d2c1506700": "Threads dieses Servers ausblenden. Schalte ihn unter Umgebungen wieder ein.",
   "b06850d51cab5711": [["environment"], " wartet darauf, dieses Gerät zu genehmigen"],
   "a6528cf818473317": [["environment"], " verbindet sich neu"],
@@ -12129,7 +12143,7 @@
   "42939dde597c8912": "Gerät falten",
   "497d24b440a0a956": "Gerät aufklappen",
   "778996e87f60995b": "Gerätesteuerung",
-  "31951cb0a84889e1": "Home",
+  "31951cb0a84889e1": "Start",
   "181100a4197f076c": "Zurück",
   "64fa1bde8774e016": "Letzte Apps",
   "a9a7f56f27a80bf6": "Gerät drehen",
@@ -14163,7 +14177,7 @@
   ],
   "6c2d0fc2a693a5d9": "Modus des Eingabefelds",
   "628f5a2b4d213790": ["Review (", ["count"], ")"],
-  "d5028d0a82898ae7": "Review",
+  "d5028d0a82898ae7": "Prüfen",
   "23185f14edb9c8ae": "Ausstehende Zeilenkommentare verwerfen",
   "9864e63ca4ff358a": "Eingabefeld schließen",
   "29fb3b6df867952f": "Kommentar",
@@ -14664,7 +14678,7 @@
   ],
   "fe4d961437e66da1": "Status",
   "336454176dc64618": "Entwurf",
-  "724d858915fac684": "Review",
+  "724d858915fac684": "Prüfen",
   "0437621fc311ddec": "Checks",
   "7ae07df831e1bf38": "Host",
   "600af0916cb5b73a": "Server",
@@ -15121,7 +15135,7 @@
       }
     ]
   ],
-  "9ba436dab2b1d109": "Filter",
+  "9ba436dab2b1d109": "Filtern",
   "2807ec63d88fcb0e": "Älteste Kommentare zuerst anzeigen",
   "1d1fb81999dc9b6b": "Neueste Kommentare zuerst anzeigen",
   "7f15a7f06acb9bb7": [
@@ -19389,7 +19403,7 @@
   "bd539edacd8337fc": "Wie wir mit deinen Daten umgehen, einschließlich der pseudonymen Produktnutzungsdaten, die CT3 Code erfasst.",
   "839480a750be0623": ["Wie wir mit deinen Daten umgehen. ", ["telemetryOff"]],
   "216563a82cd2c4ee": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die CT3 Code verwendet.",
-  "e39a57514be028e9": "Review",
+  "e39a57514be028e9": "Prüfen",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
   "0dde92a0e2d0258a": "Neueste",
@@ -21039,7 +21053,7 @@
   "35ed9ff75aeec07f": "„Automatisch“ verwendet die GPU der Umgebung, sofern vorhanden.",
   "8ba0ddb6979fa0a7": "Transkriptions-Hardware konnte nicht geändert werden",
   "b39569de40146057": "Transkriptions-Hardware",
-  "bad8d825cfbc6c4c": "Auto",
+  "bad8d825cfbc6c4c": "Automatisch",
   "5c46bffea2df776d": "Ausgewählte GPU",
   "41672160686ac197": "Modell entladen",
   "df473787d3255703": "Den Speicher des Modells in der Umgebung freigeben, nachdem es inaktiv war.",
@@ -21194,13 +21208,13 @@
   "e3b9b812bf577bde": "Geschwindigkeit",
   "cbe8fe54536d2f1a": "Standard",
   "b708198b57dd1531": "Schnell",
-  "a2095e1dd5ceb0a2": "Max",
+  "a2095e1dd5ceb0a2": "Max.",
   "21c4783f565470ea": "Schnellmodus",
   "6c454ad3dfb0f8f3": "Denkmodus",
   "3b240ec4e6df5717": "Aus",
   "a520461deea14bce": "Minimal",
   "9c53bd6985434b6b": "Build",
-  "6ed51e90d2c55baf": "Plan",
+  "6ed51e90d2c55baf": "Tarif",
   "9e38d44d094d1f21": ["Option ", ["position"], " braucht eine ID."],
   "83a7ec0c25191300": ["Option ", ["position"], ": ID „", ["id"], "“ wird doppelt verwendet."],
   "be47f6895a3c32ec": ["Option ", ["position"], " braucht eine Bezeichnung."],
@@ -21314,7 +21328,7 @@
   "057b5e3a90013be0": "Diffs & Pull Requests",
   "6cc80e231e32f6d3": "Tastenkürzel",
   "c1d65ff684515b18": "Geplante Aufgaben",
-  "6d094f19f872ffda": "Tools",
+  "6d094f19f872ffda": "Werkzeuge",
   "d539069ef50b4453": "Versionskontrolle & Issues",
   "e3c934558953f8ae": "Freigabe & Zugriff",
   "cb42df13dee0dc91": "Geheimnisse",
@@ -21643,16 +21657,17 @@
   "cc68f10e6c5a1150": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt, und reagieren eventuell nicht mehr. Den größten Agent zu stoppen hilft den übrigen.",
   "86bfd4007360f1b2": "Agents schlagen fehl, sobald die Festplatte voll ist. Entferne Worktrees, die du nicht mehr brauchst.",
   "54088d2b7b56b87b": [
+    "Noch ",
     ["free"],
-    " left where T3 Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
+    " frei, wo CT3 Code seine Daten und Worktrees speichert. Agents schlagen fehl, sobald der Speicher voll ist. Entferne Worktrees, die du nicht mehr brauchst."
   ],
   "a2ef71d438eccb33": "Einige Aufgaben warten auf eine freie CPU.",
   "17fa2f20e4ca5c3f": "Einige Aufgaben warten auf Lese- oder Schreibvorgänge.",
-  "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
-  "0720c6a62e83b5b4": [
-    "Local agents and their tools use about ",
+  "83f2d0c369df57a0": "macOS kann lokale Agenten und ihre Tools zum Speicherverbrauch von CT3 Code zählen.",
+  "e82653890200e547": [
+    "Lokale Agenten und ihre Tools nutzen etwa ",
     ["usage"],
-    ". macOS can include this in T3 Code’s memory total."
+    ". macOS kann diesen Speicher zu CT3 Code zählen."
   ],
   "3bcac46e6636e88c": [
     [
@@ -23235,12 +23250,20 @@
   "b71568956ab7ff02": [["label"], " anheften"],
   "4b3c32488aeb6888": ["Die Sitzung dieses Geräts auf ", ["host"], " ist abgelaufen"],
   "4f999b756625e3c9": ["Der Zugriff dieses Geräts auf ", ["host"], " wurde widerrufen"],
-  "2c0262f6931c8c4d": ["T3 Code on ", ["host"], " did not receive this device's sign-in"],
+  "80bb9ca894bf0768": [
+    "CT3 Code auf ",
+    ["host"],
+    " hat die Anmeldung dieses Geräts nicht erhalten"
+  ],
   "96b19540d3b0d48b": "T3 Connect hat den Anmeldenachweis dieses Geräts abgelehnt",
-  "133b5b6c6db541b9": ["T3 Code on ", ["host"], " rejected this device's sign-in proof"],
+  "a6e40a074918cf65": [
+    "CT3 Code auf ",
+    ["host"],
+    " hat den Anmeldenachweis dieses Geräts abgelehnt"
+  ],
   "99764ff16fb386f2": ["Dieses Gerät hat keine Berechtigung für den Zugriff auf ", ["host"]],
-  "51ae508ed80acee6": ["T3 Code on ", ["host"], " did not accept this device"],
-  "0bdc021cb93821d7": ["T3 Code on ", ["host"], " did not answer"],
+  "59908fac3ccd5489": ["CT3 Code auf ", ["host"], " hat dieses Gerät nicht akzeptiert"],
+  "147be5a5623cc6ea": ["CT3 Code auf ", ["host"], " hat nicht geantwortet"],
   "f121312ffb55e385": [
     "Die Sitzung dieses Geräts auf ",
     ["host"],
@@ -23292,17 +23315,17 @@
     ["host"],
     ", der die benötigten Berechtigungen enthält."
   ],
-  "a424fe10a4cfed9d": [
-    "T3 Code on ",
+  "92a00ecc9ca121b8": [
+    "CT3 Code auf ",
     ["host"],
-    " did not accept this device's sign-in. Retry, or sign out of T3 Connect and sign in again."
+    " hat die Anmeldung dieses Geräts nicht akzeptiert. Versuche es erneut oder melde dich bei T3 Connect ab und wieder an."
   ],
   "57b997ea239b01eb": "Die Umgebung hat keine Zugangsdaten für diese Anfrage erhalten.",
   "4e35f20768655e8d": "Die Umgebungssitzung ist abgelaufen.",
   "3db2fe8775c0c11c": "Die Umgebungssitzung wurde widerrufen.",
   "dfed99393c514126": "Diese Umgebungssitzung ist abgelaufen. Lade die Seite neu oder kopple dieses Gerät erneut.",
   "e86e515f1ecc08b7": "Diese Umgebungssitzung wurde widerrufen. Kopple dieses Gerät erneut, um den Zugriff wiederherzustellen.",
-  "fc2ffe5f298d89fa": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen T3 Code.",
+  "778e3a245ed839d2": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende CT3 Code und öffne es erneut.",
   "34bb5bc6948a02bf": [
     "Aktivität für ",
     [
@@ -23491,7 +23514,7 @@
   "1ed563e1ec14a8ef": "Kopple diese Adresse, damit sie ohne T3 Connect weiter funktioniert. Der Host listet dieses Gerät unter „Freigabe & Zugriff“.",
   "621b9cb6cfa5b290": "Direkt koppeln",
   "4d46008614db6682": "Verbinde dich über T3 Connect mit dieser Umgebung, bevor du direkt koppelst.",
-  "19ec7f443ee94399": "Update T3 Code on this environment to pair directly.",
+  "53ac4e8c30e6b36b": "Aktualisiere CT3 Code in dieser Umgebung, um direkt zu koppeln.",
   "392aee0f679754d8": "Du hast dich während der Kopplung von T3 Connect abgemeldet.",
   "7277ba8fdbec9bf4": "direkt gekoppelt",
   "cae9a2562d292fb2": "Wird entfernt, wenn du dich von T3 Connect abmeldest oder das Konto wechselst.",
@@ -23618,8 +23641,8 @@
   "36f90da0385c22bf": ["Verbindung zu ", ["target"], " wird hergestellt…"],
   "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
   "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
-  "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
-  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "e06f6b3751daddcd": [["target"], " ist in CT3 Code nicht online."],
+  "3c561215b9807942": "Starte CT3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "fa895ba7c209a3e5": [
     "Deine Sitzung auf ",
     {
@@ -23710,7 +23733,6 @@
   "155c6cc7ef3649b7": "Could not mark this cloud turn done",
   "cbedf34c11958ac3": "Refresh / Mark done",
   "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
-  "7180065946c9ed5b": "Claude Code cloud turn finished",
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
@@ -23733,7 +23755,6 @@
   "198376818cea3c45": "Refresh / Mark done",
   "89a6cb00425aa550": "Antigravity",
   "c85c142028803b5c": "Move to Antigravity remote",
-  "9c5d0d18f3338f13": "Antigravity remote turn finished",
   "7ccc76ba9fd706b7": "Antigravity remote turn failed",
   "7d720c062e594541": "Antigravity remote disconnected",
   "b442af4d7271cf0f": "Antigravity remote is working on this",

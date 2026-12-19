@@ -2,6 +2,7 @@ import {
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
+  GitRefName,
   MessageId,
   ContextHandoffId,
   ProviderThreadId,
@@ -10,9 +11,11 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadStreamItem,
@@ -985,5 +988,113 @@ describe("compactItemBodies wire projection", () => {
     const clientItem = restoreSubagentBodies(third.event.payload, clientSettled);
     expect(clientItem.result).toBe(clientSettled.result);
     expect(clientItem.resultOmitted).toBe(true);
+  });
+
+  it("strips provider_cloud workspacePreparation from wire runs while keeping worktree preparation", () => {
+    const cloudRun: OrchestrationV2Run = {
+      id: RunId.make("run:cloud-1"),
+      threadId: base.threadId,
+      ordinal: 1,
+      providerInstanceId: ProviderInstanceId.make("codex-cloud"),
+      modelSelection: { instanceId: ProviderInstanceId.make("codex-cloud"), model: "gpt-6.3" },
+      providerThreadId: null,
+      userMessageId: MessageId.make("msg-cloud-1"),
+      rootNodeId: NodeId.make("node:cloud-1"),
+      activeAttemptId: null,
+      status: "completed",
+      queuePosition: null,
+      requestedAt: at,
+      startedAt: at,
+      completedAt: at,
+      checkpointId: null,
+      contextHandoffId: null,
+      workspacePreparation: {
+        type: "provider_cloud",
+        providerDriver: ProviderDriverKind.make("codex-cloud"),
+        branch: GitRefName.make("t3code/cloud/38e1396f"),
+      },
+    };
+    const worktreeRun: OrchestrationV2Run = {
+      ...cloudRun,
+      id: RunId.make("run:worktree-1"),
+      ordinal: 2,
+      workspacePreparation: {
+        type: "worktree",
+        baseRef: GitRefName.make("main"),
+      },
+    };
+
+    const projection = {
+      thread: {
+        id: base.threadId,
+        projectId: ProjectId.make("project-1"),
+        title: "Cloud thread",
+        providerInstanceId: ProviderInstanceId.make("codex-cloud"),
+        modelSelection: { instanceId: ProviderInstanceId.make("codex-cloud"), model: "gpt-6.3" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        pullRequests: [],
+        activeProviderThreadId: null,
+        lineage: {
+          parentThreadId: null,
+          relationshipToParent: null,
+          rootThreadId: base.threadId,
+        },
+        forkedFrom: null,
+        createdAt: at,
+        updatedAt: at,
+        archivedAt: null,
+        settledOverride: null,
+        settledAt: null,
+        unsettledAt: null,
+        snoozedUntil: null,
+        snoozedAt: null,
+        pinnedAt: null,
+        pinOrderKey: null,
+        activeOrderKey: null,
+        activeOrderAt: null,
+        lastVisitedAt: null,
+        opens: { openedAt: 0, score: 0, picks: [] },
+        titleRegeneration: null,
+        titleRenamed: false,
+        deletedAt: null,
+      },
+      runs: [cloudRun, worktreeRun],
+      runAttempts: [],
+      nodes: [],
+      providerSessions: [],
+      providerThreads: [],
+      providerTurns: [],
+      runtimeRequests: [],
+      messages: [],
+      plans: [],
+      turnItems: [],
+      visibleTurnItems: [],
+      checkpointScopes: [],
+      checkpoints: [],
+      contextHandoffs: [],
+      contextTransfers: [],
+      subagents: [],
+    } as unknown as OrchestrationV2ThreadProjection;
+
+    const projected = projectThreadProjectionForWire(projection);
+    expect("workspacePreparation" in (projected.runs[0] ?? {})).toBe(false);
+    expect(projected.runs[1]?.workspacePreparation).toEqual(worktreeRun.workspacePreparation);
+
+    for (const type of ["run.created", "run.updated"] as const) {
+      const projectedEvent = projectDomainEventForWire({
+        id: EventId.make(`event:${type}`),
+        threadId: base.threadId,
+        occurredAt: at,
+        type,
+        payload: cloudRun,
+      });
+      expect(projectedEvent.type).toBe(type);
+      if (projectedEvent.type === type) {
+        expect("workspacePreparation" in projectedEvent.payload).toBe(false);
+      }
+    }
   });
 });

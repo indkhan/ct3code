@@ -125,12 +125,12 @@ const CodexCloudProviderCapabilitiesV2 = {
   context: {
     acceptsSystemContext: false,
     acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: false,
+    acceptsSyntheticUserContext: true,
     canGenerateSummaries: false,
     canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: false,
-    supportsFullThreadHandoff: false,
-    maxRecommendedHandoffChars: null,
+    supportsDeltaHandoff: true,
+    supportsFullThreadHandoff: true,
+    maxRecommendedHandoffChars: 12_000,
   },
   checkpointing: {
     appCanCheckpointFilesystem: false,
@@ -157,6 +157,7 @@ const CodexCloudExecLine = Schema.Struct({
   thread_id: Schema.optionalKey(Schema.String),
   turn_id: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.Struct({ message: Schema.String })),
   item: Schema.optionalKey(
     Schema.Struct({
       id: Schema.optionalKey(Schema.String),
@@ -203,6 +204,11 @@ export function parseCodexCloudExecLine(line: string): CodexCloudExecEvent {
         : { type: "turn.started" };
     case "turn.completed":
       return { type: "turn.completed" };
+    case "turn.failed":
+      return {
+        type: "error",
+        message: decoded.error?.message ?? decoded.message ?? "Codex cloud turn failed.",
+      };
     case "error":
       return decoded.message ? { type: "error", message: decoded.message } : { type: "error" };
     case "item.completed": {
@@ -234,18 +240,19 @@ export function buildCodexCloudExecArgs(input: {
   readonly launchArgs?: string | undefined;
 }): ReadonlyArray<string> {
   const filtered = codexExecLaunchArgs(input.launchArgs);
+  if (input.taskId) {
+    return ["exec", "resume", input.taskId, ...filtered, "--cloud", "--json", "-"];
+  }
   const modelArgs =
     input.model !== undefined && input.model !== null && input.model.trim().length > 0
       ? ["--model", input.model]
       : [];
-  return input.taskId
-    ? ["exec", "resume", input.taskId, ...filtered, "--cloud", "--json", ...modelArgs, "-"]
-    : ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
+  return ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
 }
 
 export function codexCloudOpeningPreamble(branch: string, envStep?: string | null): string {
   return [
-    "T3 Code started this session in Codex cloud.",
+    "CT3 Code started this session in Codex cloud.",
     `Before doing anything else, run: git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`,
     ...(envStep ? [envStep] : []),
     `When you are done, commit your changes and push them to ${branch} on origin.`,
@@ -763,9 +770,9 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           yield* emitProviderCloudState(turnInput, reattachedTaskId, "running");
           yield* emitAssistantItem(
             [
-              `T3 Code restarted. Codex cloud keeps running without it, but its replies can no longer be streamed here, so T3 Code is watching ${branch ?? "origin"} on origin again.`,
+              `CT3 Code restarted. Codex cloud keeps running without it, but its replies can no longer be streamed here, so CT3 Code is watching ${branch ?? "origin"} on origin again.`,
               "",
-              "When the work lands, T3 Code posts the commits and diffstat here and finishes the turn. If nothing is pushed, choose Refresh / Mark done. Open the task in Codex to read its replies.",
+              "When the work lands, CT3 Code posts the commits and diffstat here and finishes the turn. If nothing is pushed, choose Refresh / Mark done. Open the task in Codex to read its replies.",
             ].join("\n"),
             `${providerTurn.id}:reattach:${turn.nextItemOrdinal}`,
           );
@@ -821,7 +828,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             yield* emitAssistantItem(
               summary === null
                 ? "Codex cloud finished this turn without pushing new commits."
-                : `Codex cloud finished this turn.\n\n${formatCloudBranchSummary(summary)}`,
+                : formatCloudBranchSummary(summary),
               `${providerTurn.id}:result:${turn.nextItemOrdinal}`,
             );
           }).pipe(Effect.ignoreCause({ log: true }));
@@ -976,7 +983,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         readThreadSnapshot: Effect.fn("CodexCloudAdapterV2.readThreadSnapshot")(
           function* (snapshotInput) {
             return yield* protocolError(
-              `Codex cloud thread ${snapshotInput.providerThread.id} cannot be read back; its history lives in T3 Code.`,
+              `Codex cloud thread ${snapshotInput.providerThread.id} cannot be read back; its history lives in CT3 Code.`,
             );
           },
         ),

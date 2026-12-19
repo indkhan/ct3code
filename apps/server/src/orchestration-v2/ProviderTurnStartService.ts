@@ -2116,7 +2116,7 @@ export const layer: Layer.Layer<
           missedRuns,
           missedRunIds,
           budget: Effect.gen(function* () {
-            return handoffBudget({
+            const tokenBudget = handoffBudget({
               tokenCap,
               modelContextWindow,
               userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
@@ -2127,6 +2127,10 @@ export const layer: Layer.Layer<
                   ? yield* nativeContextEstimate
                   : 0,
             });
+            const { maxRecommendedHandoffChars } = session.providerSession.capabilities.context;
+            return maxRecommendedHandoffChars === null
+              ? tokenBudget
+              : Math.min(tokenBudget, maxRecommendedHandoffChars);
           }),
         };
       };

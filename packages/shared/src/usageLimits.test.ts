@@ -11,6 +11,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   type LimitAccount,
   collectProviderUsageLimits,
+  providersWithLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectHttpQuotaSources,
@@ -52,6 +53,24 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
     ...overrides,
   };
 }
+
+it("reports a shared cloud account once and routes cloud limit requests to its parent", () => {
+  const local = provider({
+    usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] },
+  });
+  const cloud = provider({
+    ...local,
+    instanceId: ProviderInstanceId.make("codex-cloud"),
+    driver: ProviderDriverKind.make("codex-cloud"),
+    parentDriver: local.driver,
+    executionLocation: "provider-cloud",
+  });
+  const providers = [cloud, local];
+  expect(providersWithLimits(providers)).toEqual([local]);
+  const report = collectProviderUsageLimits(local.instanceId, providers, [], now);
+  expect(report).not.toBeNull();
+  expect(collectProviderUsageLimits(cloud.instanceId, providers, [], now)).toEqual(report);
+});
 
 describe("new thread model fallback", () => {
   const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };

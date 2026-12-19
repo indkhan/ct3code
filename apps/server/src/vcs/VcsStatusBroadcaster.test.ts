@@ -120,6 +120,7 @@ function makeTestWorkflowService(
     createRef: () => unimplemented("createRef"),
     switchRef: () => unimplemented("switchRef"),
     renameBranch: () => unimplemented("renameBranch"),
+    pushRef: () => unimplemented("pushRef"),
     ...overrides,
   });
 }

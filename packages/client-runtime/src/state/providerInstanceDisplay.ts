@@ -12,6 +12,17 @@ export function providerLogoDriver<T extends string>(driver: T): T | string {
   return PROVIDER_CLOUD_PARENT_DRIVERS[driver] ?? driver;
 }
 
+const PROVIDER_CLOUD_LABELS: Readonly<Record<string, string>> = {
+  "codex-cloud": "Codex cloud",
+  "claude-cloud": "Claude Code cloud",
+  "antigravity-cloud": "Antigravity remote",
+};
+
+/** Where a provider-cloud driver runs, as its picker names it; null for a local driver. */
+export function providerCloudLabel(driver: string | undefined): string | null {
+  return driver === undefined ? null : (PROVIDER_CLOUD_LABELS[driver] ?? null);
+}
+
 function humanizeSlug(slug: string): string {
   return slug
     .replace(/([a-z])([A-Z])/g, "$1 $2")

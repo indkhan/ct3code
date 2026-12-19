@@ -14,6 +14,7 @@ import {
   isProviderDriverKind,
   ProviderDriverKind,
   ProviderInstanceId,
+  resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   ResponseStreamingMode,
   ServerSettings,
@@ -179,6 +180,76 @@ export interface SettingsClient {
   readonly httpUsageLimitSources?: boolean;
 }
 
+const PROVIDER_CLOUD_COMPAT_INSTANCES: ReadonlyArray<
+  readonly [
+    cloudId: ProviderInstanceId,
+    cloudDriver: ProviderDriverKind,
+    parentId: ProviderInstanceId,
+  ]
+> = [
+  [
+    ProviderInstanceId.make("codex-cloud"),
+    ProviderDriverKind.make("codex-cloud"),
+    ProviderInstanceId.make("codex"),
+  ],
+  [
+    ProviderInstanceId.make("claude-cloud"),
+    ProviderDriverKind.make("claude-cloud"),
+    ProviderInstanceId.make("claudeAgent"),
+  ],
+  [
+    ProviderInstanceId.make("antigravity-cloud"),
+    ProviderDriverKind.make("antigravity-cloud"),
+    ProviderInstanceId.make("antigravity"),
+  ],
+];
+
+// Upstream mobile/web clients do not inherit cloud-driver enabled state from the parent
+// driver, so materialize enabled cloud entries on the wire to avoid "Model unavailable".
+function withProviderCloudInstancesForClient(settings: ServerSettings): ServerSettings {
+  let extraProviderInstances: Record<ProviderInstanceId, ProviderInstanceConfig> | undefined;
+  for (const [cloudId, cloudDriver] of PROVIDER_CLOUD_COMPAT_INSTANCES) {
+    if (Object.hasOwn(settings.providerInstances, cloudId)) continue;
+    if (!resolveProjectProviderInstanceEnabled(settings, null, cloudId)) continue;
+    extraProviderInstances ??= { ...settings.providerInstances };
+    extraProviderInstances[cloudId] = { driver: cloudDriver, enabled: true };
+  }
+
+  let nextProjectOverrides: Record<ProjectId, ProjectSettingsOverrides> | undefined;
+  for (const [projectId, projectOverride] of Object.entries(settings.projectSettingsOverrides)) {
+    const projectInstances = projectOverride.providerInstances;
+    if (projectInstances === undefined) continue;
+    let extraProjectInstances:
+      | Record<ProviderInstanceId, { readonly enabled?: boolean }>
+      | undefined;
+    for (const [cloudId, , parentId] of PROVIDER_CLOUD_COMPAT_INSTANCES) {
+      if (Object.hasOwn(projectInstances, cloudId)) continue;
+      const parentEnabled = projectInstances[parentId]?.enabled;
+      if (parentEnabled === undefined) continue;
+      extraProjectInstances ??= { ...projectInstances };
+      extraProjectInstances[cloudId] = { enabled: parentEnabled };
+    }
+    if (extraProjectInstances !== undefined) {
+      nextProjectOverrides ??= { ...settings.projectSettingsOverrides };
+      nextProjectOverrides[ProjectId.make(projectId)] = {
+        ...projectOverride,
+        providerInstances: extraProjectInstances,
+      };
+    }
+  }
+
+  if (extraProviderInstances === undefined && nextProjectOverrides === undefined) {
+    return settings;
+  }
+  return {
+    ...settings,
+    ...(extraProviderInstances === undefined ? {} : { providerInstances: extraProviderInstances }),
+    ...(nextProjectOverrides === undefined
+      ? {}
+      : { projectSettingsOverrides: nextProjectOverrides }),
+  };
+}
+
 export function redactServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
@@ -194,19 +265,21 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
-  return redactMcpServerSecrets({
-    ...shaped,
-    observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
-    secretProviders: withoutUnknownSecretProviderConfigs(shaped),
-    // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
-    usageLimitSources: client.httpUsageLimitSources
-      ? shaped.usageLimitSources
-      : Object.fromEntries(
-          Object.entries(shaped.usageLimitSources).filter(
-            ([, source]) => source.kind === "cliproxy",
+  return withProviderCloudInstancesForClient(
+    redactMcpServerSecrets({
+      ...shaped,
+      observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
+      secretProviders: withoutUnknownSecretProviderConfigs(shaped),
+      // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
+      usageLimitSources: client.httpUsageLimitSources
+        ? shaped.usageLimitSources
+        : Object.fromEntries(
+            Object.entries(shaped.usageLimitSources).filter(
+              ([, source]) => source.kind === "cliproxy",
+            ),
           ),
-        ),
-  });
+    }),
+  );
 }
 
 const mapObservabilityUrls = (

@@ -5,6 +5,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { claudeCloudSessionUrl } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -42,6 +43,7 @@ export function ProviderCloudNotice(props: {
     return null;
   }
   const isAntigravityCloud = providerCloud.providerDriver === "antigravity-cloud";
+  const sessionUrl = isAntigravityCloud ? null : claudeCloudSessionUrl(providerCloud.taskId);
   const active = providerCloud.status === "starting" || providerCloud.status === "running";
   const title = isAntigravityCloud
     ? providerCloud.status === "completed"
@@ -60,8 +62,8 @@ export function ProviderCloudNotice(props: {
           : gt`Claude Code cloud is working on this`;
   const description = active
     ? isAntigravityCloud
-      ? gt`Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`
-      : gt`Live progress is on claude.ai. T3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`
+      ? gt`Live progress is in the terminal panel. When it returns to its prompt, CT3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`
+      : gt`Live progress is on claude.ai. CT3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`
     : gt`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`;
   const envFiles =
     providerCloud.envFilesDelivered !== undefined && providerCloud.envFilesDelivered.length > 0
@@ -105,15 +107,12 @@ export function ProviderCloudNotice(props: {
               size="compact"
               onPress={props.onOpenLiveTerminal}
             />
-          ) : !isAntigravityCloud && providerCloud.remoteUrl !== null ? (
+          ) : sessionUrl !== null ? (
             <Button
               label={gt`Open on claude.ai`}
               tone="secondary"
               size="compact"
-              onPress={() => {
-                if (providerCloud.remoteUrl !== null)
-                  void tryOpenExternalUrl(providerCloud.remoteUrl);
-              }}
+              onPress={() => void tryOpenExternalUrl(sessionUrl)}
             />
           ) : null}
           {active ? (

@@ -23,10 +23,10 @@
   "ece7c59acc26a52f": "델타 처리 중",
   "72ff7998c0bc5796": "파일 체크아웃 중",
   "f999afca00c8768e": "멈춤",
-  "1c0b60942485e277": [["organization"], " manages T3 Code updates."],
-  "3790963245580be2": [
+  "a632ce5e6f3c2bfe": [["organization"], "에서 CT3 Code 업데이트를 관리합니다."],
+  "13d83e26b7d033a3": [
     ["organization"],
-    " manages T3 Code updates. Only stable releases can be installed."
+    "에서 CT3 Code 업데이트를 관리합니다. 안정 버전만 설치할 수 있습니다."
   ],
   "78f24f0bffc911e5": [["organization"], "에서 스레드를 감독 모드로 제한합니다."],
   "3d01047596ba4f86": [["organization"], "에서 스레드를 편집 자동 수락 모드로 제한합니다."],
@@ -49,11 +49,11 @@
     "의 정책상 프로젝트의 워크트리 레이아웃 명령을 사용할 수 없습니다."
   ],
   "b13dfb8a465528df": [
-    "Prepare context while the agent works with ",
+    "에이전트가 ",
     ["providers"],
-    ". For ",
+    " 사용 중에 컨텍스트를 준비합니다. ",
     ["openCode"],
-    ", changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+    "에서는 다음에 CT3 Code가 서버를 시작할 때 변경 사항이 적용됩니다. Codex 테스트에서 대기 시간이 7~8초에서 약 20ms으로 줄었습니다. Codex는 원격 압축 v2가 필요하며 다음 턴에 변경 사항을 적용합니다."
   ],
   "5d32a2f2dc3fa825": "기본값 사용",
   "9166fb07e13f1ba7": "돌아왔을 때",
@@ -62,7 +62,7 @@
   "173fdc5b4643db9d": "이 머신에 설치되어 있지 않습니다.",
   "844111bf06abda7b": "쿠키를 읽으려면 키체인 액세스 권한이 필요합니다.",
   "5200d1e06ba2b6af": "키체인에 암호화 키가 없습니다. 해당 브라우저에 한 번 로그인한 후 다시 시도하세요.",
-  "5ca851d41763ed6e": "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
+  "d25a0cbfde2c37f1": "시스템 설정 → 개인정보 보호 및 보안에서 CT3 Code에 전체 디스크 접근 권한을 준 후 다시 시도하세요.",
   "0014fd338f658c7e": "쿠키 데이터베이스를 읽을 수 있도록 먼저 브라우저를 종료하세요.",
   "a9c9b92f663fa340": "이 플랫폼에서는 이 브라우저에서 가져올 수 없습니다.",
   "d8429a8868b599d8": "시스템 키링에 액세스할 수 없습니다. 데스크톱 키링이 실행 중이고 잠금 해제되어 있는지 확인한 후 다시 시도하세요.",
@@ -2406,23 +2406,23 @@
     ["host"],
     "에 연결하려면 앱을 업데이트하거나 호환되는 릴리스를 사용하세요."
   ],
-  "c74f5d4944999841": [
-    "This client requires a newer server. Update T3 Code on ",
+  "79845ef31a55f1af": [
+    "이 클라이언트에는 더 최신 서버가 필요합니다. 연결하려면 ",
     ["host"],
-    " to connect."
+    "의 CT3 Code를 업데이트하세요."
   ],
   "061db4286660c980": "이 기기는 오프라인입니다",
   "7ada273df5553bca": "이 기기에서 아직 T3 Connect 로그인을 불러오는 중입니다",
   "bc1e9f13486ec3a5": [["host"], "에서 이 기기의 승인을 기다리는 중입니다"],
-  "48914c27b7c236c1": [["host"], " runs an older T3 Code"],
+  "dba49597f36644be": [["host"], "에서 이전 버전의 CT3 Code를 실행 중입니다"],
   "1264a8595d7f54c0": "이 기기의 시계가 맞지 않습니다",
   "7f1fbbeca06af652": [["host"], "이(가) T3 Connect 계정에 연결되어 있지 않습니다"],
   "a74cb03733de05dd": "T3 Connect에서 오류를 반환했습니다",
   "9cb566bb725d2984": [["host"], "의 터널을 아직 설정하는 중입니다"],
   "57dea97fc7fb406f": [["host"], "에서 T3 Connect가 켜져 있지 않습니다"],
   "ec84381209552a7a": [["host"], "의 터널이 오프라인입니다"],
-  "ff7dd3aab2eb7853": ["Tunnel works, but T3 Code on ", ["host"], " did not answer"],
-  "d5e292bd317ce0f5": ["T3 Code on ", ["host"], " sent an unexpected answer"],
+  "7f38ef6d148198dd": ["터널은 작동하지만 ", ["host"], "의 CT3 Code가 응답하지 않았습니다"],
+  "4adbc9441523acfb": [["host"], "의 CT3 Code가 예상치 못한 응답을 보냈습니다"],
   "1eaee247ae41504e": [["host"], "의 터널 주소를 확인할 수 없습니다"],
   "e10f24b8aaffb6cc": [["host"], "의 터널에 대한 보안 연결에 실패했습니다"],
   "89afd6fd3f7e1da0": [["host"], "의 터널이 연결을 거부했습니다"],
@@ -2436,9 +2436,9 @@
     ["host"],
     "에서 설정 > 공유 및 액세스를 확인하거나 `t3 connect status`를 실행하세요."
   ],
-  "b3fb340aca1c3cf1": "Connect this device to the internet. T3 Code reconnects on its own.",
-  "6c121f1343c70355": "Wait a moment. T3 Code retries on its own.",
-  "50aa3d832d08ed63": "If it keeps waiting, reload or restart T3 Code on this device.",
+  "47e18cb62f293f58": "이 기기를 인터넷에 연결하세요. CT3 Code가 자동으로 다시 연결합니다.",
+  "6961a84f7e97c8a9": "잠시 기다리세요. CT3 Code가 자동으로 다시 시도합니다.",
+  "d43d3e0a0e732deb": "계속 대기 중이면 이 기기에서 CT3 Code를 새로 고치거나 다시 시작하세요.",
   "d8acbd125d2486c5": [
     ["host"],
     "에 이미 연결된 기기에서 설정 > 공유 및 액세스를 열고 ",
@@ -2456,7 +2456,7 @@
     ["code"],
     "`를 실행하세요."
   ],
-  "2cdb53a074eaf3e2": ["Update T3 Code on ", ["host"], "."],
+  "ff0ae372584248bd": [["host"], "의 CT3 Code를 업데이트하세요."],
   "1bac9f2b328d0f1a": [
     "이 기기와 ",
     ["host"],
@@ -2464,17 +2464,17 @@
   ],
   "959db46811a67482": "이 기기가 호스트와 같은 T3 Connect 계정에 로그인되어 있는지 확인하세요.",
   "08623649139481e8": [["host"], "에서 설정 > 공유 및 액세스를 열고 T3 Connect를 켜세요."],
-  "5aa542d96a0586e4": "Wait a minute. T3 Code retries on its own.",
-  "da20a85d67fc4a71": "Wait a few minutes. T3 Code retries on its own.",
+  "dd55fb9248de1403": "1분 정도 기다리세요. CT3 Code가 자동으로 다시 시도합니다.",
+  "7db7037d52732772": "몇 분 기다리세요. CT3 Code가 자동으로 다시 시도합니다.",
   "e3f82d69d5f4af68": "계속 실패하면 진단 정보를 복사하여 보고하세요.",
-  "22c061bbf746d551": ["Make sure ", ["host"], " is awake and T3 Code is running on it."],
+  "fb8a172e16d61a25": [["host"], "이(가) 깨어 있고 CT3 Code가 실행 중인지 확인하세요."],
   "39eb7a38b5f05efa": [
     ["host"],
     "의 VPN 또는 Tailscale 출구 노드가 터널(포트 7844)을 차단할 수 있습니다. 끄거나 터널을 허용하세요."
   ],
-  "3819e28f9f4791d8": ["Open or restart T3 Code on ", ["host"], "."],
+  "c20ad31501cc9e42": [["host"], "에서 CT3 Code를 열거나 다시 시작하세요."],
   "9bf7e48e6694d2cf": [["host"], "이(가) 깨어 있고 온라인인지 확인하세요."],
-  "66be29976146fa46": "Restart T3 Code on this device.",
+  "c4ef1ffef90cae76": "이 기기에서 CT3 Code를 다시 시작하세요.",
   "a06bdd94d9a766d7": ["계속 실패하면 이 기기에서 ", ["host"], "을(를) 제거한 후 다시 추가하세요."],
   "a300aff809415eee": "T3 Connect에서 로그아웃한 후 다시 로그인하세요.",
   "e074b845dd506894": "이 기기의 인터넷 연결을 확인하세요.",
@@ -2488,11 +2488,11 @@
     ["host"],
     "의 새 페어링 링크로 다시 페어링하세요."
   ],
-  "af6e26f55b8534f4": ["Make sure T3 Code is running on ", ["host"], "."],
+  "305c13e4c5797be2": [["host"], "에서 CT3 Code가 실행 중인지 확인하세요."],
   "908211dc25baaa25": "다시 시도하세요. 계속 실패하면 진단 정보를 복사하세요.",
   "d794ec1b0592d85a": "이 기기",
   "febd60fc49e52e52": [["host"], " 터널"],
-  "77cf0dd437e97fc8": ["T3 Code on ", ["host"]],
+  "f6ca40be40361f86": [["host"], "의 CT3 Code"],
   "19525502f7f9d83d": "원인",
   "142615b813f083e3": "HTTP 상태",
   "5097e97ca9105f0b": "시도 횟수",
@@ -2506,12 +2506,12 @@
   "1a0b465bc6ae14a6": [["host"], "이(가) 저장된 경로 중 어디에서도 응답하지 않았습니다."],
   "f5ab5f07f6647836": ["연결 프로필 ", ["connectionId"], "을(를) 사용할 수 없습니다."],
   "1b71a62f4551088c": ["연결 자격 증명 ", ["connectionId"], "을(를) 사용할 수 없습니다."],
-  "14c3786a3f156c23": [
-    "This address now runs a different T3 Code install (",
-    ["actual"],
-    ", not ",
+  "24e1a741d41222ae": [
+    "이 주소에서 이제 다른 CT3 Code 설치가 실행 중입니다(",
     ["expected"],
-    "). Remove this connection and add it again."
+    "이(가) 아닌 ",
+    ["actual"],
+    "). 이 연결을 삭제한 후 다시 추가하세요."
   ],
   "6a7eefcdebd51956": "환경 자격 증명이 올바르지 않습니다.",
   "0a923bdf389555ac": "환경 자격 증명에 필요한 액세스 권한이 없습니다.",
@@ -2527,7 +2527,7 @@
     ["load"],
     ")."
   ],
-  "c8b5aa11f271a13f": ["T3 Code on ", ["host"], " was too busy to answer."],
+  "c83bfa05bc53867c": [["host"], "의 CT3 Code가 너무 바빠서 응답하지 못했습니다."],
   "8abbb805af80b2a5": "페어링 정보가 올바르지 않습니다.",
   "f0d1a3ad1f6a872f": [
     "이 주소는 다른 머신인 ",
@@ -2537,8 +2537,8 @@
   "9e0bfb0117e752dd": "환경 URL이 올바르지 않습니다.",
   "78b74c9039fcde9a": "저장된 bearer 환경만 편집할 수 있습니다.",
   "3aebd53b885b54da": "저장된 bearer 자격 증명을 사용할 수 없습니다.",
-  "b621c5f18bf15dbe": ["Update T3 Code on ", ["host"], " manually; it cannot update itself."],
-  "eb5348123c451d7e": [["host"], " did not come back on a compatible T3 Code version."],
+  "5a5aa4469c32d3de": [["host"], "의 CT3 Code는 스스로 업데이트할 수 없으니 직접 업데이트하세요."],
+  "c456d138fdc20af4": [["host"], "이(가) 호환되는 CT3 Code 버전으로 돌아오지 않았습니다."],
   "967e098b5f1cd486": "사용 가능",
   "7ca97056e5a14fad": "오프라인",
   "e5178e2feb17b236": "연결하는 중...",
@@ -2664,7 +2664,7 @@
   "95690dfe04bff138": ["릴레이에서 내부 오류가 발생했습니다(", ["reason"], ")."],
   "451052f59781a678": "릴레이가 요청을 완료하기 전에 시간이 초과되었습니다(HTTP 504). 몇 분 후 다시 시도하세요. 계속 실패하면 보고할 때 추적 ID를 복사하세요.",
   "cd1b7f7fe4209f60": ["릴레이가 예상치 못한 HTTP ", ["status"], "을(를) 반환했습니다."],
-  "9aaa21da01497d8d": "Offline for a while, so its T3 Connect tunnel was removed. Start T3 Code on that computer and update it to the latest version to reconnect.",
+  "6d6b5965f5653e2c": "한동안 오프라인이어서 T3 Connect 터널이 제거되었습니다. 해당 컴퓨터에서 CT3 Code를 시작하고 최신 버전으로 업데이트하면 다시 연결됩니다.",
   "2047a3b7ca77f365": "릴레이 DPoP 증명 키를 불러올 수 없습니다.",
   "9516251633488486": "릴레이 DPoP 액세스 토큰 교환 시간이 초과되었습니다.",
   "1860144bdea16f13": "릴레이 환경 목록 조회 시간이 초과되었습니다.",
@@ -3050,8 +3050,8 @@
   "94e485621988ab44": ["경로: ", ["path"]],
   "ff56417bdb195448": ["환경: ", ["environment"]],
   "d4c2ae84e841347e": ["그룹화된 프로젝트 항목 ", ["count"], "개를 제거합니다."],
-  "883dcb0264d65bf1": "Those threads and any archived threads are deleted from T3 Code. Provider sessions are kept.",
-  "f8991a490732b907": "Any archived threads are deleted from T3 Code. Provider sessions are kept.",
+  "f95132840230cf7e": "해당 스레드와 보관된 스레드는 CT3 Code에서 삭제됩니다. 제공자 세션은 유지됩니다.",
+  "b85ba4edbe4fcae0": "보관된 스레드는 CT3 Code에서 삭제됩니다. 제공자 세션은 유지됩니다.",
   "bebcd316dae945d9": "디스크의 파일이 아닌 프로젝트 항목만 제거합니다.",
   "35dbd4fa0d95b57e": "이 그룹화된 프로젝트의 다른 항목은 영향을 받지 않습니다.",
   "0e54bead1984a4c7": "이 작업은 되돌릴 수 없습니다.",
@@ -3116,7 +3116,7 @@
     "(으)로 전환을 다시 시도하세요."
   ],
   "bea831d808c58a30": "서버 업데이트에 실패했습니다:",
-  "806f44c2bf6a1aa6": "T3 Code tools",
+  "806f44c2bf6a1aa6": "CT3 Code 도구",
   "4794fd5ae2302a97": ["항상 허용 ", ["count"], "개"],
   "7d58eea9b7b3617b": "환경 데이터를 동기화할 수 없습니다.",
   "1f18ce565b54190e": [
@@ -3303,7 +3303,7 @@
   "86fd5e56fce46f08": "설정된 훅",
   "983f531acc51c3c2": "왜 이 질문을 받나요?",
   "2f74dfe54d8347e3": "전체 액세스는 승인을 건너뛰지만, 에이전트 자체 설정의 ask 규칙이 이 작업과 일치하므로 계속 확인을 요청합니다. 이 메시지를 멈추려면 해당 규칙을 제거하거나 범위를 좁히세요.",
-  "ec72bcb7a2beb08b": "Full access skips approvals, but the agent still stops for a few safety checks of its own that no setting can skip, such as a delete whose path it can't verify. T3 Code can't turn these off, so check the request and approve it if it's what you expect.",
+  "3faf7ca097c1f262": "전체 액세스는 승인을 건너뛰지만, 에이전트는 경로를 확인할 수 없는 삭제처럼 어떤 설정으로도 건너뛸 수 없는 자체 안전 검사에서는 여전히 멈춥니다. CT3 Code는 이를 끌 수 없으므로 요청을 확인하고 예상한 내용이면 승인하세요.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5337,11 +5337,11 @@
   "b6696b946a92478c": [["name"], "(설정, 정리 시)"],
   "28876a1af0f91aaf": [["name"], "(설정)"],
   "88cabe9d3d76aa3c": [["name"], "(정리 시)"],
-  "1d532ae8b2574e59": ["이 프롬프트는 ", ["maxLength"], "자를 넘어 T3 Code에서 열지 않았습니다."],
-  "6c259b0d84925fb1": "이 프롬프트에는 숨겨진 문자만 있어 악성일 수 있습니다. T3 Code에서 열지 않았습니다.",
-  "5ce2e1997e265e92": "이 링크는 T3 Code가 읽을 수 없는 풀 리퀘스트를 가리킵니다.",
+  "52001e1caf475e55": ["이 프롬프트는 ", ["maxLength"], "자를 넘어 CT3 Code에서 열지 않았습니다."],
+  "a7831fc0bb4c6d99": "이 프롬프트에는 숨겨진 문자만 있어 악성일 수 있습니다. CT3 Code에서 열지 않았습니다.",
+  "efd9b782c35d0656": "이 링크는 CT3 Code가 읽을 수 없는 풀 리퀘스트를 가리킵니다.",
   "7e2a2a42f64ae9aa": "이 링크에는 프롬프트가 없습니다.",
-  "a1c2c8fb58478ef7": "이 링크는 T3 Code가 읽을 수 없는 저장소를 가리킵니다.",
+  "d1329f0e95061f78": "이 링크는 CT3 Code가 읽을 수 없는 저장소를 가리킵니다.",
   "f6dd82054d2c8b75": [
     "녹음을 멈추면 ",
     ["environment"],
@@ -5668,7 +5668,7 @@
   "ae6f351d081f2eb1": "톱니바퀴",
   "4a01165f8b389d92": "데이터베이스",
   "14c2106d90e10d76": "클라우드",
-  "dc2a6d999d0f1c18": "Cloud",
+  "dc2a6d999d0f1c18": "클라우드",
   "769c2786d2c76870": "Runs in the provider cloud",
   "8660908b4c4be271": "패키지",
   "3bd49cfd79716c62": "책",
@@ -10555,6 +10555,8 @@
   "576dfa37e05731fb": "포크 열기",
   "1e18736c5a0b0c8f": [["environment"], "에서"],
   "173bb3a942561a0e": "새 세션",
+  "6964456814d98418": ["이동함: ", ["cloud"]],
+  "5598975cf50f098d": ["되가져옴: ", ["cloud"]],
   "e068ab7312d3a55a": "컨텍스트 인계 대기 중",
   "50f167ba2a9765f4": "컨텍스트 인계",
   "37c5c772522019f5": [
@@ -10718,6 +10720,7 @@
   "f3e628efe079a3fc": [["organization"], "에서 스레드를 ", ["mode"], " 모드로 제한합니다."],
   "d7cb45af5c78b157": "로컬 체크아웃 또는 워크트리",
   "4a5b2fa42b4f00e5": "브랜치 및 풀 리퀘스트",
+  "b905961b591dc662": "클라우드로 이동 및 되가져오기",
   "aa3c0b142e86e0b7": "변경 사항",
   "89b47ad6c14843e3": "서버",
   "bc3eb65b3b8e1dd9": "계보",
@@ -11019,7 +11022,7 @@
   "491887c4084c9d9a": "서버 연결을 끊을 수 없습니다",
   "edf6969e56e3b571": "연결을 끊지 못했습니다.",
   "bc57fdef2cf44507": [["environment"], " 서버"],
-  "b83f5703f97a76a1": "서버",
+  "da36e85bcb7628ec": "서버",
   "d64269d2c1506700": "이 서버의 스레드를 숨깁니다. 환경에서 다시 켤 수 있습니다.",
   "b06850d51cab5711": [["environment"], "에서 이 기기의 승인을 기다리는 중입니다"],
   "a6528cf818473317": [["environment"], "에 다시 연결하는 중입니다"],
@@ -20088,8 +20091,8 @@
   "6c454ad3dfb0f8f3": "사고",
   "3b240ec4e6df5717": "끔",
   "a520461deea14bce": "최소",
-  "9c53bd6985434b6b": "Build",
-  "6ed51e90d2c55baf": "Plan",
+  "9c53bd6985434b6b": "빌드",
+  "6ed51e90d2c55baf": "계획",
   "9e38d44d094d1f21": ["옵션 ", ["position"], "에 ID가 필요합니다."],
   "83a7ec0c25191300": ["옵션 ", ["position"], ": ID \"", ["id"], "\"가 두 번 사용되었습니다."],
   "be47f6895a3c32ec": ["옵션 ", ["position"], "에 레이블이 필요합니다."],
@@ -20509,16 +20512,17 @@
   "cc68f10e6c5a1150": "시스템이 메모리를 확보하는 동안 에이전트가 계속 기다리므로 응답하지 않을 수 있습니다. 가장 큰 에이전트를 중지하면 나머지에 도움이 됩니다.",
   "86bfd4007360f1b2": "디스크가 가득 차면 에이전트가 실패합니다. 더 이상 필요 없는 워크트리를 삭제하세요.",
   "54088d2b7b56b87b": [
+    "CT3 Code가 데이터와 워크트리를 보관하는 곳에 ",
     ["free"],
-    " left where T3 Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
+    " 남았습니다. 가득 차면 에이전트가 실패합니다. 더 이상 필요 없는 워크트리를 삭제하세요."
   ],
   "a2ef71d438eccb33": "일부 작업이 CPU를 사용할 수 있을 때까지 기다리고 있습니다.",
   "17fa2f20e4ca5c3f": "일부 작업이 디스크 읽기 또는 쓰기가 끝날 때까지 기다리고 있습니다.",
-  "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
-  "0720c6a62e83b5b4": [
-    "Local agents and their tools use about ",
+  "83f2d0c369df57a0": "macOS는 로컬 에이전트와 도구의 메모리 사용량을 CT3 Code의 총 사용량에 포함할 수 있습니다.",
+  "e82653890200e547": [
+    "로컬 에이전트와 도구가 약 ",
     ["usage"],
-    ". macOS can include this in T3 Code’s memory total."
+    "의 메모리를 사용합니다. macOS는 이를 CT3 Code의 총 사용량에 포함할 수 있습니다."
   ],
   "3bcac46e6636e88c": [["count"], "코어"],
   "c49a17fe2c9e1346": "알림 닫기",
@@ -21998,12 +22002,12 @@
   "b71568956ab7ff02": [["label"], " 고정"],
   "4b3c32488aeb6888": ["이 기기의 ", ["host"], " 세션이 만료되었습니다"],
   "4f999b756625e3c9": ["이 기기의 ", ["host"], " 액세스 권한이 취소되었습니다"],
-  "2c0262f6931c8c4d": ["T3 Code on ", ["host"], " did not receive this device's sign-in"],
+  "80bb9ca894bf0768": [["host"], "의 CT3 Code가 이 기기의 로그인 정보를 받지 못했습니다"],
   "96b19540d3b0d48b": "T3 Connect가 이 기기의 로그인 증명을 거부했습니다",
-  "133b5b6c6db541b9": ["T3 Code on ", ["host"], " rejected this device's sign-in proof"],
+  "a6e40a074918cf65": [["host"], "의 CT3 Code가 이 기기의 로그인 증명을 거부했습니다"],
   "99764ff16fb386f2": ["이 기기에는 ", ["host"], "에 액세스할 권한이 없습니다"],
-  "51ae508ed80acee6": ["T3 Code on ", ["host"], " did not accept this device"],
-  "0bdc021cb93821d7": ["T3 Code on ", ["host"], " did not answer"],
+  "59908fac3ccd5489": [["host"], "의 CT3 Code가 이 기기를 수락하지 않았습니다"],
+  "147be5a5623cc6ea": [["host"], "의 CT3 Code가 응답하지 않았습니다"],
   "f121312ffb55e385": [
     "이 기기의 ",
     ["host"],
@@ -22054,17 +22058,16 @@
     ["host"],
     "의 페어링 링크로 다시 페어링하세요."
   ],
-  "a424fe10a4cfed9d": [
-    "T3 Code on ",
+  "92a00ecc9ca121b8": [
     ["host"],
-    " did not accept this device's sign-in. Retry, or sign out of T3 Connect and sign in again."
+    "의 CT3 Code가 이 기기의 로그인을 수락하지 않았습니다. 다시 시도하거나 T3 Connect에서 로그아웃한 후 다시 로그인하세요."
   ],
   "57b997ea239b01eb": "환경이 이 요청에 대한 자격 증명을 받지 못했습니다.",
   "4e35f20768655e8d": "환경 세션이 만료되었습니다.",
   "3db2fe8775c0c11c": "환경 세션이 취소되었습니다.",
   "dfed99393c514126": "이 환경 세션이 만료되었습니다. 페이지를 새로 고치거나 이 기기를 다시 페어링하세요.",
   "e86e515f1ecc08b7": "이 환경 세션이 취소되었습니다. 액세스를 복원하려면 이 기기를 다시 페어링하세요.",
-  "fc2ffe5f298d89fa": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen T3 Code.",
+  "778e3a245ed839d2": "이 환경 세션은 더 이상 유효하지 않습니다(invalid_credential). 페이지를 새로 고치거나 CT3 Code를 종료했다가 다시 여세요.",
   "34bb5bc6948a02bf": [
     [
       "term",
@@ -22236,7 +22239,7 @@
   "1ed563e1ec14a8ef": "이 주소를 페어링하면 T3 Connect 없이도 계속 작동합니다. 호스트의 공유 및 액세스에 이 기기가 표시됩니다.",
   "621b9cb6cfa5b290": "직접 페어링",
   "4d46008614db6682": "직접 페어링하기 전에 T3 Connect로 이 환경에 연결하세요.",
-  "19ec7f443ee94399": "Update T3 Code on this environment to pair directly.",
+  "53ac4e8c30e6b36b": "직접 페어링하려면 이 환경의 CT3 Code를 업데이트하세요.",
   "392aee0f679754d8": "페어링 중에 T3 Connect에서 로그아웃했습니다.",
   "7277ba8fdbec9bf4": "직접 페어링됨",
   "cae9a2562d292fb2": "T3 Connect에서 로그아웃하거나 계정을 전환하면 제거됩니다.",
@@ -22356,8 +22359,8 @@
   "36f90da0385c22bf": [["target"], "에 연결 중…"],
   "a225a064cdcfc41a": [["target"], "에서 아직 이 기기를 승인하지 않았습니다."],
   "9a0dec0467a9d35e": [["target"], "에 연결할 수 없습니다."],
-  "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
-  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "e06f6b3751daddcd": [["target"], "이(가) CT3 Code에서 온라인 상태가 아닙니다."],
+  "3c561215b9807942": "해당 기기에서 CT3 Code를 시작한 뒤 다시 연결하면 페어링 코드 없이 연결할 수 있습니다.",
   "fa895ba7c209a3e5": [
     {
       "i": 1,
@@ -22447,7 +22450,6 @@
   "155c6cc7ef3649b7": "Could not mark this cloud turn done",
   "cbedf34c11958ac3": "Refresh / Mark done",
   "5f1be0c288b39bbd": ["Env files sent: ", ["files"], "."],
-  "7180065946c9ed5b": "Claude Code cloud turn finished",
   "2712789bc89f7849": "Claude Code cloud turn failed",
   "b1e8feb87ea09811": "Claude Code cloud disconnected",
   "9daf139148fc86ab": "Claude Code cloud is working on this",
@@ -22470,7 +22472,6 @@
   "198376818cea3c45": "Refresh / Mark done",
   "89a6cb00425aa550": "Antigravity",
   "c85c142028803b5c": "Move to Antigravity remote",
-  "9c5d0d18f3338f13": "Antigravity remote turn finished",
   "7ccc76ba9fd706b7": "Antigravity remote turn failed",
   "7d720c062e594541": "Antigravity remote disconnected",
   "b442af4d7271cf0f": "Antigravity remote is working on this",

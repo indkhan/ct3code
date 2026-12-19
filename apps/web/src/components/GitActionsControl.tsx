@@ -170,6 +170,7 @@ export interface GitActionsBranchFollower {
 interface GitActionsViewProps {
   compact?: boolean;
   showActions?: boolean;
+  showCloud?: boolean;
   showChanges?: boolean;
   onOpenChanges?: () => void;
   workspaceMutationId?: string | null;
@@ -1026,6 +1027,7 @@ function CheckoutGitActionsControl({
   changesBaseRef = null,
   compact = false,
   showActions = true,
+  showCloud = showActions,
   showChanges = true,
   onOpenChanges,
   workspaceMutationId = null,
@@ -2076,7 +2078,7 @@ function CheckoutGitActionsControl({
         </Tooltip>
       ) : null}
 
-      {showActions && owner?.threadId !== undefined ? cloudRows : null}
+      {showCloud && owner?.threadId !== undefined ? cloudRows : null}
 
       <Dialog
         open={isCommitDialogOpen}

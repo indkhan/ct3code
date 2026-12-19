@@ -1,3 +1,4 @@
+import { providerCloudLabel } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   formatSubagentDisplayTitle,
   resolveSubagentMetadata,
@@ -86,7 +87,7 @@ export function resolveSubagentRowPresentation(
     | "result"
     | "childThreadId"
     | "remoteChild"
-  >,
+  > & { readonly driver?: OrchestrationV2Subagent["driver"] | undefined },
   canOpenRemote = false,
   resolve: MessageResolver = mSource,
 ): SubagentRowPresentation {
@@ -99,7 +100,7 @@ export function resolveSubagentRowPresentation(
     live,
     canOpenThread:
       subagent.childThreadId !== null || (subagent.remoteChild !== undefined && canOpenRemote),
-    runsOn: subagent.remoteChild?.label ?? null,
+    runsOn: subagent.remoteChild?.label ?? providerCloudLabel(subagent.driver),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { claudeCloudSessionUrl } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -43,6 +44,7 @@ export function ProviderCloudCard(props: { readonly thread: EnvironmentThreadShe
     return null;
   }
   const isAntigravityCloud = providerCloud.providerDriver === "antigravity-cloud";
+  const sessionUrl = isAntigravityCloud ? null : claudeCloudSessionUrl(providerCloud.taskId);
   const active = providerCloud.status === "starting" || providerCloud.status === "running";
   const title = isAntigravityCloud
     ? providerCloud.status === "completed"
@@ -62,10 +64,10 @@ export function ProviderCloudCard(props: { readonly thread: EnvironmentThreadShe
   const description = active
     ? isAntigravityCloud
       ? m(
-          msg`Live progress is in the terminal panel. When it returns to its prompt, T3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`,
+          msg`Live progress is in the terminal panel. When it returns to its prompt, CT3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`,
         )
       : m(
-          msg`Live progress is on claude.ai. T3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`,
+          msg`Live progress is on claude.ai. CT3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`,
         )
     : m(
         msg`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`,
@@ -122,15 +124,12 @@ export function ProviderCloudCard(props: { readonly thread: EnvironmentThreadShe
               })
             }
           />
-        ) : providerCloud.remoteUrl !== null ? (
+        ) : sessionUrl !== null ? (
           <Button
             label={m(msg("Open on claude.ai"))}
             icon="arrow.up.right"
             compact
-            onPress={() => {
-              if (providerCloud.remoteUrl !== null)
-                void t3Platform().openURL(providerCloud.remoteUrl);
-            }}
+            onPress={() => void t3Platform().openURL(sessionUrl)}
           />
         ) : null}
         {active ? (

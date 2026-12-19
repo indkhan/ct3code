@@ -4,11 +4,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  OrchestrationV2ProviderCloudState,
-  ScopedThreadRef,
-  ThreadId,
+import {
+  claudeCloudSessionUrl,
+  type EnvironmentId,
+  type OrchestrationV2ProviderCloudState,
+  type ScopedThreadRef,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowUpRightIcon, CloudIcon, TerminalIcon } from "lucide-react";
@@ -52,32 +53,31 @@ export function useProviderCloudBannerItem(
   if (
     shell == null ||
     providerCloud === undefined ||
+    // The result is already in the chat, and the side panel keeps Bring back and Open PR.
+    providerCloud.status === "completed" ||
     (providerCloud.providerDriver !== "claude-cloud" &&
       providerCloud.providerDriver !== "antigravity-cloud")
   ) {
     return null;
   }
   const isAntigravityCloud = providerCloud.providerDriver === "antigravity-cloud";
+  const sessionUrl = isAntigravityCloud ? null : claudeCloudSessionUrl(providerCloud.taskId);
   const envFiles =
     providerCloud.envFilesDelivered !== undefined && providerCloud.envFilesDelivered.length > 0
       ? gt`Env files sent: ${{ files: providerCloud.envFilesDelivered.join(", ") }}.`
       : null;
   const active = providerCloud.status === "starting" || providerCloud.status === "running";
   const title = isAntigravityCloud
-    ? providerCloud.status === "completed"
-      ? gt`Antigravity remote turn finished`
-      : providerCloud.status === "failed"
-        ? gt`Antigravity remote turn failed`
-        : providerCloud.status === "disconnected"
-          ? gt`Antigravity remote disconnected`
-          : gt`Antigravity remote is working on this`
-    : providerCloud.status === "completed"
-      ? gt`Claude Code cloud turn finished`
-      : providerCloud.status === "failed"
-        ? gt`Claude Code cloud turn failed`
-        : providerCloud.status === "disconnected"
-          ? gt`Claude Code cloud disconnected`
-          : gt`Claude Code cloud is working on this`;
+    ? providerCloud.status === "failed"
+      ? gt`Antigravity remote turn failed`
+      : providerCloud.status === "disconnected"
+        ? gt`Antigravity remote disconnected`
+        : gt`Antigravity remote is working on this`
+    : providerCloud.status === "failed"
+      ? gt`Claude Code cloud turn failed`
+      : providerCloud.status === "disconnected"
+        ? gt`Claude Code cloud disconnected`
+        : gt`Claude Code cloud is working on this`;
   const descriptionParts = [
     active
       ? isAntigravityCloud
@@ -118,15 +118,11 @@ export function useProviderCloudBannerItem(
             {gt`Open live terminal`}
             <TerminalIcon />
           </Button>
-        ) : !isAntigravityCloud && providerCloud.remoteUrl !== null ? (
+        ) : sessionUrl !== null ? (
           <Button
             size="xs"
             variant="ghost"
-            onClick={() => {
-              if (providerCloud.remoteUrl !== null) {
-                void openLink(providerCloud.remoteUrl).catch(() => undefined);
-              }
-            }}
+            onClick={() => void openLink(sessionUrl).catch(() => undefined)}
           >
             {gt`Open on claude.ai`}
             <ArrowUpRightIcon />

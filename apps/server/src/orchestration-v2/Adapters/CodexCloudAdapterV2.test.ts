@@ -64,6 +64,12 @@ describe("CodexCloudAdapterV2.parseCodexCloudExecLine", () => {
       type: "error",
       message: "boom",
     });
+    expect(
+      parseCodexCloudExecLine('{"type":"turn.failed","error":{"message":"active turn"}}'),
+    ).toEqual({
+      type: "error",
+      message: "active turn",
+    });
     expect(parseCodexCloudExecLine("not json")).toEqual({ type: "unknown" });
     expect(
       parseCodexCloudExecLine('{"type":"item.completed","item":{"type":"command_execution"}}'),
@@ -88,8 +94,6 @@ describe("CodexCloudAdapterV2.parseCodexCloudExecLine", () => {
       "task-123",
       "--cloud",
       "--json",
-      "--model",
-      "gpt-test",
       "-",
     ]);
   });
@@ -329,16 +333,7 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
       yield* Deferred.await(secondTerminal).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
 
       expect(spawns).toHaveLength(2);
-      expect(spawns[1]?.args).toEqual([
-        "exec",
-        "resume",
-        "task-123",
-        "--cloud",
-        "--json",
-        "--model",
-        "gpt-test",
-        "-",
-      ]);
+      expect(spawns[1]?.args).toEqual(["exec", "resume", "task-123", "--cloud", "--json", "-"]);
       expect(spawns[1]?.stdinText).toBe("Follow up please");
       expect(spawns[1]?.stdinClosed).toBe(true);
     }),
@@ -474,8 +469,8 @@ it.live("re-attaches after a restart by watching the branch instead of resuming 
       const texts = events.flatMap((event) =>
         event.type === "message.updated" ? [event.message.text] : [],
       );
-      expect(texts.some((text) => text.includes("T3 Code restarted"))).toBe(true);
-      expect(texts.at(-1)).toContain("- `abc1234` Fix the bug");
+      expect(texts.some((text) => text.includes("CT3 Code restarted"))).toBe(true);
+      expect(texts.at(-1)).toContain('Pushed "Fix the bug" (`abc1234`)');
       expect(
         events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
       ).toBe(true);

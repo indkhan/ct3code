@@ -79,41 +79,11 @@ export function cloudBranchForThread(threadId: string): string {
   return `t3code/cloud/${short.length > 0 ? short : "thread"}`;
 }
 
-const SUMMARY_MAX_CHARS = 12_000;
-const SUMMARY_MESSAGE_MAX_CHARS = 1_500;
-
-/** The conversation so far, newest messages kept, one line each. */
-export function summarizeConversation(
-  messages: ReadonlyArray<{ readonly role: string; readonly text: string }>,
-): string {
-  const kept: Array<string> = [];
-  let total = 0;
-  for (const message of messages.toReversed()) {
-    if (message.role !== "user" && message.role !== "assistant") continue;
-    const text = message.text.trim().replace(/\s+/g, " ").slice(0, SUMMARY_MESSAGE_MAX_CHARS);
-    if (text.length === 0) continue;
-    const line = `- ${message.role === "user" ? "User" : "Assistant"}: ${text}`;
-    if (total + line.length > SUMMARY_MAX_CHARS) continue;
-    total += line.length + 1;
-    kept.unshift(line);
-  }
-  return kept.length > 0 ? kept.join("\n") : "- No earlier messages.";
-}
-
-export interface CloudOpeningMessageInput {
-  readonly summary: string;
-  readonly task?: string | undefined;
-}
-
-/**
- * The visible opening message of a moved thread: context and task only. Code checkout and env
- * steps are prepended by the cloud adapter to the provider prompt, never stored here.
- */
-export function formatCloudOpeningMessage(input: CloudOpeningMessageInput): string {
-  return [
-    `Context so far:\n${input.summary}`,
-    `Your task: ${input.task?.trim() ? input.task.trim() : "Continue where the thread left off."}`,
-  ].join("\n");
+/** `base`, or the first `base-N` origin does not hold yet. */
+export function nextCloudBranch(base: string, taken: ReadonlyMap<string, string>): string {
+  let branch = base;
+  for (let n = 2; taken.has(`refs/heads/${branch}`); n++) branch = `${base}-${n}`;
+  return branch;
 }
 
 export interface CloudMoveResult {
@@ -305,7 +275,7 @@ const make = Effect.gen(function* () {
       const tree = yield* gitOut(topLevel, ["write-tree"], { env });
       return yield* gitOut(
         topLevel,
-        ["commit-tree", tree, "-p", head, "-m", "T3 Code: move thread to provider cloud"],
+        ["commit-tree", tree, "-p", head, "-m", "CT3 Code: move thread to provider cloud"],
         { env },
       );
     }).pipe(
@@ -412,7 +382,15 @@ const make = Effect.gen(function* () {
           `${cloudLabelForDriver(cloudDriver)} is not available here. Enable it and sign in, then move again.`,
         );
       }
-      const branch = cloudBranchForThread(threadId);
+      const base = cloudBranchForThread(threadId);
+      // An earlier move may have left its branch on origin, and a push to it would be refused.
+      const taken = yield* gitOut(cwd, ["ls-remote", "origin", `refs/heads/${base}*`], {
+        env: IDENTITY_ENV,
+      }).pipe(
+        Effect.map((listing) => parseLsRemoteRefs(listing)),
+        Effect.orElseSucceed(() => new Map<string, string>()),
+      );
+      const branch = nextCloudBranch(base, taken);
       const { remoteUrl } = yield* snapshotAndPush(cwd, branch);
 
       const forwardEnv = yield* serverSettings.getSettings.pipe(
@@ -459,12 +437,14 @@ const make = Effect.gen(function* () {
           providerCloud,
         })
         .pipe(
+          Effect.tapError(() => deleteRemoteBranch(cwd, branch)),
           Effect.mapError((error) =>
             failed("The thread could not be marked as a cloud thread.", error),
           ),
         );
       // A failed switch or opening turn must not leave the thread stamped as a cloud thread.
       const rollbackMove = Effect.gen(function* () {
+        yield* deleteRemoteBranch(cwd, branch);
         yield* threads
           .dispatch({
             type: "thread.metadata.update",
@@ -496,21 +476,13 @@ const make = Effect.gen(function* () {
             failed("The thread could not switch to its cloud provider.", error),
           ),
         );
-      const opening = formatCloudOpeningMessage({
-        summary: summarizeConversation(
-          records.messages.flatMap((message) =>
-            message.streaming ? [] : [{ role: message.role, text: message.text }],
-          ),
-        ),
-        task: input.continuationPrompt,
-      });
       yield* threads
         .dispatch({
           type: "message.dispatch",
           commandId: CommandId.make(`command:cloud-move:${threadId}:${unique}:open`),
           threadId,
           messageId: MessageId.make(`message:cloud-move:${threadId}:${unique}`),
-          text: opening,
+          text: input.continuationPrompt?.trim() || "Continue where this thread left off.",
           modelSelection: cloudSelection,
           attachments: [],
           dispatchMode: { type: "start_immediately" },

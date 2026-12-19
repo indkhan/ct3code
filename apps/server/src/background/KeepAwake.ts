@@ -191,11 +191,19 @@ export const hasActiveWork = Effect.gen(function* () {
   const rows = yield* sql<{ readonly active: number }>`
     SELECT (
       EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_runs
+        SELECT 1 FROM orchestration_v2_projection_runs AS run
           INDEXED BY orchestration_v2_projection_runs_recovery_idx
         -- SQLite needs the index's own WHERE term to pick a partial index; the narrower IN does not count.
-        WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
-          AND status IN ('preparing', 'starting', 'running')
+        WHERE run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+          AND run.status IN ('preparing', 'starting', 'running')
+          -- A provider-cloud thread runs on the provider's machines, so it must not hold this one awake.
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads AS owner
+            WHERE owner.thread_id = run.thread_id
+              AND (CASE WHEN json_valid(owner.payload_json)
+                   THEN json_type(owner.payload_json, '$.providerCloud')
+                   END) = 'object'
+          )
       )
       OR ${pendingBackgroundWork(sql)}
       OR EXISTS (

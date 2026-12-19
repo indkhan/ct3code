@@ -1915,6 +1915,51 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
     }).pipe(Effect.provide(layerServerSettings())),
   );
+
+  it.effect("materializes enabled provider-cloud instances for upstream clients", () =>
+    Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const projectId = ProjectId.make("project-cloud-compat");
+      const saved = yield* serverSettings.updateSettings({
+        providerInstances: {
+          [ProviderInstanceId.make("antigravity")]: {
+            driver: ProviderDriverKind.make("antigravity"),
+            enabled: true,
+          },
+        },
+        projectSettingsOverrides: {
+          [projectId]: {
+            providerInstances: {
+              [ProviderInstanceId.make("codex")]: { enabled: false },
+            },
+          },
+        },
+      });
+
+      const forClient = ServerSettingsModule.redactServerSettingsForClient(saved, {
+        secretReferences: true,
+      });
+
+      assert.deepEqual(forClient.providerInstances[ProviderInstanceId.make("codex-cloud")], {
+        driver: ProviderDriverKind.make("codex-cloud"),
+        enabled: true,
+      });
+      assert.deepEqual(forClient.providerInstances[ProviderInstanceId.make("claude-cloud")], {
+        driver: ProviderDriverKind.make("claude-cloud"),
+        enabled: true,
+      });
+      assert.deepEqual(forClient.providerInstances[ProviderInstanceId.make("antigravity-cloud")], {
+        driver: ProviderDriverKind.make("antigravity-cloud"),
+        enabled: true,
+      });
+      assert.deepEqual(
+        forClient.projectSettingsOverrides[projectId]?.providerInstances?.[
+          ProviderInstanceId.make("codex-cloud")
+        ],
+        { enabled: false },
+      );
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(

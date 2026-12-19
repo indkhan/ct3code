@@ -3,6 +3,7 @@ import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
+import { CloudAgentTag } from "./CloudAgentTag";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
@@ -16,6 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
+import { providerCloudLabel } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   EMPTY_SERVER_PROVIDERS,
   providersIgnoringCheckedAtAtom,
@@ -60,6 +62,8 @@ import {
   CircleStopIcon,
   ArrowRightLeftIcon,
   ArrowRightIcon,
+  CloudDownloadIcon,
+  CloudUploadIcon,
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
@@ -614,6 +618,7 @@ function SubagentTimelineLink(props: {
                 {detail}
               </span>
             ) : null}
+            <CloudAgentTag driver={props.driver} />
           </span>
           <span
             className={cn(
@@ -658,7 +663,9 @@ function SubagentTimelineLink(props: {
           <span className="max-w-1/3 truncate text-muted-foreground">
             {gt`on ${{ environment: remote.label }}`}
           </span>
-        ) : null}
+        ) : (
+          <CloudAgentTag driver={props.driver} />
+        )}
         {attention ? (
           <span className="shrink-0 text-xs text-warning-foreground">{attention}</span>
         ) : detail !== null && detail !== props.title && detail !== statusLabel ? (
@@ -835,6 +842,24 @@ export function HandoffRow(props: {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const derived = deriveProviderInstanceEntries(props.providers);
   const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
+  const cloudOf = (endpoint: { readonly instanceId: ProviderInstanceId } | undefined) =>
+    providerCloudLabel(
+      entries.find((entry) => entry.instanceId === endpoint?.instanceId)?.driverKind,
+    );
+  const fromCloud = cloudOf(fromEndpoints.at(-1));
+  const toCloud = cloudOf(to);
+  if (!props.failed && fromCloud !== toCloud) {
+    return (
+      <TimelineSystemDivider
+        label={
+          toCloud !== null
+            ? gt`Moved to ${{ cloud: toCloud }}`
+            : gt`Moved back from ${{ cloud: fromCloud ?? "" }}`
+        }
+        icon={toCloud !== null ? CloudUploadIcon : CloudDownloadIcon}
+      />
+    );
+  }
   return (
     <TimelineSystemDivider
       label={props.pending ? gt`Context handoff pending` : gt`Context handoff`}

@@ -111,7 +111,7 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
     );
     expect(
       buildAntigravityCloudLaunchCommand("C:\\My Tools\\agy.exe", ["--remote-agent"], "win32"),
-    ).toBe("'C:\\My Tools\\agy.exe' --remote-agent");
+    ).toBe("& 'C:\\My Tools\\agy.exe' --remote-agent");
     expect(shellQuoteArg("/opt/my tools/agy", "linux")).toBe("'/opt/my tools/agy'");
     expect(shellQuoteArg("it's", "linux")).toBe("'it'\\''s'");
   });
@@ -182,7 +182,7 @@ const FINISHED_TURN = [
   "  ⎿  t3code/cloud/abcd1234",
   "● Read(README.md)",
   "  ⎿  Read 120 lines",
-  "● The current branch is `t3code/cloud/abcd1234` and the README heading is `# T3 Code`.",
+  "● The current branch is `t3code/cloud/abcd1234` and the README heading is `# CT3 Code`.",
   "",
   "Read the README top to bottom; nothing else changed.",
   "",
@@ -198,7 +198,7 @@ describe("Antigravity remote TUI reading", () => {
         prompt: "Reply with the current branch and the README heading",
       }),
     ).toBe(
-      "The current branch is `t3code/cloud/abcd1234` and the README heading is `# T3 Code`.\n\nRead the README top to bottom; nothing else changed.",
+      "The current branch is `t3code/cloud/abcd1234` and the README heading is `# CT3 Code`.\n\nRead the README top to bottom; nothing else changed.",
     );
   });
 
@@ -228,9 +228,9 @@ describe("Antigravity remote TUI reading", () => {
   it("finds a pasted multi-line prompt by its first line or its paste placeholder", () => {
     const answer = "● Cloned and checked out the branch.";
     const prompt =
-      "T3 Code started this session in Antigravity remote.\nBefore doing anything else";
+      "CT3 Code started this session in Antigravity remote.\nBefore doing anything else";
     for (const echo of [
-      "> T3 Code started this session in Antigravity remote.",
+      "> CT3 Code started this session in Antigravity remote.",
       "> [Pasted text #1 +12 lines]",
     ]) {
       expect(
@@ -299,7 +299,10 @@ interface FakeTerminalSession {
   writes: Array<string>;
 }
 
-function makeFakeTerminalManager(options: { readonly conversationId?: string | null }) {
+function makeFakeTerminalManager(options: {
+  readonly conversationId?: string | null;
+  readonly exitsAtLaunch?: boolean;
+}) {
   const sessions = new Map<string, FakeTerminalSession>();
   const listeners = new Set<(event: TerminalEvent) => Effect.Effect<void>>();
   const keyOf = (threadId: string, terminalId: string) => `${threadId}\u0000${terminalId}`;
@@ -374,6 +377,15 @@ function makeFakeTerminalManager(options: { readonly conversationId?: string | n
           if (waiter.predicate(input.data)) {
             Deferred.doneUnsafe(waiter.done, Exit.void);
           }
+        }
+        if (input.data.includes("--remote-agent") && options.exitsAtLaunch) {
+          yield* emit({
+            type: "output",
+            threadId: session.threadId,
+            terminalId: session.terminalId,
+            data: `PS C:\\repo> ${input.data}\nPS C:\\repo> `,
+          });
+          return;
         }
         if (input.data.includes("--remote-agent")) {
           session.hasRunningSubprocess = true;
@@ -713,6 +725,31 @@ it.live("launches agy in the live terminal and completes on the branch push", ()
   ),
 );
 
+it.live("never types the prompt into the shell when agy exits at launch", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fakeTerminals = makeFakeTerminalManager({ exitsAtLaunch: true });
+      const { session, events, terminal, providerThread } = yield* openAdapter(
+        [],
+        fakeTerminals,
+        [lsRemote("aaa111")],
+        { readyTimeoutMs: 300 },
+      );
+      const now = yield* DateTime.now;
+      yield* session
+        .startTurn(turnInputFor("Remove-Item everything", 1, providerThread, makeAppThread(now)))
+        .pipe(Effect.ignore);
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      const writes = fakeTerminals.sessionFor(String(threadId))?.writes ?? [];
+      expect(writes.some((data) => data.includes("Remove-Item everything"))).toBe(false);
+      expect(
+        events.some((event) => event.type === "turn.terminal" && event.status === "failed"),
+      ).toBe(true);
+    }),
+  ),
+);
+
 it.live(
   "sends follow-ups into the live PTY, interrupts with Escape, and resumes by conversation",
   () =>
@@ -763,6 +800,11 @@ it.live(
         if (runningTurn?.type !== "provider_turn.updated") {
           return yield* Effect.die(new Error("expected a running provider turn"));
         }
+        yield* session.steerTurn({
+          ...turnInputFor("Change direction", 2, resumedThread, appThread),
+          providerTurnId: runningTurn.providerTurn.id,
+        });
+        expect(terminalSession?.writes.at(-1)).toContain("Change direction");
         yield* session.interruptTurn({
           providerThread: resumedThread,
           providerTurnId: runningTurn.providerTurn.id,
@@ -856,7 +898,7 @@ it.live("posts the agent's reply and finishes the turn once the TUI is back at i
       yield* fakeTerminals.emitOutput(
         String(threadId),
         [
-          "> T3 Code started this session in Antigravity remote.",
+          "> CT3 Code started this session in Antigravity remote.",
           "Thought for 2s",
           "● Bash(git branch --show-current)",
           "  ⎿  t3code/cloud/abcd1234",
@@ -927,7 +969,7 @@ it.live("re-attaches after a restart without sending the prompt again", () =>
         (terminalSession?.writes ?? []).filter((data) => data.includes("--remote-agent")),
       ).toHaveLength(1);
       const texts = assistantTexts(events);
-      expect(texts.some((text) => text.includes("T3 Code restarted"))).toBe(true);
+      expect(texts.some((text) => text.includes("CT3 Code restarted"))).toBe(true);
       expect(texts.at(-1)).toBe("The bug is fixed.");
       expect(
         events.some((event) => event.type === "turn.terminal" && event.status === "completed"),

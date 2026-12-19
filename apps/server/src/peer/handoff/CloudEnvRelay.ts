@@ -216,7 +216,7 @@ export function decryptOpensslSalted(ciphertext: Uint8Array, password: string): 
 const cloudEnvRefForId = (envId: string): string => `refs/t3code/env/${envId}`;
 
 /** The decrypt step the opening prompt gives the cloud agent. */
-export function cloudEnvDecryptStep(ref: string, key: string): string {
+function cloudEnvDecryptStep(ref: string, key: string): string {
   return `Env files: git fetch origin ${ref} && git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:${key} | tar -xf -. Never print, log or commit the env files, then reply "env ok".`;
 }
 

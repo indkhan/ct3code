@@ -224,7 +224,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             offersGit &&
             props.activeProjectName !== undefined &&
             (folderIsRepo || (!tracksFolders && taskFolder === null)) &&
-            (visible.gitActions || (visible.changes && folderIsRepo)),
+            (visible.gitActions ||
+              (folderIsRepo && (visible.changes || (visible.cloud && !props.draftId)))),
           // Also for a project that tracks nothing: a thread can change a submodule.
           repositories: offersGit && density !== "essential" && visible.repositories,
         };
@@ -301,6 +302,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <GitActionsControl
                 compact={density !== "full"}
                 showActions={visible.gitActions}
+                showCloud={visible.cloud}
                 showChanges={visible.changes}
                 gitCwd={props.gitCwd}
                 name={props.activeProjectName ?? ""}
