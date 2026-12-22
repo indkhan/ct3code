@@ -2,31 +2,17 @@
   "494dbe7801c46692": "CT3 Code kunde inte starta",
   "eb7a98801da6a8d7": "Den här T3-hemkatalogen är inte tillgänglig",
   "a296e790f9a214aa": ["Byt till ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Vid bytet stängs ",
-    ["runningApp"],
-    ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."
-  ],
+  "0ce4afa127b42905": ["Vid bytet stängs ", ["runningApp"], ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."],
   "ca6445ddae9080f7": ["Byt till ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Det går inte att byta till ", ["requestedApp"]],
   "e596d72661bcd5cc": "Kontrollera att appen fortfarande är installerad och att du har behörighet att öppna den.",
-  "bc6141a0927f0417": [
-    "Efter det här meddelandet stängs ",
-    ["runningApp"],
-    ". Öppna ",
-    ["requestedApp"],
-    " själv för att fortsätta."
-  ],
+  "bc6141a0927f0417": ["Efter det här meddelandet stängs ", ["runningApp"], ". Öppna ", ["requestedApp"], " själv för att fortsätta."],
   "02f7f5fc96696202": "Ange rotadressen till en aktiv CT3 Code-utvecklingsserver på den här enheten, i ditt lokala nätverk eller i ditt tailnet.",
   "be9c862bf6362cf6": "Ange hela sökvägen till en byggmapp med index.html.",
   "2fcf62b16083c240": "Det gick inte att spara valet av gränssnitt",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Söker efter en nyare version…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " är tillgänglig. Den kan innehålla en korrigering."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " är tillgänglig. Den kan innehålla en korrigering."],
   "72dea87608e4858d": ["Uppdatera till ", ["version"]],
   "6c20f0e321c37953": ["Laddar ner ", ["version"], "."],
   "c94fd55a1205c79a": ["Laddar ner ", ["version"], " (", ["percent"], " %)."],
@@ -38,12 +24,7 @@
   "8ac85f6f6b935f15": "Servern skrev ingen utdata.",
   "4bf156563c583792": "Den här versionen av CT3 Code stöder inte databasens migreringshistorik. Använd den version som senast skrev till databasen eller installera en kompatibel uppdatering.",
   "4b99117c06a10209": ["Version ", ["version"], ". Loggar: ", ["logDir"]],
-  "88aeb45414b20592": [
-    "Version ",
-    ["version"],
-    ". CT3 Code försöker igen i bakgrunden. Loggar: ",
-    ["logDir"]
-  ],
+  "88aeb45414b20592": ["Version ", ["version"], ". CT3 Code försöker igen i bakgrunden. Loggar: ", ["logDir"]],
   "8cc66f67a9c23342": "CT3 Code kunde inte starta",
   "4f12f349194f1c68": "WSL-backend är fortfarande inte tillgänglig",
   "e25675b7e71edf23": "CT3 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
@@ -55,26 +36,8 @@
     ["flag"],
     "` till varje kommando. Öppna sedan CT3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "17eaa40a2f00045b": [
-    "CT3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna CT3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
-  "1a1b101c1c9c31aa": [
-    "CT3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna CT3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
+  "17eaa40a2f00045b": ["CT3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna CT3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
+  "1a1b101c1c9c31aa": ["CT3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna CT3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
   "855a325b652a6659": [
     "En annan CT3 Code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
@@ -157,17 +120,7 @@
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
-  "e370358afa225f8f": [
-    "Den här ",
-    ["build"],
-    "-versionen kan inte uppdatera sig själv från spåret ",
-    ["saved"],
-    ". Byt tillbaka uppdateringsspåret till ",
-    ["build"],
-    ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ",
-    ["saved"],
-    " igen."
-  ],
+  "e370358afa225f8f": ["Den här ", ["build"], "-versionen kan inte uppdatera sig själv från spåret ", ["saved"], ". Byt tillbaka uppdateringsspåret till ", ["build"], ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ", ["saved"], " igen."],
   "1f5f812f6dfbddce": "Ett okänt fel inträffade. Försök igen senare.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "f50c240922fc42a6": "Automatiska uppdateringar är inte tillgängliga just nu.",

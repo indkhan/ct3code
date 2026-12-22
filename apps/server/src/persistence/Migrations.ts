@@ -19,6 +19,11 @@ import {
   reconcileV2PreviewMigration,
 } from "./reconcileV2PreviewMigration.ts";
 
+// The fork-only cloud index moves to the end of the list on each upstream sync, so released builds
+// recorded it under ids that upstream has since taken. Match by name, not by a list of old ids.
+const CLOUD_INDEX_MIGRATION_ID = 179;
+const CLOUD_INDEX_MIGRATION_NAME = "ProviderCloudThreadsIndex";
+
 const migrationEntries = [
   [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
   [
@@ -502,12 +507,24 @@ const migrationEntries = [
     () => import("./Migrations/172_PullRequestWatchCandidateIndex.ts"),
   ],
   [173, "RemoteResultIndex", () => import("./Migrations/173_RemoteResultIndex.ts")],
-  [174, "ProviderCloudThreadsIndex", () => import("./Migrations/174_ProviderCloudThreadsIndex.ts")],
+  [174, "DeletedThreadIndex", () => import("./Migrations/174_DeletedThreadIndex.ts")],
+  [175, "RunProviderInstanceIndex", () => import("./Migrations/175_RunProviderInstanceIndex.ts")],
+  [176, "WorkflowStepThreadIndexes", () => import("./Migrations/176_WorkflowStepThreadIndexes.ts")],
+  [
+    177,
+    "ProviderAutoUpdateReleases",
+    () => import("./Migrations/177_ProviderAutoUpdateReleases.ts"),
+  ],
+  [178, "ScheduledTaskCreatedFrom", () => import("./Migrations/178_ScheduledTaskCreatedFrom.ts")],
+  [
+    CLOUD_INDEX_MIGRATION_ID,
+    CLOUD_INDEX_MIGRATION_NAME,
+    () => import("./Migrations/179_ProviderCloudThreadsIndex.ts"),
+  ],
 ] as const;
 
-// Fork builds once recorded the cloud index as 145, 161, or 162, which upstream later took for other indexes.
 const isLegacyCloudIndexRow = (row: { readonly id: number; readonly name: string }) =>
-  (row.id === 145 || row.id === 161 || row.id === 162) && row.name === "ProviderCloudThreadsIndex";
+  row.name === CLOUD_INDEX_MIGRATION_NAME && row.id !== CLOUD_INDEX_MIGRATION_ID;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
@@ -708,7 +725,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   if (hasLegacyCloudIndex) {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      DELETE FROM effect_sql_migrations WHERE migration_id IN (145, 161) AND name = 'ProviderCloudThreadsIndex'
+      DELETE FROM effect_sql_migrations
+      WHERE name = ${CLOUD_INDEX_MIGRATION_NAME} AND migration_id <> ${CLOUD_INDEX_MIGRATION_ID}
     `;
   }
   const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];

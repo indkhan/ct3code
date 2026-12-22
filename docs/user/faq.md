@@ -73,7 +73,7 @@ No. Code and prompts go directly from your machine to your chosen provider. With
 
 The exception is opt-in: a [provider-cloud thread](./provider-cloud.md) sends a pushed branch snapshot to your provider's cloud (Codex, Claude Code, or Antigravity) instead of running on your machine.
 
-CT3 Code can send basic product usage events (provider, model, token totals—no prompts or file contents). Disable with `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1`. See [Product usage data](./telemetry.md).
+By default, CT3 Code sends usage events with hashed IDs, provider and model names, token counts and timings. A custom model name is replaced by a label. Connection diagnostics are also on. Choose **Off**, **Minimal** or **Full** in **Settings → General → Privacy & telemetry** in the web or desktop app, or set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` on the host. The mobile app's own crash reports and connection traces have separate switches in **Settings → About CT3 Code → Diagnostics**. See [Product usage data](./telemetry.md).
 
 ## Worktrees are eating my disk. How do I clean them up?
 
