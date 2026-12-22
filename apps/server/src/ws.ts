@@ -86,6 +86,7 @@ import {
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
+  PROVIDER_CLOUD_USAGE_LIMITS_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
   PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
@@ -1399,6 +1400,7 @@ function readSettingsClient(url: URL) {
   return {
     secretReferences: capabilities.includes(SETTINGS_SECRET_REFERENCES_CAPABILITY),
     httpUsageLimitSources: capabilities.includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY),
+    providerCloudUsageLimits: capabilities.includes(PROVIDER_CLOUD_USAGE_LIMITS_CAPABILITY),
   };
 }
 
@@ -2334,13 +2336,16 @@ export const layerServerConfigWsRpc = (options: {
         const commandProviders = loadOptions.usageLimitsCommand
           ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
           : currentProviders;
-        const providers = loadOptions.workspaceSnapshotsOnDemand
-          ? withoutWorkspaceSnapshots(
-              commandProviders,
-              loadOptions.catalogsPerCwd,
-              loadOptions.catalogDigests,
-            )
-          : commandProviders;
+        const providers = ServerSettings.shapeServerProvidersForClient(
+          loadOptions.workspaceSnapshotsOnDemand
+            ? withoutWorkspaceSnapshots(
+                commandProviders,
+                loadOptions.catalogsPerCwd,
+                loadOptions.catalogDigests,
+              )
+            : commandProviders,
+          settingsClient,
+        );
         const settings = ServerSettings.redactServerSettingsForClient(
           currentSettings,
           settingsClient,
@@ -2582,37 +2587,53 @@ export const layerServerConfigWsRpc = (options: {
             if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
               return { providers: [] };
             }
-            if (input.workspaceSnapshotsOnDemand !== true) return { providers };
+            if (input.workspaceSnapshotsOnDemand !== true) {
+              return {
+                providers: ServerSettings.shapeServerProvidersForClient(providers, settingsClient),
+              };
+            }
             const commandProviders =
               input.usageLimitsCommand === true
                 ? withUsageLimitsCommands(providers, yield* usageLimitSources.current)
                 : providers;
             if (instanceId === undefined || cwd === undefined) {
-              return { providers: withoutWorkspaceSnapshots(commandProviders) };
+              return {
+                providers: ServerSettings.shapeServerProvidersForClient(
+                  withoutWorkspaceSnapshots(commandProviders),
+                  settingsClient,
+                ),
+              };
             }
             const catalogOnDemand =
               input.providerCatalogsOnDemand === true &&
               (yield* providerInstances.getInstance(instanceId))?.snapshotForCwd !== undefined;
             return {
-              providers: commandProviders
-                .filter((provider) => provider.instanceId === instanceId)
-                .map((provider) => {
-                  const catalog =
-                    catalogOnDemand && input.machineCatalog === true
-                      ? machineCatalogNames(provider)
-                      : undefined;
-                  return {
-                    ...provider,
-                    // Callers read only the cwd snapshot; the config stream carries the rest.
-                    models: [],
-                    slashCommands: catalog?.slashCommands ?? [],
-                    skills: catalog?.skills ?? [],
-                    ...(catalog === undefined
-                      ? {}
-                      : { catalogDigest: machineCatalogDigest(provider) }),
-                    workspaceSnapshots: workspaceSnapshotOrCatalog(provider, cwd, catalogOnDemand),
-                  };
-                }),
+              providers: ServerSettings.shapeServerProvidersForClient(
+                commandProviders
+                  .filter((provider) => provider.instanceId === instanceId)
+                  .map((provider) => {
+                    const catalog =
+                      catalogOnDemand && input.machineCatalog === true
+                        ? machineCatalogNames(provider)
+                        : undefined;
+                    return {
+                      ...provider,
+                      // Callers read only the cwd snapshot; the config stream carries the rest.
+                      models: [],
+                      slashCommands: catalog?.slashCommands ?? [],
+                      skills: catalog?.skills ?? [],
+                      ...(catalog === undefined
+                        ? {}
+                        : { catalogDigest: machineCatalogDigest(provider) }),
+                      workspaceSnapshots: workspaceSnapshotOrCatalog(
+                        provider,
+                        cwd,
+                        catalogOnDemand,
+                      ),
+                    };
+                  }),
+                settingsClient,
+              ),
             };
           }),
         [WS_METHODS.subscribeServerConfig]: (input) =>
@@ -2714,6 +2735,9 @@ export const layerServerConfigWsRpc = (options: {
                         ),
                       )
                     : Effect.succeed(commandProviders),
+                ),
+                Stream.map((providers) =>
+                  ServerSettings.shapeServerProvidersForClient(providers, settingsClient),
                 ),
                 // Compare initial paired values with the snapshot; blindly dropping them loses changes between snapshot and subscription.
                 (updates) => Stream.concat(rpcInitialItems([serverConfig.providers]), updates),

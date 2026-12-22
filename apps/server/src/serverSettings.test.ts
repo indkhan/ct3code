@@ -10,6 +10,7 @@ import {
   ProviderInstanceId,
   SecretProviderId,
   ServerSettings,
+  type ServerProvider,
   ServerSettingsPatch,
   UsageLimitSourceConfig,
   UsageLimitSourceId,
@@ -1999,6 +2000,50 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         { enabled: false },
       );
     }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect(
+    "hides cloud-child usage limits from clients that do not fold them into the parent",
+    () =>
+      Effect.sync(() => {
+        const instanceId = ProviderInstanceId.make("claudeAgent");
+        const usageLimits: NonNullable<ServerProvider["usageLimits"]> = {
+          checkedAt: "2026-11-01T00:00:00.000Z",
+          windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 40 }],
+        };
+        const parent: ServerProvider = {
+          instanceId,
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          installed: true,
+          version: "1.0.0",
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-11-01T00:00:00.000Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+          usageLimits,
+        };
+        const cloudChild: ServerProvider = {
+          ...parent,
+          instanceId: ProviderInstanceId.make("claude-cloud"),
+          driver: ProviderDriverKind.make("claude-cloud"),
+          parentDriver: ProviderDriverKind.make("claudeAgent"),
+        };
+
+        const legacy = ServerSettingsModule.shapeServerProvidersForClient([parent, cloudChild], {});
+        assert.equal(legacy[0]?.usageLimits, usageLimits);
+        assert.isUndefined(legacy[1]?.usageLimits);
+        assert.equal(legacy[1]?.driver, "claude-cloud");
+        assert.equal(legacy[1]?.parentDriver, "claudeAgent");
+        assert.isTrue(legacy[1]?.enabled);
+
+        const current = ServerSettingsModule.shapeServerProvidersForClient([parent, cloudChild], {
+          providerCloudUsageLimits: true,
+        });
+        assert.equal(current[1]?.usageLimits, usageLimits);
+      }),
   );
 });
 

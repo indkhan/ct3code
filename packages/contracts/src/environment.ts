@@ -23,6 +23,8 @@ export const CLIENT_CAPABILITIES_QUERY_PARAM = "clientCapabilities";
 export const SETTINGS_SECRET_REFERENCES_CAPABILITY = "settingsSecretReferences";
 /** Usage limit sources may be of kind "http", not only "cliproxy". */
 export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
+/** Provider snapshots keep cloud-child usage limits; older clients render them as extra accounts. */
+export const PROVIDER_CLOUD_USAGE_LIMITS_CAPABILITY = "providerCloudUsageLimits";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",

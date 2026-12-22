@@ -19,6 +19,7 @@ import {
   ResponseStreamingMode,
   ServerSettings,
   ServerSettingsError,
+  type ServerProvider,
   type ServerSettingsPatch,
   type ManagedPolicySummary,
   globalIdleCompaction,
@@ -178,6 +179,7 @@ const normalizeServerSettings = (
 export interface SettingsClient {
   readonly secretReferences: boolean;
   readonly httpUsageLimitSources?: boolean;
+  readonly providerCloudUsageLimits?: boolean;
 }
 
 const PROVIDER_CLOUD_COMPAT_INSTANCES: ReadonlyArray<
@@ -280,6 +282,23 @@ export function redactServerSettingsForClient(
           ),
     }),
   );
+}
+
+// Older clients count cloud child drivers as separate usage accounts; the parent row already
+// carries their limits, while the child stays listed so cloud models remain selectable.
+export function shapeServerProvidersForClient(
+  providers: ReadonlyArray<ServerProvider>,
+  client: Pick<SettingsClient, "providerCloudUsageLimits">,
+): ReadonlyArray<ServerProvider> {
+  if (client.providerCloudUsageLimits === true) return providers;
+  let changed = false;
+  const shaped = providers.map((provider) => {
+    if (provider.parentDriver === undefined || provider.usageLimits === undefined) return provider;
+    changed = true;
+    const { usageLimits: _usageLimits, ...rest } = provider;
+    return rest;
+  });
+  return changed ? shaped : providers;
 }
 
 const mapObservabilityUrls = (

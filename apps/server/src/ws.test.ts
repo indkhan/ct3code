@@ -413,7 +413,11 @@ const provideServiceOverride =
       Effect.provideService(effect, tag, tag.of({ ...base, ...overrides })),
     );
 
-const makeServerConfigRpcLayer = (id: string, scopes: ReadonlyArray<AuthEnvironmentScope> = []) =>
+const makeServerConfigRpcLayer = (
+  id: string,
+  scopes: ReadonlyArray<AuthEnvironmentScope> = [],
+  settingsClient: ServerSettings.SettingsClient = { secretReferences: true },
+) =>
   Ws.layerServerConfigWsRpc({
     currentSession: {
       sessionId: AuthSessionId.make(id),
@@ -421,7 +425,7 @@ const makeServerConfigRpcLayer = (id: string, scopes: ReadonlyArray<AuthEnvironm
       method: "browser-session-cookie",
       scopes: [...scopes],
     },
-    settingsClient: { secretReferences: true },
+    settingsClient,
   });
 
 const makeLayerConfigSources = () => {
@@ -2611,6 +2615,106 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       [0, 1, 2].map(() => ({ optionProfileId: "p0" })),
     );
   }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
+);
+
+it.effect(
+  "older clients receive cloud-child providers without duplicate usage limits on snapshots and updates",
+  () =>
+    Effect.gen(function* () {
+      const makeProvider = (
+        cloud: boolean,
+        checkedAt: string,
+        usedPercent: number,
+      ): ServerProvider => ({
+        instanceId: ProviderInstanceId.make(cloud ? "claude-cloud" : "claudeAgent"),
+        driver: ProviderDriverKind.make(cloud ? "claude-cloud" : "claudeAgent"),
+        ...(cloud ? { parentDriver: ProviderDriverKind.make("claudeAgent") } : {}),
+        enabled: true,
+        installed: true,
+        version: "1.0.0",
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt,
+        models: [{ slug: "claude", name: "Claude", isCustom: false, capabilities: null }],
+        slashCommands: [],
+        skills: [],
+        usageLimits: {
+          checkedAt,
+          windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent }],
+        },
+      });
+      const startedAt = "2026-11-01T00:00:00.000Z";
+      let providers: ReadonlyArray<ServerProvider> = [
+        makeProvider(false, startedAt, 40),
+        makeProvider(true, startedAt, 40),
+      ];
+      const providerChanges = yield* Queue.unbounded<ReadonlyArray<ServerProvider>>();
+      const providerPulled = yield* Queue.unbounded<void>();
+      const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
+      const configRpcServices = Layer.mergeAll(
+        layerServerConfigRpcServices("cloud-usage-compat-test"),
+        overrideService(ProviderRegistry.ProviderRegistry, {
+          getProviders: Effect.sync(() => providers),
+          streamChanges: Stream.fromQueue(providerChanges).pipe(
+            Stream.tap(() => Queue.offer(providerPulled, undefined)),
+          ),
+        }),
+        overrideService(ProjectService.ProjectService, {
+          workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
+        }),
+      );
+      const server = yield* RpcServer.makeNoSerialization(
+        RpcGroup.make(WsSubscribeServerConfigRpc),
+        {
+          ...WS_RPC_SERVER_OPTIONS,
+          onFromServer: (response) =>
+            response._tag === "Chunk"
+              ? Effect.forEach(response.values, (event) => Queue.offer(responses, event), {
+                  discard: true,
+                })
+              : Effect.void,
+        },
+      ).pipe(
+        Effect.provide(
+          makeServerConfigRpcLayer("cloud-usage-compat-test").pipe(
+            Layer.provide(configRpcServices),
+          ),
+        ),
+      );
+      const requestId = RpcMessage.RequestId("cloud-usage-compat");
+      const ack = server.write(0, { _tag: "Ack", requestId });
+      yield* server.write(0, {
+        _tag: "Request",
+        id: requestId,
+        tag: WS_METHODS.subscribeServerConfig,
+        payload: {},
+        headers: Headers.empty,
+      });
+      const snapshot = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
+      if (snapshot.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
+      assert.equal(snapshot.config.providers.length, 2);
+      assert.equal(snapshot.config.providers[0]?.usageLimits?.windows[0]?.usedPercent, 40);
+      assert.isUndefined(snapshot.config.providers[1]?.usageLimits);
+      assert.equal(snapshot.config.providers[1]?.driver, "claude-cloud");
+      assert.deepEqual(snapshot.config.providers[1]?.models, [
+        { slug: "claude", name: "Claude", isCustom: false, capabilities: null },
+      ]);
+      yield* ack;
+
+      const updatedAt = "2026-11-01T00:05:00.000Z";
+      providers = [makeProvider(false, updatedAt, 55), makeProvider(true, updatedAt, 55)];
+      yield* Queue.offer(providerChanges, providers);
+      yield* Queue.take(providerPulled);
+      yield* TestClock.adjust("1 second");
+      const update = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
+      if (update.type !== "providerStatuses") return yield* Effect.die("Expected provider update");
+      assert.equal(update.payload.providers.length, 2);
+      assert.equal(update.payload.providers[0]?.usageLimits?.windows[0]?.usedPercent, 55);
+      assert.isUndefined(update.payload.providers[1]?.usageLimits);
+      assert.equal(update.payload.providers[1]?.driver, "claude-cloud");
+      yield* server.write(0, { _tag: "Ack", requestId });
+      yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
+    }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect(
