@@ -13,7 +13,7 @@
 
 CT3 Code runs coding agents on your machine **and** in your providers' clouds from one fast interface. Start a thread locally at your desk, hand off a running task (with uncommitted edits) to the cloud, monitor progress from CT3 Code without opening separate provider web apps, and bring the resulting branch straight back to a local worktree.
 
-It supports **Claude Code** (local & cloud), **Codex** (local & cloud), **Antigravity** (local & remote/cloud), OpenCode, Grok Build, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
+It supports **Claude Code** (local & cloud), **Codex** (local & cloud), **Antigravity** (local & remote/cloud), OpenCode, Grok Build, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent.
 
 ## Why this fork exists
 

@@ -21,7 +21,7 @@ import {
 
 // The fork-only cloud index moves to the end of the list on each upstream sync, so released builds
 // recorded it under ids that upstream has since taken. Match by name, not by a list of old ids.
-const CLOUD_INDEX_MIGRATION_ID = 182;
+const CLOUD_INDEX_MIGRATION_ID = 183;
 const CLOUD_INDEX_MIGRATION_NAME = "ProviderCloudThreadsIndex";
 
 const migrationEntries = [
@@ -523,6 +523,7 @@ const migrationEntries = [
     () => import("./Migrations/180_ScopedMessageSearchThreadTriggers.ts"),
   ],
   [181, "RefreshEscapeSearchText", () => import("./Migrations/181_RefreshEscapeSearchText.ts")],
+  [182, "WorkflowStepMessage", () => import("./Migrations/182_WorkflowStepMessage.ts")],
   [
     CLOUD_INDEX_MIGRATION_ID,
     CLOUD_INDEX_MIGRATION_NAME,

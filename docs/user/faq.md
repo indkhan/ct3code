@@ -10,7 +10,7 @@ All CT3 Code releases are published at **[github.com/indkhan/ct3code/releases](h
 
 No. A harness turns an LLM into an agent (tools, execution loop, and results)—like Claude Code's Agent SDK or Codex App Server. CT3 Code drives those harnesses (locally and in provider clouds) through one fast interface; it does not work without at least one installed or connected agent.
 
-Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers) and [Provider cloud threads](./provider-cloud.md).
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers) and [Provider cloud threads](./provider-cloud.md).
 
 ## Why use CT3 Code instead of Claude Code or the Codex app?
 

@@ -4,7 +4,7 @@ This repository is **CT3 Code** (`indkhan/ct3code`), an unofficial fork of **T3 
 
 General architecture, conventions, core orchestration, and standard upstream features come directly from T3 Code (look to upstream T3 Code and `docs/internals/` for normal behavior). The primary focus of this fork is **native cloud coding agent providers** (Claude Code Cloud, Codex Cloud, and Antigravity Cloud — handoff, live streaming, model mirroring, and cloud delegation), along with CT3 Code branding, `indkhan/ct3code` releases ([github.com/indkhan/ct3code/releases](https://github.com/indkhan/ct3code/releases)), and the GitHub Pages site (`apps/marketing`, published to `indkhan.github.io/ct3code`).
 
-CT3 Code is a minimal GUI for local and cloud coding agents. A Node WebSocket server wraps provider CLIs and cloud/local agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
+CT3 Code is a minimal GUI for local and cloud coding agents. A Node WebSocket server wraps provider CLIs and cloud/local agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot) and serves web, desktop, and mobile clients.
 
 You can think of CT3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor, extended with unified cloud agent execution.
 

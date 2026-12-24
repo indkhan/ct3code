@@ -99,6 +99,7 @@ CT3 Code is an open-source control plane for local and cloud coding agents. It g
 - [Pi](./providers-pi.md) — Pi setup, extensions, thinking/speed tiers, and folder trust.
 - [Muse Code](./providers-muse.md) — Muse CLI, `META_API_KEY`, and limitations.
 - [fx](./providers-fx.md) — fx backends, effort, skills, and permissions.
+- [GitHub Copilot](./providers-copilot.md) — Copilot CLI sign-in, context window, permissions, and moving from ACP.
 - [ACP providers](./providers-acp.md) — ACP Registry agents and local ACP commands.
 - [Provider cloud threads](./provider-cloud.md) — Run a thread on Codex, Claude Code, or Antigravity cloud; move threads there and back; `.env` forwarding.
 
