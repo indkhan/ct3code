@@ -2010,7 +2010,24 @@ const make = Effect.gen(function* () {
   const snapshotLoader = yield* ThreadSnapshotLoader.ThreadSnapshotLoader;
   const historyGap = yield* ClientCapabilities.TimelineHistoryGaps;
   const activeResumes = new Map<EnvironmentIdType, Map<string, ThreadResumeCache>>();
+  const resumeLruOrder = new Map<string, ThreadResumeCache>();
+  const MAX_IDLE_THREAD_RESUMES = 12;
   const activeStateKeys = new Set<string>();
+  const evictExcessIdleResumes = () => {
+    let idleCount = 0;
+    for (const key of resumeLruOrder.keys()) {
+      if (!activeStateKeys.has(key)) idleCount += 1;
+    }
+    if (idleCount <= MAX_IDLE_THREAD_RESUMES) return;
+    for (const [key, entry] of resumeLruOrder) {
+      if (idleCount <= MAX_IDLE_THREAD_RESUMES) break;
+      if (activeStateKeys.has(key)) continue;
+      entry.snapshot = undefined;
+      entry.owner = undefined;
+      resumeLruOrder.delete(key);
+      idleCount -= 1;
+    }
+  };
   // Keyed like the live syncs, and held by each one, so it lives the idle TTL past the last.
   const resumes = yield* RcMap.make({
     lookup: (key: string) =>
@@ -2024,10 +2041,14 @@ const make = Effect.gen(function* () {
             activeResumes.set(environmentId, entries);
           }
           entries.set(key, cache);
+          resumeLruOrder.delete(key);
+          resumeLruOrder.set(key, cache);
+          evictExcessIdleResumes();
           return cache;
         }),
         (cache) =>
           Effect.sync(() => {
+            if (resumeLruOrder.get(key) === cache) resumeLruOrder.delete(key);
             const { environmentId } = parseThreadKey(key);
             const entries = activeResumes.get(environmentId);
             if (entries === undefined || entries.get(key) !== cache) return;

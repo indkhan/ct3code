@@ -184,6 +184,8 @@ const layerRunExecutionServiceProvided = RunExecutionService.layer.pipe(
   ),
 );
 
+const layerCloudEnvRelay = CloudEnvRelay.layer.pipe(Layer.provideMerge(VcsProcess.layer));
+
 const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -197,7 +199,7 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
       layerProviderAuthServiceProvided,
       layerRunExecutionServiceProvided,
       TurnItemPositionStore.layer,
-      CloudEnvRelay.layer.pipe(Layer.provideMerge(VcsProcess.layer)),
+      layerCloudEnvRelay,
     ),
   ),
 );
@@ -304,7 +306,7 @@ const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
       layerCommandReceiptStoreProvided,
       layerEventSink,
       IdAllocator.layer,
-      CloudEnvRelay.layer.pipe(Layer.provide(VcsProcess.layer)),
+      layerCloudEnvRelay,
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );

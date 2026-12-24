@@ -756,16 +756,29 @@ function useLabelsOverflow(): readonly [
     // Text and control changes alter natural widths without resizing a hidden
     // or squeezed label, so they re-measure too. Only added or removed elements
     // can change the observed set; re-subscribing delivers a measure itself.
+    let measureFrameId: number | null = null;
+    let pendingElementsChanged = false;
+    const scheduleMeasure = (elementsChanged: boolean) => {
+      pendingElementsChanged ||= elementsChanged;
+      if (measureFrameId !== null) return;
+      measureFrameId = requestAnimationFrame(() => {
+        measureFrameId = null;
+        const reobserve = pendingElementsChanged;
+        pendingElementsChanged = false;
+        if (reobserve) observeSizes();
+        else measure();
+      });
+    };
     const mutations = new MutationObserver((records) => {
       const elementsChanged = records.some((record) =>
         [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element),
       );
-      if (elementsChanged) observeSizes();
-      else measure();
+      scheduleMeasure(elementsChanged);
     });
     mutations.observe(current, { childList: true, characterData: true, subtree: true });
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
+      if (measureFrameId !== null) cancelAnimationFrame(measureFrameId);
       stopResize();
       mutations.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);

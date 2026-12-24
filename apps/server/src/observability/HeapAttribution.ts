@@ -24,8 +24,14 @@ interface Growth {
  * Heap growth is approximate: it includes other fibers' allocations and GC, so it names
  * suspects, not culprits. A spike lists what was open or just grew.
  */
-export const make = (tracer: Tracer.Tracer, heapUsed: () => number = readHeapUsed) =>
+export const make = (tracer: Tracer.Tracer, heapUsed?: () => number) =>
   Effect.sync(() => {
+    const sampleHeap = heapUsed ?? readHeapUsed;
+    // Reading v8.getHeapStatistics() on every span start/end traverses all V8 heap spaces on hot
+    // SQLite/RPC paths. Cache the 1s sampler's value for default production reads while still
+    // calling custom injected readers directly in tests.
+    let cachedHeap = sampleHeap();
+    const readSpanHeap = heapUsed ?? (() => cachedHeap);
     const open = new Map<
       Tracer.Span,
       { readonly name: string; readonly startHeap: number; readonly startTick: number }
@@ -39,18 +45,18 @@ export const make = (tracer: Tracer.Tracer, heapUsed: () => number = readHeapUse
       ...(tracer.context === undefined ? {} : { context: tracer.context }),
       span(options) {
         const span = tracer.span(options);
-        const startHeap = heapUsed();
+        const startHeap = readSpanHeap();
         open.set(span, { name: options.name, startHeap, startTick: tick });
-        const end = span.end.bind(span);
+        const originalEnd = span.end;
         span.end = (endTime, exit) => {
           open.delete(span);
-          const growthBytes = heapUsed() - startHeap;
+          const growthBytes = readSpanHeap() - startHeap;
           if (growthBytes >= SPAN_GROWTH_ATTRIBUTE_BYTES) {
             span.attribute("memory.heap_growth_bytes", growthBytes);
             recent.push({ name: options.name, growthBytes, endTick: tick });
             if (recent.length > RECENT_SPANS) recent.shift();
           }
-          end(endTime, exit);
+          originalEnd.call(span, endTime, exit);
         };
         return span;
       },
@@ -58,7 +64,8 @@ export const make = (tracer: Tracer.Tracer, heapUsed: () => number = readHeapUse
 
     // Untraced: it runs every second and only emits a span when the heap spikes.
     const sample = Effect.fnUntraced(function* () {
-      const heap = heapUsed();
+      const heap = sampleHeap();
+      cachedHeap = heap;
       tick++;
       samples.push(heap);
       if (samples.length > SPIKE_WINDOW_SAMPLES) samples.shift();

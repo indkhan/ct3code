@@ -3885,5 +3885,140 @@ it.layer(
         },
       ]);
     });
+
+    it("mirrors parent status, auth, version, and filtered models onto codex-cloud and claude-cloud without usageLimits", () => {
+      const checkedAt = "2026-12-24T00:00:00.000Z";
+      const providers: ReadonlyArray<ServerProvider> = [
+        {
+          instanceId: ProviderInstanceId.make("codex"),
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          version: "0.143.0",
+          status: "ready",
+          auth: { status: "authenticated", email: "user@example.com" },
+          checkedAt,
+          slashCommands: [],
+          skills: [],
+          usageLimits: { checkedAt, windows: [] },
+          models: [
+            {
+              slug: "gpt-5.4",
+              name: "GPT-5.4",
+              isCustom: false,
+              isDefault: true,
+              capabilities: {
+                optionDescriptors: [
+                  {
+                    id: "reasoningEffort",
+                    label: "Effort",
+                    type: "select",
+                    options: [{ id: "high", label: "High" }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          instanceId: ProviderInstanceId.make("codex-cloud"),
+          driver: ProviderDriverKind.make("codex-cloud"),
+          executionLocation: "provider-cloud",
+          parentDriver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: false,
+          version: null,
+          status: "warning",
+          auth: { status: "unknown" },
+          checkedAt: "2026-12-23T00:00:00.000Z",
+          slashCommands: [],
+          skills: [],
+          models: [],
+        },
+        {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          installed: true,
+          version: "2.1.0",
+          status: "ready",
+          auth: { status: "authenticated", email: "user@example.com" },
+          checkedAt,
+          slashCommands: [],
+          skills: [],
+          usageLimits: { checkedAt, windows: [] },
+          models: [
+            {
+              slug: "claude-opus-4-6",
+              name: "Claude Opus 4.6",
+              isCustom: false,
+              isDefault: true,
+              capabilities: {
+                optionDescriptors: [
+                  {
+                    id: "effort",
+                    label: "Effort",
+                    type: "select",
+                    options: [
+                      { id: "default", label: "Default" },
+                      { id: "high", label: "High" },
+                      { id: "unsupported", label: "Unsupported" },
+                    ],
+                  },
+                  {
+                    id: "fastMode",
+                    label: "Fast mode",
+                    type: "boolean",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          instanceId: ProviderInstanceId.make("claude-cloud"),
+          driver: ProviderDriverKind.make("claude-cloud"),
+          executionLocation: "provider-cloud",
+          parentDriver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          installed: false,
+          version: null,
+          status: "warning",
+          auth: { status: "unknown" },
+          checkedAt: "2026-12-23T00:00:00.000Z",
+          slashCommands: [],
+          skills: [],
+          models: [],
+        },
+      ];
+
+      const synced = ProviderRegistry.syncCloudChildModelsFromParent(providers);
+      const codexCloud = synced.find((entry) => entry.driver === "codex-cloud");
+      const claudeCloud = synced.find((entry) => entry.driver === "claude-cloud");
+      assert.ok(codexCloud);
+      assert.ok(claudeCloud);
+      assert.strictEqual(codexCloud.installed, true);
+      assert.strictEqual(codexCloud.status, "ready");
+      assert.strictEqual(codexCloud.version, "0.143.0");
+      assert.strictEqual(codexCloud.usageLimits, undefined);
+      assert.strictEqual(codexCloud.models[0]?.capabilities, null);
+
+      assert.strictEqual(claudeCloud.installed, true);
+      assert.strictEqual(claudeCloud.status, "ready");
+      assert.strictEqual(claudeCloud.version, "2.1.0");
+      assert.strictEqual(claudeCloud.usageLimits, undefined);
+      const effortDescriptor = claudeCloud.models[0]?.capabilities?.optionDescriptors?.find(
+        (d) => d.id === "effort",
+      );
+      assert.ok(effortDescriptor && effortDescriptor.type === "select");
+      assert.deepStrictEqual(
+        effortDescriptor.options.map((option) => option.id),
+        ["default", "high"],
+      );
+      assert.strictEqual(
+        claudeCloud.models[0]?.capabilities?.optionDescriptors?.some((d) => d.id === "fastMode"),
+        false,
+      );
+    });
   });
 });

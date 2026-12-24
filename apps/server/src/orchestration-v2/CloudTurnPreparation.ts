@@ -293,11 +293,22 @@ export const make = Effect.gen(function* () {
     );
     const { subagents } = yield* projections.getThreadRecords(thread.id, ["subagents"]);
     const listed = subagents.slice(-MAX_SUBAGENTS);
+    const MAX_TOTAL_SUBAGENT_CHARS = 16 * 1024 * 1024;
     const files = yield* Effect.forEach(
       listed,
       (subagent, index) => subagentFiles(subagent, index, cwd),
       { concurrency: 4 },
     );
+    let subagentChars = 0;
+    const boundedSubagentFiles: Array<{
+      readonly relativePath: string;
+      readonly contents: string;
+    }> = [];
+    for (const file of files.flat()) {
+      if (subagentChars + file.contents.length > MAX_TOTAL_SUBAGENT_CHARS) continue;
+      subagentChars += file.contents.length;
+      boundedSubagentFiles.push(file);
+    }
     return {
       subagents: listed.length,
       files: [
@@ -308,7 +319,7 @@ export const make = Effect.gen(function* () {
             `Full earlier history of "${thread.title}", oldest first.${from >= 0 ? ` ${from + 1} older items did not fit.` : ""}`,
           ),
         },
-        ...files.flat(),
+        ...boundedSubagentFiles,
       ],
     };
   });

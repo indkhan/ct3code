@@ -965,6 +965,11 @@ export class GhosttyTerminalSurface {
       this.linkRowStability = [];
       this.cancelRender();
       this.setSelectionAutoscroll(0);
+      // Release the 2D/GPU backing bitmap while hidden; `setVisible(true)` calls `this.fit()` to restore it.
+      if (this.canvas.width !== 0 || this.canvas.height !== 0) {
+        this.canvas.width = 0;
+        this.canvas.height = 0;
+      }
       return;
     }
     this.fit();

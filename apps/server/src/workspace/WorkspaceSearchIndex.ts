@@ -42,16 +42,19 @@ import { scoreSubsequenceMatch } from "@t3tools/shared/searchRanking";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { type IgnoreDecision, type IgnoreFile, parseIgnoreFile } from "./IgnorePatterns.ts";
 
-// fff-node's native library stays external; single-executables require disk packages instead of importing them.
+// fff-node's native library stays external; load lazily on first workspace index search so idle
+// server startup avoids mapping the Rust NAPI addon until needed.
 const requireForFff = NodeModule.createRequire(import.meta.url);
-const { FileFinder } = requireForFff("@ff-labs/fff-node") as typeof import("@ff-labs/fff-node");
+let cachedFileFinder: (typeof import("@ff-labs/fff-node"))["FileFinder"] | undefined;
+const loadFileFinder = () =>
+  (cachedFileFinder ??= (requireForFff("@ff-labs/fff-node") as typeof import("@ff-labs/fff-node"))
+    .FileFinder);
 
-export const FileFinderCreate = Context.Reference<(typeof FileFinder)["create"]>(
-  "t3/workspace/WorkspaceSearchIndex/FileFinderCreate",
-  {
-    defaultValue: () => (options) => FileFinder.create(options),
-  },
-);
+export const FileFinderCreate = Context.Reference<
+  (typeof import("@ff-labs/fff-node"))["FileFinder"]["create"]
+>("t3/workspace/WorkspaceSearchIndex/FileFinderCreate", {
+  defaultValue: () => (options) => loadFileFinder().create(options),
+});
 
 // A glob intersects existing extension constraints; fff ORs bare `*.ext` constraints together.
 const IMAGE_SEARCH_CONSTRAINT = `**/*.{${PROJECT_FAVICON_EXTENSIONS.map((extension) =>
