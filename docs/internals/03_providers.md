@@ -69,15 +69,26 @@ hidden child driver of its local driver (`parentDriver` set, `executionLocation:
 reusing the local CLI, sign-in, and settings instead of owning credentials of its own. Clients hide
 these drivers from local pickers and provider settings; a Cloud composer offers only the selected
 cloud provider's models. Capabilities are declared honestly: no checkpoints, rollback, steering, or
-approvals the vendor cloud cannot enforce, and no live stream where the vendor exposes none (Claude
-Code cloud progress lives on claude.ai; Antigravity remote progress in T3's terminal panel).
+approvals the vendor cloud cannot enforce, and no live stream where the vendor exposes none
+(Antigravity remote progress is in T3's terminal panel).
 
 A cloud task outlives the server, so restart recovery does not cut its turn. A turn that starts
 while its thread reads `running` with a task id is a re-attach (`isCloudReattachTurn`): recovery
 sends the same run back through `provider-turn.start`, and the adapter only watches (Antigravity
 reopens `agy --conversation=<id>` first; no adapter resends the prompt). Replies come from what each
-vendor exposes: Codex streams them, Antigravity's are read from the terminal when its footer returns
-to the prompt, and Claude's have no public source, so T3 posts the pushed commits and diffstat.
+vendor exposes: Codex streams them, or shows them on its resume screen after a restart, since its
+stream cannot be rejoined. Antigravity's are read from the terminal when its footer returns
+to the prompt, and Claude's are read through the `claude` CLI's own connector tool, called from a
+short Haiku turn. The CLI's OAuth token is never used outside the CLI, so that turn is the cost of
+reading a session.
+
+A new cloud session cannot call T3's tools, so it gets the history as a file: rendered on the host,
+encrypted, and delivered through the same temporary ref as `.env` files. Switching cloud providers
+is a new session from the pushed branch, so anything the previous one did not push is lost to it.
+So is changing the model or effort: every vendor fixes both when a session starts and silently keeps
+them on resume, so such a turn takes the fresh-native-session path of a failed resume.
+A cloud child's result carries a diff-and-apply command instead of a merge, because its snapshot
+commit contains the parent's uncommitted edits.
 
 In contracts and code this is always **provider-cloud**. Bare "cloud" means T3 Connect's relay
 ([T3 Connect](./06_t3-connect.md)); user-facing copy may say "Cloud" for the workspace mode.

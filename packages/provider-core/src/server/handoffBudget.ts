@@ -199,6 +199,10 @@ export function historicalMessage(
     case "proposed_plan":
       text = item.markdown;
       break;
+    case "subagent":
+      if (item.result === null || item.result.trim() === "") return null;
+      text = `Subagent${item.title ? ` "${item.title}"` : ""} reported:\n${item.result}`;
+      break;
     default:
       return null;
   }

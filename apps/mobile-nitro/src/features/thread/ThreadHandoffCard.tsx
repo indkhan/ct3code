@@ -21,6 +21,7 @@ import {
   useCanMoveThreads,
   useConnectLinkedEnvironment,
 } from "../../state/peerLinks.ts";
+import { runThreadCloudAction } from "../../state/threadCloud.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -97,7 +98,10 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const screenFocused = useIsFocused();
-  const canMove = useCanMoveThreads(thread.environmentId);
+  const canMoveOverLink = useCanMoveThreads(thread.environmentId);
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(thread.environmentId),
+  );
   const canAdopt = useAtomValue(
     threadHandoffEnvironment.adopt.permissionAtom(thread.environmentId),
   );
@@ -150,6 +154,8 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
     return null;
   }
   const machine = handoff.label;
+  const toCloud = handoff.destination === "provider-cloud";
+  const canMove = toCloud ? canMoveToCloud : canMoveOverLink;
 
   const keepHere = async () => {
     setCancelling(true);
@@ -193,7 +199,9 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
 
   const title =
     handoff.state === "pending"
-      ? m(msg`Moving to ${{ machine }} when this turn ends`)
+      ? toCloud
+        ? m(msg`Continuing in ${{ machine }} when the current work ends`)
+        : m(msg`Moving to ${{ machine }} when this turn ends`)
       : handoff.state === "departing"
         ? m(msg`Moving to ${{ machine }}…`)
         : handoff.state === "departed"
@@ -247,12 +255,14 @@ function ThreadHandoffCardContent(props: { readonly thread: EnvironmentThreadShe
             <Button
               label={m(msg("Try again"))}
               compact
-              onPress={() =>
-                navigation.push("ThreadHandoff", {
-                  environmentId: thread.environmentId,
-                  threadId: thread.id,
-                })
-              }
+              onPress={() => {
+                if (toCloud) void runThreadCloudAction(thread, "move");
+                else
+                  navigation.push("ThreadHandoff", {
+                    environmentId: thread.environmentId,
+                    threadId: thread.id,
+                  });
+              }}
             />
           ) : null}
           <Button

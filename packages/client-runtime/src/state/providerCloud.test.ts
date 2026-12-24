@@ -7,7 +7,7 @@ import {
   providerCloudShowsMarkDone,
   providerCloudVendorLabel,
   pullRequestUrlForBranch,
-} from "./providerCloud";
+} from "./providerCloud.ts";
 
 describe("providerCloud", () => {
   it("maps local drivers to their cloud drivers", () => {
@@ -45,6 +45,9 @@ describe("providerCloud", () => {
       "https://github.com/owner/repo/pull/new/feat/x",
     );
     expect(pullRequestUrlForBranch("https://github.com/owner/repo.git", "feat/x")).toBe(
+      "https://github.com/owner/repo/pull/new/feat/x",
+    );
+    expect(pullRequestUrlForBranch("ssh://git@github.com/owner/repo.git", "feat/x")).toBe(
       "https://github.com/owner/repo/pull/new/feat/x",
     );
     expect(pullRequestUrlForBranch(null, "feat/x")).toBeNull();

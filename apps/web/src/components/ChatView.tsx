@@ -3210,6 +3210,9 @@ export default function ChatView(props: ChatViewProps) {
   const providerCloudBannerItem = useProviderCloudBannerItem(
     activeThreadShell,
     activeThreadRef,
+    // The picked model, since a started thread's own provider stays selected here until it sends.
+    providerInstanceEntries.find((entry) => entry.instanceId === selectedProviderByThreadId)
+      ?.driverKind ?? selectedProvider,
     () => {
       // The Antigravity remote TUI lives in the terminal drawer; opening it must not toggle shut.
       if (!terminalUiState.terminalOpen) toggleTerminalVisibilityStable();

@@ -29,6 +29,8 @@ export type ThreadActionMenuId =
   | "share-guest"
   | "move-workspace"
   | "continue-elsewhere"
+  | "continue-in-cloud"
+  | "bring-back"
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -137,6 +139,10 @@ export interface ThreadActionMenuState {
   readonly canShareWithGuest?: boolean;
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
   readonly canContinueElsewhere?: boolean;
+  /** `move` where the thread's vendor offers a cloud, `bringBack` on a thread already there. */
+  readonly cloudAction?: "move" | "bringBack" | undefined;
+  /** The cloud turn still writes to the branch, or another cloud action runs. */
+  readonly cloudActionBlocked?: boolean;
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
@@ -317,6 +323,29 @@ function copyChildren(
   ];
 }
 
+function cloudActionItem(
+  state: Pick<ThreadActionMenuState, "cloudAction" | "cloudActionBlocked">,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (state.cloudAction === undefined) return [];
+  const disabled = state.cloudActionBlocked === true;
+  return [
+    state.cloudAction === "move"
+      ? {
+          id: "continue-in-cloud",
+          label: resolve(msg("Continue in cloud")),
+          icon: "cloud-upload",
+          disabled,
+        }
+      : {
+          id: "bring-back",
+          label: resolve(msg("Bring back from cloud")),
+          icon: "cloud-download",
+          disabled,
+        },
+  ];
+}
+
 /** Joins groups of items with a separator before each group after the first non-empty one. */
 export function joinMenuGroups<T extends string>(
   groups: ReadonlyArray<ReadonlyArray<ContextMenuItem<T>>>,
@@ -448,6 +477,7 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...cloudActionItem(state, resolve).map(({ icon: _icon, ...item }) => item),
     ...(state.canContinueElsewhere
       ? [
           {
@@ -638,6 +668,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    ...cloudActionItem(state, resolve),
     ...(state.canContinueElsewhere
       ? [
           {

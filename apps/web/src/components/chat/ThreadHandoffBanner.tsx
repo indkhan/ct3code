@@ -19,6 +19,7 @@ import { environmentCatalog } from "~/connection/catalog";
 import type { MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useConnectedEnvironmentIds } from "~/state/environments";
+import { runThreadCloudAction } from "~/state/threadCloud";
 import {
   canMoveThreadsAtom,
   dismissedThreadHandoffsAtom,
@@ -91,8 +92,11 @@ export function useThreadHandoffBannerItem(
   const [cancelling, setCancelling] = useState(false);
   const connected = useConnectedEnvironmentIds();
   const dismissed = useAtomValue(dismissedThreadHandoffsAtom);
-  const canMove = useAtomValue(
+  const canMoveOverLink = useAtomValue(
     canMoveThreadsAtom(shell?.environmentId ?? ("" as HandoffShell["environmentId"])),
+  );
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(shell?.environmentId ?? null),
   );
   // Adopting is local to this machine, so it does not need linked environments switched on.
   const canAdopt = useAtomValue(
@@ -144,13 +148,17 @@ export function useThreadHandoffBannerItem(
   const id = `thread-handoff:${shell.id}:${handoff.handoffId}:${handoff.state}`;
   const icon = <MonitorUpIcon />;
   const machine = handoff.label;
+  const toCloud = handoff.destination === "provider-cloud";
+  const canMove = toCloud ? canMoveToCloud : canMoveOverLink;
   switch (handoff.state) {
     case "pending":
       return {
         id,
         variant: "info",
         icon,
-        title: gt`Moving to ${{ machine }} when this turn ends`,
+        title: toCloud
+          ? gt`Continuing in ${{ machine }} when the current work ends`
+          : gt`Moving to ${{ machine }} when this turn ends`,
         description: gt`Sending a message keeps it here instead.`,
         actions: (
           <Button
@@ -230,9 +238,11 @@ export function useThreadHandoffBannerItem(
                 <Button
                   size="xs"
                   variant="ghost"
-                  onClick={() =>
-                    openThreadHandoffDialog(scopeThreadRef(shell.environmentId, shell.id))
-                  }
+                  onClick={() => {
+                    const threadRef = scopeThreadRef(shell.environmentId, shell.id);
+                    if (toCloud) void runThreadCloudAction(threadRef, "move");
+                    else openThreadHandoffDialog(threadRef);
+                  }}
                 >
                   {gt`Try again`}
                 </Button>

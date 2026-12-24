@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+  cloudSwitchWarning,
+  cloudTurnNotice,
+  providerCloudShowsMarkDone,
+} from "@t3tools/client-runtime/state/provider-cloud";
 import {
   claudeCloudSessionUrl,
   type EnvironmentId,
@@ -11,16 +12,14 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, CloudIcon, TerminalIcon } from "lucide-react";
-import { useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
+import { pendingCloudActionsAtom, runThreadCloudAction } from "~/state/threadCloud";
 import { threadHandoffEnvironment } from "~/state/threadHandoff";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 export interface ProviderCloudShell {
@@ -30,86 +29,57 @@ export interface ProviderCloudShell {
 }
 
 /**
- * The provider cloud notice above the composer. Claude cloud progress lives on claude.ai
- * (opened through T3's link handling, the desktop preview panel where available); Antigravity
- * remote progress lives in T3's live terminal panel. Either way T3 watches the branch and can
- * be told the turn is done.
+ * The provider cloud notice above the composer, for a turn still under way or one that broke.
+ * Antigravity's live progress is in the terminal panel, Claude's session also opens on claude.ai.
  */
 export function useProviderCloudBannerItem(
   shell: ProviderCloudShell | null | undefined,
   threadRef: ScopedThreadRef | null | undefined,
+  /** The driver the composer would send the next message to. */
+  nextDriver: string | null,
   onOpenLiveTerminal?: (() => void) | undefined,
 ): ComposerBannerStackItem | null {
   const gt = useGT();
+  const m = useMessages();
   const openLink = useOpenLink(threadRef ?? null);
-  const markDone = useAtomCommand(threadHandoffEnvironment.markCloudDone, {
-    reportFailure: false,
-  });
   const canMarkDone = useAtomValue(
     threadHandoffEnvironment.markCloudDone.permissionAtom(shell?.environmentId ?? null),
   );
-  const [markingDone, setMarkingDone] = useState(false);
+  const markingDone = useAtomValue(pendingCloudActionsAtom, (pending) =>
+    shell == null
+      ? false
+      : pending.has(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))),
+  );
   const providerCloud = shell?.providerCloud;
-  if (
-    shell == null ||
-    providerCloud === undefined ||
-    // The result is already in the chat, and the side panel keeps Bring back and Open PR.
-    providerCloud.status === "completed" ||
-    (providerCloud.providerDriver !== "claude-cloud" &&
-      providerCloud.providerDriver !== "antigravity-cloud")
-  ) {
-    return null;
+  // Its result is already in the chat, and the header keeps Bring back.
+  const notice = cloudTurnNotice(providerCloud, m);
+  if (shell == null || providerCloud === undefined) return null;
+  const warning = cloudSwitchWarning(providerCloud, nextDriver, m);
+  if (warning !== null) {
+    return {
+      id: `provider-cloud:${shell.id}:switch:${nextDriver}`,
+      variant: "warning",
+      icon: <CloudIcon />,
+      ...warning,
+    };
   }
+  if (notice === null) return null;
   const isAntigravityCloud = providerCloud.providerDriver === "antigravity-cloud";
-  const sessionUrl = isAntigravityCloud ? null : claudeCloudSessionUrl(providerCloud.taskId);
-  const envFiles =
-    providerCloud.envFilesDelivered !== undefined && providerCloud.envFilesDelivered.length > 0
-      ? gt`Env files sent: ${{ files: providerCloud.envFilesDelivered.join(", ") }}.`
+  const sessionUrl =
+    providerCloud.providerDriver === "claude-cloud"
+      ? claudeCloudSessionUrl(providerCloud.taskId)
       : null;
-  const active = providerCloud.status === "starting" || providerCloud.status === "running";
-  const title = isAntigravityCloud
-    ? providerCloud.status === "failed"
-      ? gt`Antigravity remote turn failed`
-      : providerCloud.status === "disconnected"
-        ? gt`Antigravity remote disconnected`
-        : gt`Antigravity remote is working on this`
-    : providerCloud.status === "failed"
-      ? gt`Claude Code cloud turn failed`
-      : providerCloud.status === "disconnected"
-        ? gt`Claude Code cloud disconnected`
-        : gt`Claude Code cloud is working on this`;
   const descriptionParts = [
-    active
-      ? isAntigravityCloud
-        ? gt`Live progress is in the terminal panel. When it returns to its prompt, CT3 Code posts the reply here and finishes the turn. It also watches ${{ branch: providerCloud.branch ?? "origin" }} for a pushed result, or choose Refresh / Mark done to finish sooner.`
-        : gt`Live progress is on claude.ai. CT3 Code watches ${{ branch: providerCloud.branch ?? "origin" }} and posts the pushed commits here when the work lands, or choose Refresh / Mark done when nothing is pushed. The full reply stays on claude.ai.`
-      : gt`Its result is on ${{ branch: providerCloud.branch ?? "the cloud branch" }}. Bring the branch back or open a PR from the side panel.`,
-    envFiles,
-  ].filter((part): part is string => part !== null);
-  const runMarkDone = () => {
-    setMarkingDone(true);
-    void markDone({
-      environmentId: shell.environmentId,
-      input: { threadId: shell.id },
-    }).then((result) => {
-      setMarkingDone(false);
-      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Could not mark this cloud turn done`,
-          ...(error instanceof Error ? { description: error.message } : {}),
-          data: { threadRef: scopeThreadRef(shell.environmentId, shell.id) },
-        }),
-      );
-    });
-  };
+    notice.description,
+    ...(providerCloud.envFilesDelivered?.length
+      ? [gt`Env files sent: ${{ files: providerCloud.envFilesDelivered.join(", ") }}.`]
+      : []),
+  ];
   return {
     id: `provider-cloud:${shell.id}:${providerCloud.status}`,
     variant: providerCloud.status === "failed" ? "error" : "info",
     icon: <CloudIcon />,
-    title,
+    title: notice.title,
     description: descriptionParts.join(" "),
     actions: (
       <>
@@ -128,12 +98,14 @@ export function useProviderCloudBannerItem(
             <ArrowUpRightIcon />
           </Button>
         ) : null}
-        {active ? (
+        {notice.active && providerCloudShowsMarkDone(providerCloud.providerDriver) ? (
           <Button
             size="xs"
             variant="ghost"
             disabled={!canMarkDone || markingDone}
-            onClick={runMarkDone}
+            onClick={() =>
+              void runThreadCloudAction(scopeThreadRef(shell.environmentId, shell.id), "markDone")
+            }
           >
             {markingDone ? <Spinner size="sm" aria-hidden /> : null}
             {gt`Refresh / Mark done`}

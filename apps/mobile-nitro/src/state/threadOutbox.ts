@@ -41,7 +41,7 @@ import { environmentShell } from "./environments.ts";
 import { alert } from "../ui/uikit.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { environmentSession, serverEnvironment, sessionHasScope } from "./server.ts";
-import { defaultCloudProviderDriver } from "../features/modelPicker/providerCloud.ts";
+import { defaultCloudProviderDriver } from "@t3tools/client-runtime/state/provider-cloud";
 import { workspaceConnections } from "./threadList.ts";
 import {
   environmentThreadShells,

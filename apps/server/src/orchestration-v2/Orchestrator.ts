@@ -157,6 +157,7 @@ import {
   isCheckpointRestoreIsolated,
   SHARED_WORKSPACE_RESTORE_MESSAGE,
 } from "./CheckpointRestoreSafety.ts";
+import { OpensCloudMove, withCloudHandback } from "./CloudTurnPreparation.ts";
 import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import {
   CanRememberProjectApproval,
@@ -8620,6 +8621,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: { readonly commandId: CommandId; readonly threadId: ThreadId },
     handoff: OrchestrationV2ThreadProjection["thread"]["handoff"],
   ) {
+    if (
+      handoff?.state === "departing" &&
+      handoff.destination === "provider-cloud" &&
+      (yield* OpensCloudMove)
+    )
+      return;
     if (handoff?.state === "departing" || handoff?.state === "departed") {
       return yield* new OrchestratorThreadMovedError({
         commandId: command.commandId,
@@ -11814,6 +11821,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 providerDriver: cloudStrategy.providerDriver,
                 branch: cloudStrategy.branch ?? null,
                 remoteUrl: cloudStrategy.remoteUrl ?? null,
+                ...(cloudStrategy.baseRef ? { snapshotSha: cloudStrategy.baseRef } : {}),
                 taskId: null,
                 ...(cloudStrategy.envRef === undefined ? {} : { envRef: cloudStrategy.envRef }),
                 ...(cloudStrategy.envFilesDelivered === undefined
@@ -18149,7 +18157,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const now = yield* DateTime.now;
-      const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const childAnswer = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const result = {
+        ...childAnswer,
+        text: withCloudHandback(childAnswer.text, childControls.thread.providerCloud),
+      };
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,

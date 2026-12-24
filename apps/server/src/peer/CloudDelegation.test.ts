@@ -54,6 +54,7 @@ describe("CloudDelegation.prepareCloudChild", () => {
                   files: [".env"] as ReadonlyArray<string>,
                 }),
               ),
+            deliverContext: die,
             confirmDelivered: die,
           }),
         ),

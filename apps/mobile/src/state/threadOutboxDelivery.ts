@@ -39,7 +39,7 @@ import { createDebugLogger } from "../lib/debugLog";
 import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { buildProjectThreadStartTurnInput } from "../lib/projectThreadStartTurn";
-import { defaultCloudProviderDriver } from "../lib/providerCloud";
+import { defaultCloudProviderDriver } from "@t3tools/client-runtime/state/provider-cloud";
 import { serializeComposerMessageForServer, uploadedComposerContext } from "../lib/composerContext";
 import { prepareTurnAttachments } from "../lib/attachmentUpload";
 import {

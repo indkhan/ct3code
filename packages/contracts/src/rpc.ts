@@ -1105,6 +1105,8 @@ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
     projectId: Schema.optional(ProjectId),
     /** The agent's request this accepts, when the move answers one. */
     turnItemId: Schema.optional(TurnItemId),
+    /** Provider cloud only: move once the running turn and its subagents finish. */
+    whenIdle: Schema.optional(Schema.Boolean),
   }),
   success: OrchestrationV2ThreadHandoff,
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
@@ -1132,13 +1134,19 @@ const WsThreadHandoffAdoptRpc = Rpc.make(WS_METHODS.threadHandoffAdopt, {
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
 
-/** Moves a local thread to its provider's cloud on a pushed snapshot of its checkout. */
+/**
+ * Moves a local thread to its provider's cloud on a pushed snapshot of its checkout. A running turn
+ * is stopped first and continues there. For a thread already in a cloud, `providerDriver` continues
+ * it in that vendor's cloud instead.
+ */
 const WsThreadCloudMoveRpc = Rpc.make(WS_METHODS.threadCloudMove, {
   payload: Schema.Struct({
     threadId: ThreadId,
     /** The cloud driver to move to; defaults to the thread provider's cloud counterpart. */
     providerDriver: Schema.optional(ProviderDriverKind),
     continuationPrompt: Schema.optional(Schema.String),
+    /** Stop subagents that still run. Without it the move is refused with `runningSubagents`. */
+    stopSubagents: Schema.optional(Schema.Boolean),
   }),
   success: Schema.Struct({
     threadId: ThreadId,
@@ -1155,6 +1163,8 @@ const WsThreadCloudBringBackRpc = Rpc.make(WS_METHODS.threadCloudBringBack, {
     threadId: ThreadId,
     worktreePath: Schema.String,
     branch: Schema.String,
+    /** The last cloud turn pushed no commit, so edits it may have made are not here. */
+    nothingPushed: Schema.optional(Schema.Boolean),
   }),
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });

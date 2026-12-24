@@ -8,6 +8,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -481,7 +482,10 @@ it.live(
           path.join(repo, "t3.json"),
           JSON.stringify({
             worktreeLayout: {
-              create: `echo create >> "${ran}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
+              create:
+                (yield* HostProcess.Platform) === "win32"
+                  ? `echo create>>"${ran}" && git worktree add -q -b "%T3_WORKTREE_BRANCH%" "%T3_WORKTREE_PROJECT_PATH%"`
+                  : `echo create >> "${ran}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
             },
           }),
         );
@@ -580,7 +584,7 @@ it.live(
             });
             const fullSettled = yield* preparationSettled(full.threadId);
             assert.equal(fullSettled.runs[0]?.status, "starting");
-            assert.equal(yield* readRan, "create\n");
+            assert.equal((yield* readRan).trimEnd(), "create");
             assert.equal(fixture.setupCalls.length, 1);
           }).pipe(Effect.provide(fixture.layer));
         }).pipe(Effect.provide(layerTaskFolders));

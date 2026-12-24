@@ -688,52 +688,6 @@ export type ChangesLineTotals = {
 // working tree and the Changes row read +0 while Diff still showed the work.
 // The Diff panel's branch comparison wins when it has file stats, so a remembered base or
 // hidden whitespace reads the same in the row as in the panel.
-/** The cloud driver each local driver can move a thread to. */
-const LOCAL_TO_CLOUD_DRIVER_KINDS: Readonly<Record<string, string>> = {
-  codex: "codex-cloud",
-  claudeAgent: "claude-cloud",
-  antigravity: "antigravity-cloud",
-};
-
-export function cloudDriverForLocalDriverKind(
-  driverKind: string | null | undefined,
-): string | undefined {
-  return driverKind == null ? undefined : LOCAL_TO_CLOUD_DRIVER_KINDS[driverKind];
-}
-
-/** Claude and Antigravity remote turns can finish without pushing code, so they offer manual completion. */
-export function providerCloudShowsMarkDone(driverKind: string | null | undefined): boolean {
-  return driverKind === "claude-cloud" || driverKind === "antigravity-cloud";
-}
-
-export function providerCloudVendorLabel(driverKind: string): string {
-  switch (driverKind) {
-    case "codex-cloud":
-      return "Codex";
-    case "claude-cloud":
-      return "Claude Code";
-    case "antigravity-cloud":
-      return "Antigravity";
-    default:
-      return "provider";
-  }
-}
-
-/** The host's new-pull-request page for a branch, from any common git remote URL shape. */
-export function pullRequestUrlForBranch(
-  remoteUrl: string | null | undefined,
-  branch: string | null | undefined,
-): string | null {
-  if (!remoteUrl || !branch) return null;
-  const trimmed = remoteUrl.trim().replace(/\.git\/?$/, "");
-  const scpLike = /^[^@/]+@([^:/]+):(.+)$/.exec(trimmed);
-  const webBase = scpLike
-    ? `https://${scpLike[1]}/${scpLike[2]}`
-    : trimmed.replace(/^ssh:\/\/(?:[^@/]+@)?/, "https://");
-  if (!/^https?:\/\//.test(webBase)) return null;
-  return `${webBase.replace(/\/$/, "")}/pull/new/${branch}`;
-}
-
 export function resolveChangesTotals(
   status: VcsStatusResult | null | undefined,
   branchPreview?: ReviewDiffPreviewSource | null,

@@ -458,6 +458,7 @@ const HANDOFF_HISTORY_ITEM_TYPES = [
   "run_interrupt_result",
   "file_change",
   "proposed_plan",
+  "subagent",
 ] as const satisfies ReadonlyArray<OrchestrationV2TurnItem["type"]>;
 
 const HANDOFF_HISTORY_ITEM_TYPES_LIST = `(${HANDOFF_HISTORY_ITEM_TYPES.map((type) => `'${type}'`).join(",")})`;
@@ -467,6 +468,7 @@ const HANDOFF_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
   "dynamic_tool",
   "web_search",
   "file_change",
+  "subagent",
 ] satisfies ReadonlyArray<(typeof HANDOFF_HISTORY_ITEM_TYPES)[number]>);
 
 // A handoff holds at most 64 KB and a message's IDs and labels alone cost over 250 bytes, so the
@@ -503,6 +505,15 @@ const limitCommandInput = (text: string) =>
         `${text.slice(0, HANDOFF_COMMAND_INPUT_CHARS).replace(/[\uD800-\uDBFF]$/u, "")}\n[truncated]`,
       );
 
+const HANDOFF_SUBAGENT_RESULT_CHARS = 8_000;
+
+const limitSubagentResult = (text: string | null) =>
+  text === null || text.length <= HANDOFF_SUBAGENT_RESULT_CHARS
+    ? text
+    : copyText(
+        `${text.slice(0, HANDOFF_SUBAGENT_RESULT_CHARS).replace(/[\uD800-\uDBFF]$/u, "")}\n[truncated]`,
+      );
+
 // Fork visibility and coverage still need item identities, including items with no historical message.
 function compactHandoffItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   switch (item.type) {
@@ -536,7 +547,7 @@ function compactHandoffItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnI
       return { ...item, text: "" };
     case "subagent": {
       const { progress: _progress, ...task } = item;
-      return { ...task, prompt: "", result: null };
+      return { ...task, prompt: "", result: limitSubagentResult(task.result) };
     }
     default:
       return item;

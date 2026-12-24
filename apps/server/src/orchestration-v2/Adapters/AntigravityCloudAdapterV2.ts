@@ -37,6 +37,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as NodeOS from "node:os";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -50,12 +51,23 @@ import * as AntigravityInstallation from "../../provider/AntigravityInstallation
 import {
   type CloudRunGit,
   cloudBranchAdvanced,
+  gatherCloudBranchSummary,
+  formatCloudBranchSummary,
   cloudReattachBaseline,
   isCloudReattachTurn,
+  needsCloudCheckout,
+  ownCloudTaskId,
   noGitResult,
   parseLsRemoteRefs,
   stripAnsiCodes,
 } from "./ClaudeCloudAdapterV2.ts";
+import {
+  askCloudTrustQuestion,
+  cloudPushedFilesFields,
+  emitCloudPushBlocked,
+  makeCloudToolItemEmitter,
+  type PendingCloudQuestions,
+} from "./cloudTurnItems.ts";
 
 export const ANTIGRAVITY_CLOUD_DRIVER_KIND = ProviderDriverKind.make("antigravity-cloud");
 export const ANTIGRAVITY_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("antigravity");
@@ -73,7 +85,7 @@ export const AntigravityCloudProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
-    supportsProviderSwitchingViaHandoff: false,
+    supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: false,
     pendingRequestsSurviveRestart: false,
   },
@@ -202,6 +214,7 @@ export function resolveAntigravityCloudEffort(
 export function buildAntigravityCloudLaunchArgs(input: {
   readonly taskId?: string | null | undefined;
   readonly logFile?: string | undefined;
+  readonly project?: string | undefined;
   readonly model?: string | null | undefined;
   readonly effort?: string | null | undefined;
 }): ReadonlyArray<string> {
@@ -210,6 +223,7 @@ export function buildAntigravityCloudLaunchArgs(input: {
   const effort = input.effort?.trim().toLowerCase();
   return [
     "--remote-agent",
+    ...(!taskId && input.project?.trim() ? [`--project=${input.project.trim()}`] : []),
     ...(taskId ? [`--conversation=${taskId}`] : []),
     ...(!taskId && model && model !== ANTIGRAVITY_DEFAULT_MODEL ? [`--model=${model}`] : []),
     ...(!taskId && effort && ANTIGRAVITY_CLI_EFFORT_VALUES.has(effort)
@@ -258,13 +272,16 @@ export function antigravityCloudOpeningPreamble(
   branch: string,
   envStep?: string | null,
   remoteUrl?: string | null,
+  project?: string,
 ): string {
   const repoName = remoteUrl ? remoteRepoNameFromUrl(remoteUrl) : null;
   return [
     "CT3 Code started this session in Antigravity remote.",
-    remoteUrl && repoName
-      ? `Before doing anything else, run: git clone ${remoteUrl} && cd ${repoName} && git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`
-      : `Before doing anything else, clone this repository first (Antigravity remote starts with no repository), then run: git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`,
+    project?.trim() && repoName
+      ? `Use the connected ${repoName} repository in this remote project. Run git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD. If it is not connected, report the error and stop.`
+      : remoteUrl && repoName
+        ? `Before doing anything else, run: git clone ${remoteUrl} && cd ${repoName} && git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`
+        : `Before doing anything else, clone this repository first (Antigravity remote starts with no repository), then run: git fetch origin ${branch} && git checkout -b ${branch} FETCH_HEAD`,
     ...(envStep ? [envStep] : []),
     `When you are done, commit your changes and push them to ${branch} on origin.`,
     "",
@@ -285,6 +302,9 @@ export function remoteRepoNameFromUrl(remoteUrl: string): string | null {
   return name.length > 0 && name !== trimmed ? name : null;
 }
 
+// A terminal redraw can wrap a UUID in the middle of the echoed launch command.
+const partialConversationId = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f-]*$/iu.test(id) && id.length < 36;
 const CONVERSATION_ID_PATTERNS = [
   /--conversation=([A-Za-z0-9][A-Za-z0-9_-]{2,})/u,
   /conversation(?:\s*id)?\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9_-]{2,})/iu,
@@ -295,13 +315,17 @@ export function parseAntigravityConversationId(output: string): string | null {
   const text = stripAnsiCodes(output);
   for (const pattern of CONVERSATION_ID_PATTERNS) {
     const match = pattern.exec(text);
-    if (match?.[1]) return match[1];
+    const id = match?.[1];
+    if (id && !partialConversationId(id)) return id;
   }
   return null;
 }
 
 /** Footer text the remote TUI shows while its prompt accepts input. */
 const ANTIGRAVITY_CLOUD_READY_MARKERS = ["? for shortcuts", "esc to cancel"] as const;
+
+const TRUST_PROMPT_PATTERN = /Do you trust the contents of this project\?/iu;
+const TRUST_YES_SELECTED_PATTERN = />\s*Yes, I trust this folder/iu;
 
 const FIRST_RUN_PATTERN = /data sharing|terms of service|choose (?:a |your )?theme/iu;
 
@@ -311,8 +335,8 @@ export function antigravityCloudOutputReady(outputTail: string): boolean {
 }
 
 /** An escape in the text would end the bracketed paste early. */
-function terminalPrompt(text: string): string {
-  return `${TERMINAL_BRACKETED_PASTE_START}${text.replaceAll("\u001b", "")}${TERMINAL_BRACKETED_PASTE_END}\r`;
+function terminalPrompt(text: string, submit = "\r"): string {
+  return `${TERMINAL_BRACKETED_PASTE_START}${text.replaceAll("\u001b", "")}${TERMINAL_BRACKETED_PASTE_END}${submit}`;
 }
 
 const ANTIGRAVITY_IDLE_FOOTER = "? for shortcuts";
@@ -392,6 +416,11 @@ export function extractAntigravityCloudReply(input: {
       break;
     }
   }
+  if (
+    start === -1 &&
+    lines.some((line) => /Antigravity CLI \d|Introducing Gemini|esc to dismiss/iu.test(line))
+  )
+    return "";
   const kept: Array<string> = [];
   let inToolOutput = false;
   let previous: string | undefined;
@@ -473,8 +502,6 @@ interface AntigravityTerminalSession {
   readonly screen: XtermHeadless.Terminal;
   /** agy's log for the current launch, where the conversation id appears. */
   logFile: string | null;
-  /** agy could not reopen `taskId`; the next launch starts a new conversation. */
-  resumeFailed: boolean;
   taskId: string | null;
 }
 
@@ -540,7 +567,21 @@ const antigravityRunning = (
     Effect.orElseSucceed(() => false),
   );
 
+/** The terminal samples its processes every few seconds, so agy can be ready before it is listed. */
+const waitForAntigravityRunning = Effect.fnUntraced(function* (
+  terminals: TerminalManager.TerminalManager["Service"],
+  session: AntigravityTerminalSession,
+) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (yield* antigravityRunning(terminals, session)) return true;
+    yield* Effect.sleep(Duration.millis(250));
+  }
+  return false;
+});
+
 interface ActiveAntigravityCloudTurn {
+  turnBaseSha?: string | undefined;
+  resultSha?: string | undefined;
   readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   interrupted: boolean;
@@ -677,6 +718,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
         const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
         const terminals = terminalService ?? terminalHandle.current;
         const activeTurns = new Map<string, ActiveAntigravityCloudTurn>();
+        const pendingQuestions: PendingCloudQuestions = new Map();
         const terminalSessions = new Map<string, AntigravityTerminalSession>();
         const terminalSessionKey = (threadId: string, terminalId: string) =>
           `${threadId}\u0000${terminalId}`;
@@ -728,12 +770,13 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
         });
 
         const emitProviderCloudState = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+          turn: ActiveAntigravityCloudTurn,
           update: {
             readonly taskId: string | null;
             readonly status: "running" | "completed" | "failed" | "disconnected";
           },
         ) {
+          const { turnInput } = turn;
           const current = turnInput.appThread.providerCloud;
           yield* emit({
             type: "app_thread.created",
@@ -741,14 +784,14 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             appThread: {
               ...turnInput.appThread,
               providerCloud: {
+                ...current,
+                runId: turnInput.runId,
+                ...(turn.turnBaseSha ? { turnBaseSha: turn.turnBaseSha } : {}),
+                ...(turn.resultSha ? { resultSha: turn.resultSha } : {}),
                 providerDriver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
                 branch: current?.branch ?? null,
                 remoteUrl: current?.remoteUrl ?? null,
                 taskId: update.taskId,
-                ...(current?.envFilesDelivered === undefined
-                  ? {}
-                  : { envFilesDelivered: current.envFilesDelivered }),
-                ...(current?.envRef === undefined ? {} : { envRef: current.envRef }),
                 status: update.status,
               },
             },
@@ -856,7 +899,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           const taskId =
             terminalSession?.taskId ??
             known?.nativeThreadRef?.nativeId ??
-            turnInput.appThread.providerCloud?.taskId ??
+            ownCloudTaskId(turnInput.appThread, ANTIGRAVITY_CLOUD_DRIVER_KIND) ??
             null;
           if (outcome.status === "failed") {
             const failure = makeProviderFailure({
@@ -886,7 +929,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               threadId: turnInput.threadId,
               providerTurn: { ...turn.providerTurn, status: "failed", completedAt },
             });
-            yield* emitProviderCloudState(turnInput, { taskId, status: "failed" });
+            yield* emitProviderCloudState(turn, { taskId, status: "failed" });
             yield* emit({
               type: "turn.terminal",
               driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
@@ -910,7 +953,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               completedAt,
             },
           });
-          yield* emitProviderCloudState(turnInput, {
+          yield* emitProviderCloudState(turn, {
             taskId,
             status: outcome.status === "interrupted" ? "disconnected" : "completed",
           });
@@ -933,7 +976,12 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           "AntigravityCloudAdapterV2.startTurn",
         )(function* (turnInput) {
           const startedAt = yield* DateTime.now;
-          const reattach = isCloudReattachTurn(turnInput.appThread);
+          const reattach = isCloudReattachTurn(turnInput.appThread, turnInput.runId);
+          const cloudState = turnInput.appThread.providerCloud;
+          const turnBaseSha =
+            (reattach ? cloudState?.turnBaseSha : undefined) ??
+            cloudState?.resultSha ??
+            cloudState?.snapshotSha;
           const nativeTurnId = `cloud:${turnInput.runId}`;
           const providerTurn: OrchestrationV2ProviderTurn = {
             id: idAllocator.derive.providerTurn({
@@ -951,6 +999,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             model: turnInput.modelSelection.model,
           };
           const turn: ActiveAntigravityCloudTurn = {
+            turnBaseSha,
             turnInput,
             providerTurn,
             interrupted: false,
@@ -1095,7 +1144,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               updatedAt: yield* DateTime.now,
             };
             yield* emitProviderThread(updated);
-            yield* emitProviderCloudState(turnInput, { taskId, status: "running" });
+            yield* emitProviderCloudState(turn, { taskId, status: "running" });
           });
 
           const terminalSessionFor = (threadId: string): AntigravityTerminalSession => {
@@ -1111,7 +1160,6 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               outputSequence: 0,
               screen: antigravityScreen(),
               logFile: null,
-              resumeFailed: false,
               taskId: null,
             };
             terminalSessions.set(key, created);
@@ -1121,13 +1169,17 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           const waitForFreshReady = Effect.fnUntraced(function* (
             terminalManager: TerminalManager.TerminalManager["Service"],
             session: AntigravityTerminalSession,
-          ): Effect.fn.Return<"ready" | "interrupted" | "timeout"> {
+          ): Effect.fn.Return<"ready" | "trust" | "interrupted" | "timeout"> {
             const startedAtMs = yield* Clock.currentTimeMillis;
             let lastSequence = session.outputSequence;
             let lastChangeAtMs = startedAtMs;
             while (true) {
               if (turn.interrupted) return "interrupted";
-              if (antigravityCloudOutputReady(session.outputTail)) return "ready";
+              yield* flushScreen(session.screen);
+              const visible = antigravityScreenText(session.screen, true);
+              if (TRUST_PROMPT_PATTERN.test(visible)) return "trust";
+              const loading = /loading conversation|signing in\.\.\./iu.test(visible);
+              if (!loading && antigravityCloudOutputReady(visible)) return "ready";
               const nowMs = yield* Clock.currentTimeMillis;
               if (session.outputSequence !== lastSequence) {
                 lastSequence = session.outputSequence;
@@ -1136,6 +1188,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               // The echoed launch command also names Antigravity, so this only counts while agy
               // is running. Otherwise the prompt would be typed into a bare shell.
               const looksLikeRemote =
+                !loading &&
                 /remote|antigravity|gemini/iu.test(session.outputTail) &&
                 !FIRST_RUN_PATTERN.test(session.outputTail);
               if (
@@ -1155,9 +1208,89 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             }
           });
 
+          // The prompt's cursor starts on Yes, so anything typed here would accept it for the user.
+          const answerTrustPrompt = Effect.fnUntraced(function* (
+            terminalManager: TerminalManager.TerminalManager["Service"],
+            session: AntigravityTerminalSession,
+          ) {
+            const press = (data: string) =>
+              terminalManager
+                .write({
+                  threadId: turnInput.threadId,
+                  terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
+                  data,
+                })
+                .pipe(
+                  Effect.mapError((cause) =>
+                    launchError(`Could not answer Antigravity's trust prompt: ${cause.message}`),
+                  ),
+                );
+            const promptGone = Effect.gen(function* () {
+              while (
+                !turn.interrupted &&
+                TRUST_PROMPT_PATTERN.test(antigravityScreenText(session.screen, true))
+              ) {
+                yield* Effect.sleep(Duration.millis(100));
+                yield* flushScreen(session.screen);
+              }
+            });
+            const ask = askCloudTrustQuestion({
+              driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+              vendor: "Antigravity",
+              folder: turnCwd,
+              idAllocator,
+              providerSessionId: sessionInput.providerSessionId,
+              turnInput,
+              providerTurn,
+              emit,
+              pending: pendingQuestions,
+              ordinal: turn.nextItemOrdinal++,
+            }).pipe(Effect.mapError((cause) => launchError(cause.message)));
+            // It can also be answered in the live terminal, and Stop ends the wait.
+            const trusted = yield* Effect.raceFirst(ask, promptGone.pipe(Effect.as(null)));
+            if (trusted === null) return;
+            if (
+              trusted &&
+              TRUST_YES_SELECTED_PATTERN.test(antigravityScreenText(session.screen, true))
+            ) {
+              yield* press("\r");
+              return yield* promptGone.pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
+            }
+            yield* press("\u0003");
+            return yield* launchError(
+              trusted
+                ? "CT3 Code could not answer Antigravity's trust prompt. Open the live terminal, answer it there, then send again."
+                : "Antigravity starts remote sessions only from a folder you trust. Send a message to be asked again.",
+            );
+          });
+
+          const closeTerminalSession = Effect.fnUntraced(function* (
+            terminalManager: TerminalManager.TerminalManager["Service"],
+          ) {
+            terminalSessions.delete(
+              terminalSessionKey(turnInput.threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID),
+            );
+            yield* terminalManager
+              .close({
+                threadId: turnInput.threadId,
+                terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID,
+              })
+              .pipe(Effect.ignore);
+          });
+
+          // Settles once agy has the conversation back, so a lost one fails the start instead of
+          // the turn and the server can continue this turn in a new conversation.
+          const reopened = yield* Deferred.make<
+            void,
+            ProviderAdapter.ProviderAdapterTurnStartError
+          >();
+
           const ensureLiveTerminal = Effect.fnUntraced(function* (
             knownTaskId: string | null,
-          ): Effect.fn.Return<AntigravityTerminalSession, AntigravityCloudLaunchError> {
+          ): Effect.fn.Return<
+            AntigravityTerminalSession,
+            AntigravityCloudLaunchError | ProviderAdapter.ProviderCloudSessionLostError
+          > {
             if (terminals === undefined) {
               return yield* launchError(
                 "This server has no terminal to run the Antigravity remote session in. Antigravity remote turns can only start where CT3 Code runs a terminal.",
@@ -1203,11 +1336,23 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               logDir,
               `${turnInput.threadId.replaceAll(/[^\w-]+/gu, "_")}.log`,
             );
+            if (session.taskId && partialConversationId(session.taskId)) {
+              const previous = yield* fileSystem
+                .readFileString(session.logFile)
+                .pipe(Effect.orElseSucceed(() => ""));
+              const full = parseAntigravityLogConversationId(previous);
+              if (!full?.startsWith(session.taskId))
+                return yield* launchError(
+                  "The saved remote conversation ID is incomplete. Open Antigravity Agent View to find the original session.",
+                );
+              session.taskId = full;
+            }
             yield* fileSystem.remove(session.logFile).pipe(Effect.ignore);
-            const resumeTaskId = session.resumeFailed ? null : (session.taskId ?? knownTaskId);
+            const resumeTaskId = session.taskId ?? knownTaskId;
             const launchArgs = buildAntigravityCloudLaunchArgs({
               taskId: resumeTaskId,
               logFile: session.logFile,
+              project: processEnvironment.CT3_ANTIGRAVITY_CLOUD_PROJECT,
               model: turnInput.modelSelection.model,
               effort: resolveAntigravityCloudEffort(turnInput.modelSelection.options),
             });
@@ -1225,11 +1370,16 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 ),
               );
             session.alive = true;
-            const ready = yield* waitForFreshReady(terminals, session);
+            let ready = yield* waitForFreshReady(terminals, session);
+            if (ready === "trust") {
+              yield* Deferred.succeed(reopened, undefined);
+              yield* answerTrustPrompt(terminals, session);
+              ready = yield* waitForFreshReady(terminals, session);
+            }
             if (ready === "interrupted") {
               return yield* launchError("Antigravity remote launch was interrupted.");
             }
-            if (ready === "timeout") {
+            if (ready !== "ready") {
               return yield* launchError(
                 "Antigravity remote did not show its prompt in the live terminal. Open the live terminal to finish Google sign-in or first-run setup, then send again.",
               );
@@ -1239,11 +1389,10 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               resumeTaskId !== null &&
               /conversation not found/iu.test(antigravityScreenText(session.screen, true))
             ) {
-              session.resumeFailed = true;
-              session.taskId = null;
-              return yield* launchError(
-                `Antigravity could not reopen remote conversation ${resumeTaskId}. Work it already started may still push to ${branch ?? "the cloud branch"}. Send a message to start a new Antigravity conversation on the same branch.`,
-              );
+              yield* closeTerminalSession(terminals);
+              return yield* new ProviderAdapter.ProviderCloudSessionLostError({
+                message: `Antigravity no longer has remote conversation ${resumeTaskId}. Send a message to continue in a new one on ${branch ?? "the same branch"}.`,
+              });
             }
             const parsedTaskId = parseAntigravityConversationId(session.outputTail);
             if (parsedTaskId !== null) {
@@ -1258,6 +1407,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           const watchTurn = Effect.fnUntraced(function* (
             live: AntigravityTerminalSession,
             submittedAtMs: number,
+            prompt: string,
           ) {
             const completion = yield* Deferred.make<CloudWatchOutcome>();
             activeCloudWatches.set(turnInput.threadId, completion);
@@ -1268,11 +1418,13 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               let baseline: ReadonlyMap<string, string> = noRefs;
               if (branch !== null) {
                 const remote = yield* lsRemoteRefs(turnCwd, branch);
-                baseline = reattach
-                  ? yield* cloudReattachBaseline(runGitSafe, { cwd: turnCwd, branch, remote })
-                  : remote;
+                baseline = turnBaseSha
+                  ? new Map([[`refs/heads/${branch}`, turnBaseSha]])
+                  : reattach
+                    ? yield* cloudReattachBaseline(runGitSafe, { cwd: turnCwd, branch, remote })
+                    : remote;
                 // After a restart the branch may already have moved, so look before the first wait.
-                if (reattach && cloudBranchAdvanced({ baseline, next: remote, branch })) {
+                if (cloudBranchAdvanced({ baseline, next: remote, branch })) {
                   return "completed" as const;
                 }
               }
@@ -1300,6 +1452,15 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                   (sawBusy || reattach || sinceSubmitMs >= idleGraceMs) &&
                   antigravityCloudTurnIdle(antigravityScreenText(live.screen, true))
                 ) {
+                  if (
+                    !sawBusy &&
+                    !reattach &&
+                    !stripAnsiCodes(live.turnOutput).toLowerCase().includes(promptSnippet(prompt))
+                  ) {
+                    return yield* launchError(
+                      "Antigravity returned to the prompt without acknowledging this message. Check the live terminal for a welcome screen or sign-in request before retrying.",
+                    );
+                  }
                   return "idle" as const;
                 }
                 if (branch !== null && nowMs - lastGitAtMs >= pollIntervalMs) {
@@ -1320,26 +1481,39 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           });
 
           const runTurn = Effect.gen(function* () {
-            const session = terminalSessions.get(
-              terminalSessionKey(turnInput.threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID),
+            const terminalKey = terminalSessionKey(
+              turnInput.threadId,
+              ANTIGRAVITY_CLOUD_TERMINAL_ID,
             );
-            const knownTaskId =
+            const recordedTaskId =
               turnInput.providerThread.nativeThreadRef?.nativeId ??
-              turnInput.appThread.providerCloud?.taskId ??
-              session?.taskId ??
+              ownCloudTaskId(turnInput.appThread, ANTIGRAVITY_CLOUD_DRIVER_KIND) ??
               null;
+            // A thread that dropped its conversation, for another model, must not type into it.
+            if (
+              terminals !== undefined &&
+              recordedTaskId === null &&
+              terminalSessions.get(terminalKey)?.taskId
+            ) {
+              yield* closeTerminalSession(terminals);
+            }
+            const knownTaskId = recordedTaskId ?? terminalSessions.get(terminalKey)?.taskId ?? null;
             // The opening preamble (clone/checkout, env key) goes to the provider only; the
             // stored message stays exactly what the user typed.
             const providerCloud = turnInput.appThread.providerCloud;
             const promptText =
-              knownTaskId === null && providerCloud?.branch
+              needsCloudCheckout(turnInput.appThread, ANTIGRAVITY_CLOUD_DRIVER_KIND) &&
+              providerCloud?.branch
                 ? antigravityCloudOpeningPreamble(
                     providerCloud.branch,
                     cloudEnvDecryptStepForRef(providerCloud.envRef),
                     providerCloud.remoteUrl,
+                    processEnvironment.CT3_ANTIGRAVITY_CLOUD_PROJECT,
                   ) + messagePrompt
                 : messagePrompt;
+            if (knownTaskId === null) yield* Deferred.succeed(reopened, undefined);
             const live = yield* ensureLiveTerminal(knownTaskId);
+            yield* Deferred.succeed(reopened, undefined);
             if (turn.interrupted) {
               yield* finishTurn(turn, { status: "interrupted" });
               return;
@@ -1350,7 +1524,9 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               );
             }
             // agy 1.6 opens with a dismissable notice that swallows input until Escape clears it.
-            if (live.outputTail.includes("esc to dismiss")) {
+            for (let n = 0; n < 4; n++) {
+              yield* flushScreen(live.screen);
+              if (!/esc to dismiss/iu.test(antigravityScreenText(live.screen, true))) break;
               yield* terminals
                 .write({
                   threadId: turnInput.threadId,
@@ -1359,6 +1535,15 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 })
                 .pipe(Effect.ignore);
               yield* Effect.sleep(Duration.millis(500));
+            }
+            yield* flushScreen(live.screen);
+            if (
+              /esc to dismiss/iu.test(antigravityScreenText(live.screen, true)) ||
+              !(yield* waitForAntigravityRunning(terminals, live))
+            ) {
+              return yield* launchError(
+                "Antigravity is not accepting input. Check the live terminal and retry.",
+              );
             }
             turn.promptSent = true;
             if (reattach) {
@@ -1394,11 +1579,13 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               yield* finishTurn(turn, { status: "interrupted" });
               return;
             }
-            const outcome = yield* watchTurn(live, submittedAtMs);
+            const outcome = yield* watchTurn(live, submittedAtMs, promptText);
             if (turn.interrupted || outcome === "interrupted") {
               yield* finishTurn(turn, { status: "interrupted" });
               return;
             }
+            let sawReply = false;
+            let pushDenied = false;
             // A branch push or Mark done can land mid-answer; only a settled TUI has a whole reply.
             yield* flushScreen(live.screen);
             if (
@@ -1410,6 +1597,11 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 prompt: reattach ? turnInput.message.text : promptText,
               });
               if (reply.length > 0) {
+                sawReply = true;
+                pushDenied = /could not read Username|GitHub is not connected/u.test(
+                  // The terminal wraps the reply anywhere.
+                  reply.replaceAll(/\s+/gu, " "),
+                );
                 yield* emitAssistantNote(reply, "reply");
               } else if (outcome === "idle") {
                 yield* emitAssistantNote(
@@ -1418,24 +1610,89 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 );
               }
             }
+            if (branch && turnBaseSha) {
+              const summary = yield* gatherCloudBranchSummary(runGitSafe, {
+                cwd: turnCwd,
+                branch,
+                baseline: new Map([[`refs/heads/${branch}`, turnBaseSha]]),
+                next: yield* lsRemoteRefs(turnCwd, branch),
+              });
+              turn.resultSha = summary?.head;
+              if (summary === null && pushDenied) {
+                yield* emitCloudPushBlocked({
+                  driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+                  vendor: "Antigravity",
+                  idAllocator,
+                  turnInput,
+                  providerTurn,
+                  emit,
+                  ordinal: turn.nextItemOrdinal++,
+                });
+              }
+              const pushed = summary === null ? null : cloudPushedFilesFields(summary.files);
+              if (pushed !== null) {
+                yield* makeCloudToolItemEmitter({
+                  driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+                  idAllocator,
+                  turnInput,
+                  providerTurn,
+                  emit,
+                })({
+                  nativeItemId: `${providerTurn.id}:pushed`,
+                  ordinal: turn.nextItemOrdinal++,
+                  done: true,
+                  failed: false,
+                  fields: pushed,
+                });
+              }
+              // The agent's own reply is the turn's answer; this note only stands in for one.
+              if (!sawReply) {
+                yield* emitAssistantNote(
+                  summary
+                    ? formatCloudBranchSummary(summary)
+                    : `No new push verified on ${branch}. Check GitHub access in the remote project before bringing back edits.`,
+                  "result",
+                );
+              }
+            }
             yield* finishTurn(turn, { status: "completed" });
           }).pipe(
             Effect.provideService(Scope.Scope, turnScope),
-            Effect.catchCause((cause) => {
-              const squashed = Cause.squash(cause);
-              return turn.interrupted
-                ? finishTurn(turn, { status: "interrupted" })
-                : finishTurn(turn, {
-                    status: "failed",
-                    message:
-                      squashed instanceof Error
-                        ? squashed.message
-                        : "Antigravity remote failed to run.",
-                  });
-            }),
+            Effect.catchCause(
+              Effect.fnUntraced(function* (cause) {
+                const squashed = Cause.squash(cause);
+                if (turn.interrupted) return yield* finishTurn(turn, { status: "interrupted" });
+                // A re-attached turn was already prompted, so it must not run again elsewhere.
+                if (Predicate.isTagged(squashed, "ProviderCloudSessionLostError") && !reattach) {
+                  const failedStart = yield* Deferred.fail(
+                    reopened,
+                    new ProviderAdapter.ProviderAdapterTurnStartError({
+                      driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+                      threadId: turnInput.threadId,
+                      providerThreadId: turnInput.providerThread.id,
+                      runId: turnInput.runId,
+                      cause: squashed,
+                    }),
+                  );
+                  if (failedStart) {
+                    activeTurns.delete(providerTurn.id);
+                    return;
+                  }
+                }
+                yield* finishTurn(turn, {
+                  status: "failed",
+                  message:
+                    squashed instanceof Error
+                      ? squashed.message
+                      : "Antigravity remote failed to run.",
+                });
+              }),
+            ),
+            Effect.ensuring(Deferred.succeed(reopened, undefined)),
             Effect.ensuring(Scope.close(turnScope, Exit.void)),
           );
           yield* runTurn.pipe(Effect.forkIn(scope));
+          yield* Deferred.await(reopened);
         });
 
         yield* emit({
@@ -1493,7 +1750,8 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               .write({
                 threadId: steerInput.threadId,
                 terminalId: live.terminalId,
-                data: terminalPrompt(steerInput.message.text),
+                // Alt+M sends after the current step. Enter can queue a separate turn.
+                data: terminalPrompt(steerInput.message.text, "\u001bm"),
               })
               .pipe(Effect.mapError((cause) => protocolError(cause.message)));
           }),
@@ -1520,13 +1778,15 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           ),
           respondToRuntimeRequest: Effect.fn("AntigravityCloudAdapterV2.respondToRuntimeRequest")(
             function* (responseInput) {
-              return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
-                requestId: responseInput.requestId,
-                cause: protocolError(
-                  "Antigravity remote does not support approvals or runtime requests; the remote agent runs without them.",
-                ),
-              });
+              const question = pendingQuestions.get(responseInput.requestId);
+              if (question === undefined || responseInput.answers === undefined) {
+                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                  driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+                  requestId: responseInput.requestId,
+                  cause: protocolError("Antigravity remote is no longer waiting for this answer."),
+                });
+              }
+              yield* Deferred.succeed(question, responseInput.answers);
             },
           ),
           readThreadSnapshot: Effect.fn("AntigravityCloudAdapterV2.readThreadSnapshot")(

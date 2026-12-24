@@ -81,7 +81,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
-import { cloudDriverForLocalDriverKind } from "./providerCloud.ts";
+import { cloudDriverForLocalDriverKind } from "@t3tools/client-runtime/state/provider-cloud";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };

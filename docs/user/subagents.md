@@ -18,4 +18,5 @@ CT3 Code supports running parallel agents—either spawned natively by a provide
 - **Stopping & archiving**: Pressing **Stop** on a parent thread also stops its delegated subagents. Wait for or cancel active delegated tasks before archiving the parent thread.
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).
 - **PR watching**: Subagents cannot watch pull requests—the parent thread watches PRs instead.
+- **Cloud subagents**: Each one works on its own branch from a snapshot of your checkout, so Codex, Claude Code, and Antigravity can run side by side. When one finishes, the parent agent gets its answer with the branch and the command that applies its changes to your checkout.
 - **Linked machines**: Delegating to a linked machine runs a regular thread on that host and wakes the parent when done; you can watch it live (read-only) without pairing directly ([Read a linked machine's threads](./remote-access.md#read-a-linked-machines-threads)).

@@ -28,7 +28,6 @@ import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
 import { antigravityAuthLabel } from "../antigravityAuthSupport.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
@@ -63,7 +62,6 @@ export type AntigravityCloudDriverEnv =
   | Digest.Digest
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
-  | ModelCatalog.ModelCatalog
   | Path.Path
   | ServerConfig.ServerConfig;
 
@@ -102,7 +100,6 @@ export const AntigravityCloudDriver: ProviderDriver<
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const modelCatalog = yield* ModelCatalog.ModelCatalog;
     const installation = yield* AntigravityInstallation.AntigravityInstallation;
     const serverConfig = yield* ServerConfig.ServerConfig;
     const homeDirectory = yield* HostProcess.HomeDirectory;
@@ -154,12 +151,8 @@ export const AntigravityCloudDriver: ProviderDriver<
           supportsTextGeneration: false,
         }));
       }
-      const catalog = yield* modelCatalog.current(ANTIGRAVITY_CLOUD_PARENT_DRIVER);
-      if (catalog === undefined || catalog.models.length === 0) return [FALLBACK_MODEL];
-      return catalog.models.map((entry) => ({
-        ...ModelCatalog.catalogServerModel(catalog, entry),
-        supportsTextGeneration: false,
-      }));
+      // The catalog can list names this CLI does not know, and agy then silently runs another model.
+      return [FALLBACK_MODEL];
     });
 
     const hasSignInToken = Effect.fnUntraced(function* () {
@@ -285,7 +278,6 @@ export const AntigravityCloudDriver: ProviderDriver<
     );
 
     const checkProvider = Effect.gen(function* () {
-      yield* modelCatalog.refreshInBackground;
       const probe = yield* probeInstallation();
       const draft = yield* buildDraft(probe);
       return stampIdentity(draft);

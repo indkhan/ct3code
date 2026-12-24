@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 
 import * as CloudHandoff from "./CloudHandoff.ts";
 
@@ -36,4 +37,32 @@ it("gives a second move its own branch instead of one origin already holds", () 
     CloudHandoff.nextCloudBranch("t3code/cloud/a", held("t3code/cloud/a", "t3code/cloud/a-2")),
     "t3code/cloud/a-3",
   );
+});
+
+it("keeps the model when the other provider has it, and otherwise takes its default", () => {
+  const model = (slug: string, isDefault = false) => ({
+    slug,
+    name: slug,
+    isCustom: false,
+    isDefault,
+    capabilities: null,
+  });
+  const cloud = {
+    instanceId: ProviderInstanceId.make("claude-cloud"),
+    driver: ProviderDriverKind.make("claude-cloud"),
+    models: [model("claude-a"), model("claude-b", true)],
+  };
+  const from = (slug: string) => ({
+    instanceId: ProviderInstanceId.make("codex"),
+    model: slug,
+    options: [{ id: "effort", value: "high" }],
+  });
+  assert.deepEqual(CloudHandoff.selectionForProvider(from("claude-a"), cloud), {
+    ...from("claude-a"),
+    instanceId: cloud.instanceId,
+  });
+  assert.deepEqual(CloudHandoff.selectionForProvider(from("gpt-x"), cloud), {
+    instanceId: cloud.instanceId,
+    model: "claude-b",
+  });
 });

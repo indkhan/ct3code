@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
-import { isProviderCloudProvider } from "./providerCloud.ts";
+import { isProviderCloudProvider } from "@t3tools/client-runtime/state/provider-cloud";
 
 export type ModelOption = {
   readonly key: string;
@@ -146,7 +146,7 @@ function computeModelOptions(
       : envFilter !== undefined
         ? "local"
         : currentProvider !== undefined && isProviderCloudProvider(currentProvider)
-          ? currentProvider.driver
+          ? null
           : "local";
   const matchesCloudFilter = (provider: Provider): boolean =>
     cloudFilter === "local"

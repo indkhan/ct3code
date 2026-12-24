@@ -21,9 +21,10 @@ import {
   makePendingClaudeProvider,
   probeClaudeCapabilities,
 } from "../ClaudeProvider.ts";
-import { resolveClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
+import { CLAUDE_EFFORT_LEVELS, resolveClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { createModelCapabilities } from "@t3tools/shared/model";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
@@ -108,6 +109,26 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
         accentColor,
         continuationGroupKey: continuationIdentity.continuationKey,
       })(snapshot),
+      // `claude --cloud` takes a model and an effort level; the other local options do nothing there.
+      models: snapshot.models.map((model) => ({
+        ...model,
+        capabilities: createModelCapabilities({
+          optionDescriptors: (model.capabilities?.optionDescriptors ?? []).flatMap((descriptor) =>
+            descriptor.id === "effort" && descriptor.type === "select"
+              ? [
+                  {
+                    ...descriptor,
+                    options: descriptor.options.filter(
+                      (option) =>
+                        option.id === "default" ||
+                        CLAUDE_EFFORT_LEVELS.some((level) => level === option.id),
+                    ),
+                  },
+                ]
+              : [],
+          ),
+        }),
+      })),
       executionLocation: "provider-cloud",
       parentDriver: CLAUDE_CLOUD_PARENT_DRIVER,
       setup: { canAuthenticate: false, canInstall: false },

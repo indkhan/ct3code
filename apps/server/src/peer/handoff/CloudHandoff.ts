@@ -1,16 +1,22 @@
 import {
   CommandId,
+  DEFAULT_MODEL_BY_PROVIDER,
   GitRefName,
+  isOrchestrationV2WorkActive,
   MessageId,
   ProviderDriverKind,
   ThreadHandoffError,
   TrimmedNonEmptyString,
   type ModelSelection,
+  type OrchestrationV2AppThread,
   type OrchestrationV2ProviderCloudState,
+  type OrchestrationV2Run,
   type ProviderDriverKind as ProviderDriverKindType,
+  type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -29,6 +35,7 @@ import {
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
 import { signalAntigravityCloudTurnComplete } from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
 import { signalCodexCloudTurnComplete } from "../../orchestration-v2/Adapters/CodexCloudAdapterV2.ts";
+import { OpensCloudMove } from "../../orchestration-v2/CloudTurnPreparation.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
@@ -96,6 +103,7 @@ export interface CloudBringBackResult {
   readonly threadId: ThreadId;
   readonly worktreePath: string;
   readonly branch: string;
+  readonly nothingPushed?: boolean;
 }
 
 export interface CloudStatusResult {
@@ -114,16 +122,41 @@ const IDENTITY_ENV: NodeJS.ProcessEnv = {
   GCM_INTERACTIVE: "never",
 };
 
+const STOP_TIMEOUT_MS = 60_000;
+
+/** `selection` for another provider: the same model when it offers it, else its default. */
+export function selectionForProvider(
+  selection: ModelSelection,
+  provider: Pick<ServerProvider, "instanceId" | "driver" | "models">,
+): ModelSelection {
+  const available = provider.models;
+  const same = available.length === 0 || available.some((model) => model.slug === selection.model);
+  if (same) return { ...selection, instanceId: provider.instanceId };
+  const fallback = DEFAULT_MODEL_BY_PROVIDER[provider.driver];
+  return {
+    instanceId: provider.instanceId,
+    model:
+      available.find((model) => model.isDefault === true)?.slug ??
+      available.find((model) => model.slug === fallback)?.slug ??
+      available[0]?.slug ??
+      selection.model,
+  };
+}
+
 const ACTIVE_RUN_STATUSES = new Set(["running", "starting", "waiting", "queued", "preparing"]);
 
 export class CloudHandoff extends Context.Service<
   CloudHandoff,
   {
-    /** Pushes a snapshot of the thread's checkout to its cloud branch and starts the cloud turn. */
+    /**
+     * Stops the running turn, pushes a snapshot of the thread's checkout to its cloud branch and
+     * starts the cloud turn. A thread already in a cloud continues in `providerDriver`'s instead.
+     */
     readonly moveToCloud: (input: {
       readonly threadId: ThreadId;
       readonly providerDriver?: ProviderDriverKindType | undefined;
       readonly continuationPrompt?: string | undefined;
+      readonly stopSubagents?: boolean | undefined;
     }) => Effect.Effect<CloudMoveResult, ThreadHandoffError>;
     /** Fetches the cloud branch into a local worktree and switches the thread back to its local driver. */
     readonly bringBack: (input: {
@@ -140,7 +173,7 @@ export class CloudHandoff extends Context.Service<
     /** Best-effort delete of the thread's temporary cloud branch on origin (skipped when a PR is linked). */
     readonly cleanupCloudBranch: (threadId: ThreadId) => Effect.Effect<void>;
     /**
-     * Commits the checkout's committed, uncommitted and untracked work (`.env*` strictly out)
+     * Commits the checkout's committed, uncommitted and untracked work (env file edits left out)
      * as one commit and pushes it to `branch` on origin. Shared with cloud delegation, whose
      * child starts from the same snapshot a moved thread does.
      */
@@ -220,7 +253,7 @@ const make = Effect.gen(function* () {
     options?: { readonly env?: NodeJS.ProcessEnv },
   ) => git(cwd, args, options).pipe(Effect.map((result) => result.stdout.trim()));
 
-  /** Committed, uncommitted and untracked work as one commit on `branch`, `.env*` strictly out. */
+  /** Committed, uncommitted and untracked work as one commit on `branch`, without env file edits. */
   const snapshotAndPush = Effect.fn("CloudHandoff.snapshotAndPush")(function* (
     cwd: string,
     branch: string,
@@ -254,23 +287,30 @@ const make = Effect.gen(function* () {
     const env = { ...IDENTITY_ENV, GIT_INDEX_FILE: indexPath };
     const commit = yield* Effect.gen(function* () {
       yield* git(topLevel, ["read-tree", head], { env });
-      yield* git(topLevel, ["add", "--all", "--", ":/"], { env });
       // Env files never ride the snapshot branch; they travel encrypted through the relay instead.
+      // One the repository already tracks stays as committed, so the branch does not delete it.
       yield* git(
         topLevel,
         [
-          "rm",
-          "-r",
-          "--cached",
-          "--ignore-unmatch",
-          "--force",
+          "add",
+          "--all",
           "--",
-          ".env",
-          ".env.*",
-          ":(glob)**/.env",
-          ":(glob)**/.env.*",
+          ":/",
+          ":(exclude,top).t3-cloud-worktrees",
+          ":(exclude,glob)**/.env",
+          ":(exclude,glob)**/.env.*",
         ],
-        { env, allowNonZeroExit: true },
+        { env },
+      );
+      // Templates hold no secrets, and the relay does not carry them.
+      yield* Effect.forEach(
+        [".example", ".sample", ".template"],
+        (suffix) =>
+          git(topLevel, ["add", "--all", "--", `:(glob)**/.env*${suffix}`], {
+            env,
+            allowNonZeroExit: true,
+          }),
+        { discard: true },
       );
       const tree = yield* gitOut(topLevel, ["write-tree"], { env });
       return yield* gitOut(
@@ -291,17 +331,34 @@ const make = Effect.gen(function* () {
       Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() || null : null)),
       Effect.orElseSucceed(() => null),
     );
-    yield* git(topLevel, ["push", "origin", `${commit}:refs/heads/${branch}`], {
-      env: IDENTITY_ENV,
-    });
+    yield* git(
+      topLevel,
+      [
+        "push",
+        `--force-with-lease=refs/heads/${branch}:`,
+        "origin",
+        `${commit}:refs/heads/${branch}`,
+      ],
+      {
+        env: IDENTITY_ENV,
+      },
+    );
     return { commit, remoteUrl };
   });
 
-  const deleteRemoteBranch = (cwd: string, branch: string) =>
-    git(cwd, ["push", "origin", `:refs/heads/${branch}`], { env: IDENTITY_ENV }).pipe(
-      Effect.asVoid,
-      Effect.ignoreCause({ log: true }),
-    );
+  const deleteRemoteBranch = (cwd: string, branch: string, sha: string | undefined) =>
+    !sha || !/^t3code\/cloud\/[a-z0-9]+(?:-\d+)?$/u.test(branch)
+      ? Effect.void
+      : git(
+          cwd,
+          [
+            "push",
+            `--force-with-lease=refs/heads/${branch}:${sha}`,
+            "origin",
+            `:refs/heads/${branch}`,
+          ],
+          { env: IDENTITY_ENV },
+        ).pipe(Effect.asVoid, Effect.ignoreCause({ log: true }));
 
   const knownCloudBranches = new Map<ThreadId, { readonly branch: string; readonly cwd: string }>();
 
@@ -325,7 +382,148 @@ const make = Effect.gen(function* () {
     const cwd = project?.workspaceRoot ?? known?.cwd;
     if (cwd === undefined) return;
     knownCloudBranches.delete(threadId);
-    yield* deleteRemoteBranch(cwd, branch);
+    yield* deleteRemoteBranch(cwd, branch, shell?.providerCloud?.snapshotSha);
+  });
+
+  const checkOrigin = Effect.fn("CloudHandoff.checkOrigin")(function* (cwd: string) {
+    const remote = yield* git(cwd, ["remote", "get-url", "origin"], { allowNonZeroExit: true });
+    const url = remote.exitCode === 0 ? remote.stdout.trim() : "";
+    if (url === "") {
+      return yield* refused(
+        "This repository has no remote named origin, and cloud agents get the code from there. Publish it to GitHub first.",
+      );
+    }
+    // A dry run asks origin for write access without changing anything there.
+    yield* git(
+      cwd,
+      ["push", "--dry-run", "--no-verify", "origin", "HEAD:refs/heads/t3code/cloud/access-check"],
+      { env: IDENTITY_ENV },
+    ).pipe(
+      Effect.mapError((error) =>
+        refused(
+          "This computer cannot push to the repository's origin, which the cloud needs. Check your Git sign-in and that you have write access.",
+          error,
+        ),
+      ),
+    );
+  });
+
+  /** Ends the thread's work so its checkout stands still. True when a running turn was cut short. */
+  const stopForMove = Effect.fn("CloudHandoff.stopForMove")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly stopSubagents: boolean;
+  }) {
+    const { threadId } = input;
+    const stopFailed = (cause: unknown) =>
+      failed("The running turn could not be stopped, so the thread stays on this machine.", cause);
+    const { runs, subagents } = yield* threads
+      .getThreadRecords(threadId, ["runs", "subagents"])
+      .pipe(Effect.mapError(stopFailed));
+    const running = subagents.filter((task) => isOrchestrationV2WorkActive(task.status)).length;
+    if (running > 0 && !input.stopSubagents) {
+      return yield* new ThreadHandoffError({
+        reason: "refused",
+        runningSubagents: running,
+        message:
+          running === 1
+            ? "A subagent is still working. Wait for it, or stop it and move now."
+            : `${running} subagents are still working. Wait for them, or stop them and move now.`,
+      });
+    }
+    // Stopping the turn would start the next queued message here, on the checkout being packed.
+    if (runs.some((run) => run.status === "queued")) {
+      return yield* refused(
+        "This thread has queued messages. Let them run or remove them, then continue in the cloud.",
+      );
+    }
+    const unique = (yield* random.uuidV4()).replaceAll("-", "");
+    const active = runs.find((run) => ACTIVE_RUN_STATUSES.has(run.status));
+    if (active === undefined && running === 0) return false;
+    yield* threads
+      .dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make(`command:cloud-move:${threadId}:${unique}:stop`),
+        threadId,
+        reason: "Continuing in the cloud",
+      })
+      .pipe(Effect.mapError(stopFailed));
+    const deadline = (yield* Clock.currentTimeMillis) + STOP_TIMEOUT_MS;
+    while (true) {
+      const now = yield* threads
+        .getThreadRecords(threadId, ["runs", "subagents"])
+        .pipe(Effect.mapError(stopFailed));
+      const busy =
+        now.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status)) ||
+        now.subagents.some((task) => isOrchestrationV2WorkActive(task.status));
+      if (!busy) return active !== undefined;
+      if ((yield* Clock.currentTimeMillis) >= deadline) {
+        return yield* failed(
+          "The running work did not stop in time, so the thread stays on this machine. Stop it, then try again.",
+        );
+      }
+      yield* Effect.sleep("250 millis");
+    }
+  });
+
+  /** Another vendor's cloud takes the thread over from its branch; the turn start opens its session. */
+  const continueInOtherCloud = Effect.fn("CloudHandoff.continueInOtherCloud")(function* (
+    thread: OrchestrationV2AppThread,
+    runs: ReadonlyArray<OrchestrationV2Run>,
+    input: Parameters<CloudHandoff["Service"]["moveToCloud"]>[0],
+  ) {
+    const cloud = thread.providerCloud;
+    if (
+      cloud === undefined ||
+      input.providerDriver === undefined ||
+      input.providerDriver === cloud.providerDriver
+    ) {
+      return yield* refused("This thread is already running on a provider cloud.");
+    }
+    if (cloud.branch === null) {
+      return yield* refused("This cloud thread does not record a branch to continue from.");
+    }
+    if (runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) {
+      return yield* refused(
+        "Wait for this cloud turn to push its work, or stop it, before another cloud continues it.",
+      );
+    }
+    const label = cloudLabelForDriver(input.providerDriver);
+    const target = (yield* providers.getProviders).find(
+      (provider) => provider.driver === input.providerDriver && provider.enabled,
+    );
+    if (target === undefined) {
+      return yield* refused(
+        `${label} is not available here. Enable it and sign in, then try again.`,
+      );
+    }
+    const unique = (yield* random.uuidV4()).replaceAll("-", "");
+    const modelSelection = selectionForProvider(thread.modelSelection, target);
+    yield* threads
+      .dispatch({
+        type: "thread.model-selection.set",
+        commandId: CommandId.make(`command:cloud-switch:${thread.id}:${unique}:model`),
+        threadId: thread.id,
+        modelSelection,
+      })
+      .pipe(Effect.mapError((error) => failed(`The thread could not switch to ${label}.`, error)));
+    yield* threads
+      .dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`command:cloud-switch:${thread.id}:${unique}:open`),
+        threadId: thread.id,
+        messageId: MessageId.make(`message:cloud-switch:${thread.id}:${unique}`),
+        text: input.continuationPrompt?.trim() || "Continue where this thread left off.",
+        modelSelection,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.provideService(OpensCloudMove, true),
+        Effect.mapError((error) => failed("The cloud turn could not be started.", error)),
+      );
+    return { threadId: thread.id, branch: cloud.branch, providerCloud: cloud };
   });
 
   const moveToCloud: CloudHandoff["Service"]["moveToCloud"] = Effect.fn("CloudHandoff.moveToCloud")(
@@ -351,10 +549,7 @@ const make = Effect.gen(function* () {
         return yield* refused("Unarchive the thread to move it to the cloud.");
       }
       if (thread.providerCloud !== undefined) {
-        return yield* refused("This thread is already running on a provider cloud.");
-      }
-      if (records.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status))) {
-        return yield* refused("The thread is running a turn. Stop it, then move it to the cloud.");
+        return yield* continueInOtherCloud(thread, records.runs, input);
       }
       const project = yield* projects.getById(thread.projectId).pipe(
         Effect.map(Option.getOrUndefined),
@@ -382,6 +577,12 @@ const make = Effect.gen(function* () {
           `${cloudLabelForDriver(cloudDriver)} is not available here. Enable it and sign in, then move again.`,
         );
       }
+      // Everything that can refuse the move is checked before anything of the user's is stopped.
+      yield* checkOrigin(cwd);
+      const stopped = yield* stopForMove({
+        threadId,
+        stopSubagents: input.stopSubagents === true,
+      });
       const base = cloudBranchForThread(threadId);
       // An earlier move may have left its branch on origin, and a push to it would be refused.
       const taken = yield* gitOut(cwd, ["ls-remote", "origin", `refs/heads/${base}*`], {
@@ -391,7 +592,7 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => new Map<string, string>()),
       );
       const branch = nextCloudBranch(base, taken);
-      const { remoteUrl } = yield* snapshotAndPush(cwd, branch);
+      const { remoteUrl, commit } = yield* snapshotAndPush(cwd, branch);
 
       const forwardEnv = yield* serverSettings.getSettings.pipe(
         Effect.map(
@@ -414,19 +615,14 @@ const make = Effect.gen(function* () {
         providerDriver: cloudDriver,
         branch,
         remoteUrl,
+        snapshotSha: commit,
         taskId: null,
         ...(delivery === null
           ? {}
           : { envFilesDelivered: [...delivery.files], envRef: delivery.ref }),
         status: "starting",
       };
-      const cloudSelection: ModelSelection = {
-        instanceId: cloudProvider.instanceId,
-        model: thread.modelSelection.model,
-        ...(thread.modelSelection.options === undefined
-          ? {}
-          : { options: thread.modelSelection.options }),
-      };
+      const cloudSelection = selectionForProvider(thread.modelSelection, cloudProvider);
       const unique = (yield* random.uuidV4()).replaceAll("-", "");
       yield* threads
         .dispatch({
@@ -437,14 +633,14 @@ const make = Effect.gen(function* () {
           providerCloud,
         })
         .pipe(
-          Effect.tapError(() => deleteRemoteBranch(cwd, branch)),
+          Effect.tapError(() => deleteRemoteBranch(cwd, branch, commit)),
           Effect.mapError((error) =>
             failed("The thread could not be marked as a cloud thread.", error),
           ),
         );
       // A failed switch or opening turn must not leave the thread stamped as a cloud thread.
       const rollbackMove = Effect.gen(function* () {
-        yield* deleteRemoteBranch(cwd, branch);
+        yield* deleteRemoteBranch(cwd, branch, commit);
         yield* threads
           .dispatch({
             type: "thread.metadata.update",
@@ -482,7 +678,11 @@ const make = Effect.gen(function* () {
           commandId: CommandId.make(`command:cloud-move:${threadId}:${unique}:open`),
           threadId,
           messageId: MessageId.make(`message:cloud-move:${threadId}:${unique}`),
-          text: input.continuationPrompt?.trim() || "Continue where this thread left off.",
+          text:
+            input.continuationPrompt?.trim() ||
+            (stopped
+              ? "I moved this thread to the cloud while you were working. Continue the unfinished work from where it stopped."
+              : "Continue where this thread left off."),
           modelSelection: cloudSelection,
           attachments: [],
           dispatchMode: { type: "start_immediately" },
@@ -490,10 +690,23 @@ const make = Effect.gen(function* () {
           creationSource: "server",
         })
         .pipe(
+          Effect.provideService(OpensCloudMove, true),
           Effect.tapError(() => rollbackMove),
           Effect.mapError((error) => failed("The cloud turn could not be started.", error)),
         );
       knownCloudBranches.set(threadId, { branch, cwd: project.workspaceRoot });
+      // An earlier attempt's failure notice would otherwise stay on the moved thread.
+      if (thread.handoff?.state === "failed") {
+        yield* threads
+          .dispatch({
+            type: "thread.handoff.update",
+            commandId: CommandId.make(`command:cloud-move:${threadId}:${unique}:clear-failed`),
+            threadId,
+            expected: "failed",
+            handoff: null,
+          })
+          .pipe(Effect.ignoreCause({ log: true }));
+      }
       return { threadId, branch, providerCloud };
     },
   );
@@ -501,7 +714,7 @@ const make = Effect.gen(function* () {
   const bringBack: CloudHandoff["Service"]["bringBack"] = Effect.fn("CloudHandoff.bringBack")(
     function* (input) {
       const threadId = input.threadId;
-      const records = yield* threads.getThreadRecords(threadId, []).pipe(
+      const records = yield* threads.getThreadRecords(threadId, ["runs"]).pipe(
         Effect.mapError(
           (cause) =>
             new ThreadHandoffError({
@@ -527,30 +740,43 @@ const make = Effect.gen(function* () {
       if (project === undefined) {
         return yield* refused("This thread's project was not found.");
       }
-      let effectiveBranch = branch;
-      yield* git(project.workspaceRoot, ["fetch", "origin", branch], { env: IDENTITY_ENV }).pipe(
-        Effect.catchCause(() =>
-          // Claude cloud may push its work to its own claude/* branch instead of ours.
-          gitOut(project.workspaceRoot, ["ls-remote", "origin", "refs/heads/claude/*"], {
-            env: IDENTITY_ENV,
-          }).pipe(
-            Effect.flatMap((listing) => {
-              const pushed = [...parseLsRemoteRefs(listing).keys()]
-                .map((ref) => ref.replace("refs/heads/", ""))
-                .sort()
-                .pop();
-              return pushed === undefined
-                ? Effect.fail(
-                    failed(`The cloud branch ${branch} could not be fetched from origin.`),
-                  )
-                : git(project.workspaceRoot, ["fetch", "origin", pushed], {
-                    env: IDENTITY_ENV,
-                  }).pipe(Effect.tap(() => Effect.sync(() => (effectiveBranch = pushed))));
-            }),
-          ),
-        ),
-      );
-      const commit = yield* gitOut(project.workspaceRoot, ["rev-parse", "FETCH_HEAD"]);
+      if (
+        records.runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status)) ||
+        providerCloud.status === "running" ||
+        providerCloud.status === "starting"
+      ) {
+        return yield* refused(
+          "Wait for this cloud turn to finish or stop it before bringing it back.",
+        );
+      }
+      const effectiveBranch = branch;
+      const ref = `refs/heads/${branch}`;
+      const remote = yield* gitOut(project.workspaceRoot, ["ls-remote", "--refs", "origin", ref], {
+        env: IDENTITY_ENV,
+      });
+      const commit = parseLsRemoteRefs(remote).get(ref);
+      if (!commit)
+        return yield* refused(
+          `Cloud branch ${branch} is missing on origin. No other branch was substituted.`,
+        );
+      const snapshot = providerCloud.snapshotSha;
+      // An answer needs no commit, and a cloud without push access never has one. The thread still
+      // comes back, on the last pushed code.
+      const nothingPushed =
+        commit === snapshot ||
+        (commit === providerCloud.turnBaseSha && providerCloud.resultSha !== commit);
+      yield* git(project.workspaceRoot, ["fetch", "--no-write-fetch-head", "origin", ref], {
+        env: IDENTITY_ENV,
+      });
+      if (snapshot) {
+        const ancestry = yield* git(
+          project.workspaceRoot,
+          ["merge-base", "--is-ancestor", snapshot, commit],
+          { allowNonZeroExit: true },
+        );
+        if (ancestry.exitCode !== 0)
+          return yield* refused("The cloud branch no longer descends from this thread's snapshot.");
+      }
       const created = yield* gitWorkflow
         .createWorktree({
           cwd: project.workspaceRoot,
@@ -596,13 +822,7 @@ const make = Effect.gen(function* () {
               type: "thread.model-selection.set",
               commandId: CommandId.make(`command:cloud-bring-back:${threadId}:${unique}:model`),
               threadId,
-              modelSelection: {
-                instanceId: localProvider.instanceId,
-                model: thread.modelSelection.model,
-                ...(thread.modelSelection.options === undefined
-                  ? {}
-                  : { options: thread.modelSelection.options }),
-              },
+              modelSelection: selectionForProvider(thread.modelSelection, localProvider),
             })
             .pipe(
               Effect.catchCause((cause) =>
@@ -615,33 +835,21 @@ const make = Effect.gen(function* () {
         }
       }
 
-      // Claude teleport pulls the cloud transcript too; the worktree above is the deliverable,
-      // so a machine where teleport is unusable still brings the branch back.
-      if (providerCloud.providerDriver === "claude-cloud" && providerCloud.taskId !== null) {
-        yield* processes
-          .run({
-            operation: "CloudHandoff",
-            command: "claude",
-            cwd: worktreePath,
-            args: ["--teleport", providerCloud.taskId],
-            timeoutMs: 120_000,
-          })
-          .pipe(
-            Effect.ignoreCause({ log: true }),
-            Effect.tapError((cause) =>
-              Effect.logWarning("Cloud bring-back teleport was not usable", {
-                threadId,
-                cause: String(cause),
-              }),
-            ),
-            Effect.ignoreCause({ log: true }),
-          );
-      }
+      // Teleport is interactive and can switch branches. Never let it replace the verified checkout.
       knownCloudBranches.delete(threadId);
       if (thread.linkedPullRequest == null && thread.branchPullRequest == null) {
-        yield* deleteRemoteBranch(project.workspaceRoot, effectiveBranch);
+        yield* deleteRemoteBranch(
+          project.workspaceRoot,
+          effectiveBranch,
+          providerCloud.snapshotSha ? commit : undefined,
+        );
       }
-      return { threadId, worktreePath, branch: effectiveBranch };
+      return {
+        threadId,
+        worktreePath,
+        branch: effectiveBranch,
+        ...(nothingPushed ? { nothingPushed } : {}),
+      };
     },
   );
 
@@ -729,7 +937,7 @@ const make = Effect.gen(function* () {
     }
     const listing = yield* gitOut(
       project.workspaceRoot,
-      ["ls-remote", "origin", `refs/heads/${branch}`, "refs/heads/claude/*"],
+      ["ls-remote", "origin", `refs/heads/${branch}`],
       { env: IDENTITY_ENV },
     ).pipe(
       Effect.catchCause((cause) =>
@@ -740,12 +948,15 @@ const make = Effect.gen(function* () {
       ),
     );
     const next = parseLsRemoteRefs(listing);
-    const tracked = yield* gitOut(project.workspaceRoot, [
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `refs/remotes/origin/${branch}`,
-    ]).pipe(Effect.orElseSucceed(() => ""));
+    const tracked =
+      providerCloud.turnBaseSha ??
+      providerCloud.snapshotSha ??
+      (yield* gitOut(project.workspaceRoot, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/remotes/origin/${branch}`,
+      ]).pipe(Effect.orElseSucceed(() => "")));
     const baseline = new Map<string, string>();
     if (tracked.length > 0) baseline.set(`refs/heads/${branch}`, tracked);
     const advanced = cloudBranchAdvanced({ baseline, next, branch });

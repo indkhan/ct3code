@@ -363,7 +363,10 @@ const mergeProviderModels = (
       return model;
     }
     const capabilities =
-      !hasModelCapabilities(model) && hasModelCapabilities(previousModel)
+      // A cloud child drops options its cloud cannot take, which is not a gap to fill.
+      provider.executionLocation !== "provider-cloud" &&
+      !hasModelCapabilities(model) &&
+      hasModelCapabilities(previousModel)
         ? previousModel.capabilities
         : retainSelectDefaults(model.capabilities, previousModel.capabilities);
     const retainDefault = preserveDefault && previousModel.isDefault === true;

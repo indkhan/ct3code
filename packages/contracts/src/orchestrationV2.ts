@@ -635,6 +635,12 @@ export const OrchestrationV2ProviderCloudState = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   remoteUrl: Schema.NullOr(Schema.String),
   taskId: Schema.NullOr(Schema.String),
+  runId: Schema.optional(RunId),
+  snapshotSha: Schema.optional(Schema.String),
+  turnBaseSha: Schema.optional(Schema.String),
+  resultSha: Schema.optional(Schema.String),
+  /** The vendor session event the current turn starts after, to rebuild its items on a restart. */
+  eventCursor: Schema.optional(Schema.String),
   envFilesDelivered: Schema.optional(Schema.Array(Schema.String)),
   /** The temporary encrypted-env ref on origin, while the cloud session may still fetch it. */
   envRef: Schema.optional(Schema.String),

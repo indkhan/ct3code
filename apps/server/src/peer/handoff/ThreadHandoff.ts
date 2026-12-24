@@ -8,6 +8,7 @@ import {
   OrchestratorMcpFailure,
   ThreadHandoffError,
   type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
   type OrchestrationV2ThreadHandoff,
   type OrchestratorMcpImportedMessage,
   type ProjectId,
@@ -76,9 +77,14 @@ type HandoffState = OrchestrationV2ThreadHandoff["state"];
 export class ThreadHandoff extends Context.Service<
   ThreadHandoff,
   {
-    /** Where the thread can go: linked environments that can accept the move. */
+    /**
+     * Where the thread can go: linked environments that can accept the move. `asMachines` also
+     * lists the provider's cloud, or for a cloud thread this machine, under this environment's id:
+     * stock T3 Code clients have no other way to continue in the cloud or bring a thread back.
+     */
     readonly options: (
       threadId: ThreadId,
+      input?: { readonly asMachines?: boolean },
     ) => Effect.Effect<
       { readonly options: ReadonlyArray<ThreadHandoffOption>; readonly scratch: boolean },
       ThreadHandoffError
@@ -108,7 +114,8 @@ export class ThreadHandoff extends Context.Service<
       ThreadHandoffError
     >;
     /**
-     * Moves `threadId` to `environmentId`, for its user. With `turnItemId` it accepts that
+     * Moves `threadId` to `environmentId`, for its user. This environment's own id, without a
+     * `destination`, picks the option `asMachines` listed. With `turnItemId` it accepts that
      * request, and while the asking turn still runs the thread moves once it ends. Returns the
      * state the move is in.
      */
@@ -120,6 +127,8 @@ export class ThreadHandoff extends Context.Service<
       /** `provider-cloud` moves the thread to its provider's cloud; `environmentId` is then this environment's own. */
       readonly destination?: "provider-cloud" | undefined;
       readonly providerDriver?: ProviderDriverKindType | undefined;
+      /** `provider-cloud` only: wait for the running turn and its subagents, then move. */
+      readonly whenIdle?: boolean | undefined;
     }) => Effect.Effect<OrchestrationV2ThreadHandoff, ThreadHandoffError>;
     /**
      * Declines the request `turnItemId`, cancels a move still waiting for its turn to end, or
@@ -676,6 +685,8 @@ const make = Effect.gen(function* () {
     };
   }
   const recovering = new Map<ThreadId, Recovery>();
+  /** Pending cloud moves whose subagents outlived the turn; no run event marks their end. */
+  const awaitingSubagents = new Set<ThreadId>();
   /** The move itself, from `departing`: package, send, import, then mark departed. */
   const departOnce = Effect.fn("ThreadHandoff.depart")(function* (
     thread: OrchestrationV2AppThread,
@@ -1153,9 +1164,55 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     );
 
+  /** The cloud a local thread can continue in, or this machine for a thread that is in one. */
+  const cloudOption = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    runs: ReadonlyArray<OrchestrationV2Run>,
+    notGit: boolean,
+  ) {
+    if (Option.isNone(cloudHandoff) || Option.isNone(providerRegistry)) return [];
+    const option = (label: string, reason: string | null): ThreadHandoffOption => ({
+      environmentId: hereId,
+      label,
+      projectId: thread.projectId,
+      reason,
+    });
+    if (thread.providerCloud !== undefined) {
+      const busy = runs.some((run) =>
+        ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES.some((status) => status === run.status),
+      );
+      return [
+        option("This computer", busy ? "Wait for the cloud turn to finish, or stop it." : null),
+      ];
+    }
+    if (runs.length === 0) return [];
+    const available = yield* providerRegistry.value.getProviders.pipe(
+      Effect.orElseSucceed(() => []),
+    );
+    const local = available.find(
+      (provider) => provider.instanceId === thread.modelSelection.instanceId,
+    );
+    const driver =
+      local === undefined ? undefined : CloudHandoff.cloudDriverForLocalDriver(local.driver);
+    if (
+      driver === undefined ||
+      !available.some((provider) => provider.driver === driver && provider.enabled)
+    ) {
+      return [];
+    }
+    return [
+      option(
+        CloudHandoff.cloudLabelForDriver(driver),
+        notGit
+          ? "This thread's folder is not a Git repository with a commit, so it cannot move."
+          : null,
+      ),
+    ];
+  });
+
   const options: ThreadHandoff["Service"]["options"] = Effect.fn("ThreadHandoff.options")(
-    function* (threadId) {
-      const records = yield* threads.getThreadRecords(threadId, []).pipe(
+    function* (threadId, input) {
+      const records = yield* threads.getThreadRecords(threadId, ["runs"]).pipe(
         Effect.mapError(
           (cause) =>
             new ThreadHandoffError({
@@ -1221,7 +1278,9 @@ const make = Effect.gen(function* () {
           }),
         { concurrency: 4 },
       );
-      return { options, scratch };
+      const cloud =
+        input?.asMachines === true ? yield* cloudOption(records.thread, records.runs, notGit) : [];
+      return { options: [...cloud, ...options], scratch };
     },
   );
 
@@ -1393,6 +1452,8 @@ const make = Effect.gen(function* () {
           runId: run.id,
           nodeId: run.rootNodeId,
           ...suggestion,
+          // Stock clients preselect the option with this id, which is the cloud's.
+          ...(input.destination === "provider-cloud" ? { environmentId: hereId } : {}),
           continuationPrompt: input.continuationPrompt,
         },
         "pending",
@@ -1434,8 +1495,34 @@ const make = Effect.gen(function* () {
           message: "This request to move the thread was already answered.",
         });
       }
-      if (input.destination === "provider-cloud") {
-        const providerDriver = input.providerDriver ?? request?.providerDriver;
+      const pickedHere = input.destination === undefined && input.environmentId === hereId;
+      if (pickedHere && thread.providerCloud !== undefined && Option.isSome(cloudHandoff)) {
+        yield* cloudHandoff.value.bringBack({ threadId: input.threadId });
+        if (request !== undefined) yield* recordRequest(request, "accepted");
+        return {
+          state: "departed" as const,
+          handoffId: (yield* random.uuidV4()).replaceAll("-", ""),
+          environmentId: hereId,
+          label: "This computer",
+          threadId: input.threadId,
+        } satisfies OrchestrationV2ThreadHandoff;
+      }
+      if (input.destination === "provider-cloud" || pickedHere) {
+        const localDriver =
+          !pickedHere || Option.isNone(providerRegistry)
+            ? undefined
+            : (yield* providerRegistry.value.getProviders.pipe(
+                Effect.orElseSucceed(() => []),
+              )).find((provider) => provider.instanceId === thread.modelSelection.instanceId)
+                ?.driver;
+        const providerDriver =
+          input.providerDriver ??
+          request?.providerDriver ??
+          (localDriver === undefined
+            ? undefined
+            : CloudHandoff.cloudDriverForLocalDriver(localDriver));
+        // A stock client cannot ask whether to stop running work, so its move waits for it.
+        const whenIdle = input.whenIdle === true || pickedHere;
         const label = request?.label ?? CloudHandoff.cloudLabelForDriver(providerDriver ?? "");
         const cloudHandoffId = (yield* random.uuidV4()).replaceAll("-", "");
         const cloudBase = {
@@ -1457,8 +1544,8 @@ const make = Effect.gen(function* () {
             run.status === "preparing",
         );
         return yield* Effect.gen(function* () {
-          if (busy) {
-            if (request === undefined) {
+          if (busy || (whenIdle && (yield* subagentsStillWork(input.threadId)))) {
+            if (request === undefined && !whenIdle) {
               return yield* new ThreadHandoffError({
                 reason: "refused",
                 message: "The thread is running a turn. Stop it, then move it to the cloud.",
@@ -1469,7 +1556,7 @@ const make = Effect.gen(function* () {
               ...cloudBase,
               acceptedAt: DateTime.formatIso(yield* DateTime.now),
             };
-            yield* setHandoff(input.threadId, current, pending, "pending", undefined, request.id);
+            yield* setHandoff(input.threadId, current, pending, "pending", undefined, request?.id);
             yield* settle(input.threadId);
             const settled = yield* threads
               .getThreadRecords(input.threadId, [])
@@ -1676,14 +1763,24 @@ const make = Effect.gen(function* () {
             ? undefined
             : Option.getOrUndefined(DateTime.make(handoff.acceptedAt))) ??
           records.runs.at(-1)?.requestedAt;
+        // A cloud move waits for subagents, whose results arrive as messages from an agent.
+        const toCloud = handoff.destination === "provider-cloud";
         const writtenSince = records.messages.some(
-          (message) => asked !== undefined && DateTime.isGreaterThan(message.createdAt, asked),
+          (message) =>
+            asked !== undefined &&
+            DateTime.isGreaterThan(message.createdAt, asked) &&
+            (!toCloud || message.createdBy === "user"),
         );
         if (writtenSince || records.runs.some((run) => run.status === "queued")) {
           yield* setHandoff(threadId, "pending", null, "cancel-by-user", handoff.handoffId);
           return;
         }
-        if (yield* subagentsStillWork(threadId)) {
+        const subagentsWork = yield* subagentsStillWork(threadId);
+        if (subagentsWork && toCloud) {
+          awaitingSubagents.add(threadId);
+          return;
+        }
+        if (subagentsWork) {
           const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
           yield* failMove(threadId, "pending", {
             ...failed,
@@ -1732,7 +1829,11 @@ const make = Effect.gen(function* () {
           Stream.map((event) => event.threadId),
           Stream.merge(
             Stream.tick("30 seconds").pipe(
-              Stream.flatMap(() => Stream.fromIterable([...recovering.keys()])),
+              Stream.flatMap(() => {
+                const waiting = [...recovering.keys(), ...awaitingSubagents];
+                awaitingSubagents.clear();
+                return Stream.fromIterable(waiting);
+              }),
             ),
           ),
           // Each thread settles on its own fiber: one stalled move must not hold up the others.

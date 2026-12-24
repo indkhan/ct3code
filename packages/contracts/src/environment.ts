@@ -61,7 +61,7 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
 });
 
 // Kept outside settings.ts to avoid an orchestration import cycle.
-export const ThreadEnvMode = Schema.Literals(["local", "worktree", "cloud"]);
+export const ThreadEnvMode = Schema.Literals(["local", "worktree"]);
 export type ThreadEnvMode = typeof ThreadEnvMode.Type;
 
 export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "none"]);

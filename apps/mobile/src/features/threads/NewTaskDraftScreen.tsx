@@ -88,7 +88,7 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
-import { defaultCloudProviderDriver } from "../../lib/providerCloud";
+import { defaultCloudProviderDriver } from "@t3tools/client-runtime/state/provider-cloud";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
 import {
   resolveNewTaskBranchLabel,

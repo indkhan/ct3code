@@ -862,9 +862,11 @@ export function HandoffRow(props: {
     return (
       <TimelineSystemDivider
         label={
-          toCloud !== null
-            ? gt`Moved to ${{ cloud: toCloud }}`
-            : gt`Moved back from ${{ cloud: fromCloud ?? "" }}`
+          props.pending && toCloud !== null
+            ? gt`Moves to ${{ cloud: toCloud }} with your next message`
+            : toCloud !== null
+              ? gt`Moved to ${{ cloud: toCloud }}`
+              : gt`Moved back from ${{ cloud: fromCloud ?? "" }}`
         }
         icon={toCloud !== null ? CloudUploadIcon : CloudDownloadIcon}
       />

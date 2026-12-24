@@ -19,6 +19,7 @@ import {
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
@@ -26,6 +27,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -36,15 +38,21 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import {
+  type CloudBranchSummary,
   type CloudRunGit,
   cloudBranchAdvanced,
   cloudReattachBaseline,
   formatCloudBranchSummary,
   gatherCloudBranchSummary,
   isCloudReattachTurn,
+  needsCloudCheckout,
+  ownCloudTaskId,
   noGitResult,
   parseLsRemoteRefs,
 } from "./ClaudeCloudAdapterV2.ts";
+import { awaitStopInCloud, stopInCloud } from "./cloudRemoteStops.ts";
+import { cloudPushedFilesFields, makeCloudToolItemEmitter } from "./cloudTurnItems.ts";
+import { attachCodexCloudTerminal, type CodexCloudTerminal } from "./CodexCloudTerminal.ts";
 import {
   cloudEnvDecryptStepForRef,
   confirmPendingEnvDelivery,
@@ -57,7 +65,7 @@ const CodexCloudProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
-    supportsProviderSwitchingViaHandoff: false,
+    supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: false,
     pendingRequestsSurviveRestart: false,
   },
@@ -238,6 +246,7 @@ export function buildCodexCloudExecArgs(input: {
   readonly taskId?: string | null | undefined;
   readonly model?: string | null | undefined;
   readonly launchArgs?: string | undefined;
+  readonly environmentId?: string | undefined;
 }): ReadonlyArray<string> {
   const filtered = codexExecLaunchArgs(input.launchArgs);
   if (input.taskId) {
@@ -247,7 +256,16 @@ export function buildCodexCloudExecArgs(input: {
     input.model !== undefined && input.model !== null && input.model.trim().length > 0
       ? ["--model", input.model]
       : [];
-  return ["exec", ...filtered, "--cloud", "--json", ...modelArgs, "-"];
+  const environmentId = input.environmentId?.trim();
+  return [
+    "exec",
+    ...filtered,
+    "--cloud",
+    "--json",
+    ...(environmentId ? ["--env", environmentId] : []),
+    ...modelArgs,
+    "-",
+  ];
 }
 
 export function codexCloudOpeningPreamble(branch: string, envStep?: string | null): string {
@@ -286,7 +304,11 @@ export interface CodexCloudAdapterV2Options {
 const noRefs: ReadonlyMap<string, string> = new Map();
 
 interface ActiveCloudTurn {
+  turnBaseSha?: string | undefined;
+  resultSha?: string | undefined;
   readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
+  readonly control: Effect.Effect<CodexCloudTerminal, ProviderAdapter.ProviderAdapterProtocolError>;
+  remoteFinished: boolean;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   child: ChildProcessSpawner.ChildProcessHandle | null;
   interrupted: boolean;
@@ -302,6 +324,11 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
   input: ProviderAdapterDriverCreateInput<CodexSettings>,
   options?: CodexCloudAdapterV2Options,
 ) {
+  const pty = Option.getOrUndefined(yield* Effect.serviceOption(PtyAdapter.PtyAdapter));
+  const capabilities = {
+    ...CodexCloudProviderCapabilitiesV2,
+    turns: { ...CodexCloudProviderCapabilitiesV2.turns, supportsActiveSteering: pty !== undefined },
+  };
   const pollIntervalMs = options?.pollIntervalMs ?? CODEX_CLOUD_POLL_MS;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -325,7 +352,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
     instanceId: input.instanceId,
     driver: CODEX_CLOUD_DRIVER_KIND,
     getCapabilities: Effect.fn("CodexCloudAdapterV2.getCapabilities")(function () {
-      return Effect.succeed(CodexCloudProviderCapabilitiesV2);
+      return Effect.succeed(capabilities);
     }),
     planSelectionTransition: Effect.fn("CodexCloudAdapterV2.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
@@ -341,7 +368,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         status: "ready",
         cwd,
         model: sessionInput.modelSelection.model,
-        capabilities: CodexCloudProviderCapabilitiesV2,
+        capabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -375,10 +402,11 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
       });
 
       const emitProviderCloudState = Effect.fnUntraced(function* (
-        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+        turn: ActiveCloudTurn,
         taskId: string | null,
         status: "running" | "completed" | "failed" | "disconnected",
       ) {
+        const { turnInput } = turn;
         const current = turnInput.appThread.providerCloud;
         yield* emit({
           type: "app_thread.created",
@@ -386,14 +414,15 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           appThread: {
             ...turnInput.appThread,
             providerCloud: {
+              ...current,
+              runId: turnInput.runId,
+              ...(turn.turnBaseSha ? { turnBaseSha: turn.turnBaseSha } : {}),
+              ...(turn.resultSha ? { resultSha: turn.resultSha } : {}),
               providerDriver: CODEX_CLOUD_DRIVER_KIND,
               branch: current?.branch ?? null,
               remoteUrl: current?.remoteUrl ?? null,
-              taskId: taskId ?? current?.taskId ?? null,
-              ...(current?.envFilesDelivered === undefined
-                ? {}
-                : { envFilesDelivered: current.envFilesDelivered }),
-              ...(current?.envRef === undefined ? {} : { envRef: current.envRef }),
+              taskId:
+                taskId ?? ownCloudTaskId(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND) ?? null,
               status,
             },
           },
@@ -517,6 +546,12 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             threadId: turnInput.threadId,
             providerTurn: { ...turn.providerTurn, status: "failed", completedAt },
           });
+
+          const taskId =
+            providerThreads.get(turnInput.providerThread.id)?.nativeThreadRef?.nativeId ??
+            ownCloudTaskId(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND) ??
+            null;
+          yield* emitProviderCloudState(turn, taskId, "failed");
           yield* emit({
             type: "turn.terminal",
             driver: CODEX_CLOUD_DRIVER_KIND,
@@ -528,11 +563,6 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             failure,
             threadDisposition: "reusable",
           });
-          const taskId =
-            providerThreads.get(turnInput.providerThread.id)?.nativeThreadRef?.nativeId ??
-            turnInput.appThread.providerCloud?.taskId ??
-            null;
-          yield* emitProviderCloudState(turnInput, taskId, "failed");
           return;
         }
         yield* emit({
@@ -545,6 +575,20 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             completedAt,
           },
         });
+
+        const known = providerThreads.get(turnInput.providerThread.id);
+        if (known !== undefined) {
+          yield* emitProviderThread({ ...known, status: "idle", updatedAt: completedAt });
+        }
+        const taskId =
+          known?.nativeThreadRef?.nativeId ??
+          ownCloudTaskId(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND) ??
+          null;
+        if (outcome.status === "completed") {
+          yield* emitProviderCloudState(turn, taskId, "completed");
+        } else if (outcome.status === "interrupted") {
+          yield* emitProviderCloudState(turn, taskId, "disconnected");
+        }
         yield* emit({
           type: "turn.terminal",
           driver: CODEX_CLOUD_DRIVER_KIND,
@@ -555,24 +599,70 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           failure: null,
           threadDisposition: "reusable",
         });
-        const known = providerThreads.get(turnInput.providerThread.id);
-        if (known !== undefined) {
-          yield* emitProviderThread({ ...known, status: "idle", updatedAt: completedAt });
-        }
-        const taskId =
-          known?.nativeThreadRef?.nativeId ?? turnInput.appThread.providerCloud?.taskId ?? null;
-        if (outcome.status === "completed") {
-          yield* emitProviderCloudState(turnInput, taskId, "completed");
-        } else if (outcome.status === "interrupted") {
-          yield* emitProviderCloudState(turnInput, taskId, "disconnected");
-        }
       });
+
+      // exec owns the structured stream. Only attach the interactive client on demand, since
+      // exec resume refuses a second message while the native turn is running.
+      const attachTerminal = Effect.fnUntraced(function* (
+        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+      ) {
+        const id =
+          providerThreads.get(turnInput.providerThread.id)?.nativeThreadRef?.nativeId ??
+          ownCloudTaskId(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND);
+        if (!id || !pty) {
+          return yield* protocolError(
+            "Codex cloud is not ready for steering. Queue the message instead.",
+          );
+        }
+        const command = yield* resolveSpawnCommand(binaryPath, ["resume", "--cloud", id], {
+          env: processEnvironment,
+          extendEnv: true,
+        });
+        if (command.shell) {
+          return yield* protocolError("Steering requires the native Codex executable.");
+        }
+        return yield* attachCodexCloudTerminal({
+          pty,
+          shell: command.command,
+          args: command.args,
+          cwd: turnInput.runtimePolicy.cwd ?? cwd,
+          env: processEnvironment,
+        }).pipe(Effect.mapError(() => protocolError("Could not attach the Codex cloud terminal.")));
+      });
+
+      /**
+       * Ends the turn in the cloud. Killing `codex exec` only stops listening: the agent works on,
+       * and Codex refuses the next message until it is done.
+       */
+      const stopRemoteTurn = Effect.fn("CodexCloudAdapterV2.stopRemoteTurn")(
+        function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
+          const terminal = yield* attachTerminal(turnInput);
+          if (!(yield* terminal.waitFor((screen) => screen.loaded, "45 seconds"))) return;
+          // The history draws before the status line does.
+          if (!(yield* terminal.waitFor((screen) => screen.working, "8 seconds"))) return;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            yield* terminal.pressEscape;
+            if (yield* terminal.waitFor((screen) => screen.loaded && !screen.working, "5 seconds"))
+              return;
+          }
+          yield* Effect.logWarning("Codex cloud did not confirm that the turn stopped", {
+            threadId: turnInput.threadId,
+          });
+        },
+        Effect.scoped,
+        Effect.ignoreCause({ log: true }),
+      );
 
       const startTurn: ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"] = Effect.fn(
         "CodexCloudAdapterV2.startTurn",
       )(function* (turnInput) {
         const startedAt = yield* DateTime.now;
-        const reattach = isCloudReattachTurn(turnInput.appThread);
+        const reattach = isCloudReattachTurn(turnInput.appThread, turnInput.runId);
+        const cloudState = turnInput.appThread.providerCloud;
+        const turnBaseSha =
+          (reattach ? cloudState?.turnBaseSha : undefined) ??
+          cloudState?.resultSha ??
+          cloudState?.snapshotSha;
         const nativeTurnId = `cloud:${turnInput.runId}`;
         const providerTurn: OrchestrationV2ProviderTurn = {
           id: idAllocator.derive.providerTurn({
@@ -589,7 +679,14 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           completedAt: null,
           model: turnInput.modelSelection.model,
         };
+        const turnScope = yield* Scope.fork(scope, "sequential");
+        const control = yield* Effect.cached(
+          attachTerminal(turnInput).pipe(Scope.provide(turnScope)),
+        );
         const turn: ActiveCloudTurn = {
+          control,
+          remoteFinished: false,
+          turnBaseSha,
           turnInput,
           providerTurn,
           child: null,
@@ -614,18 +711,19 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
 
         const taskId =
           turnInput.providerThread.nativeThreadRef?.nativeId ??
-          turnInput.appThread.providerCloud?.taskId ??
+          ownCloudTaskId(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND) ??
           undefined;
         const args = buildCodexCloudExecArgs({
           taskId,
           model: turnInput.modelSelection.model,
           launchArgs,
+          environmentId: processEnvironment.CT3_CODEX_CLOUD_ENV,
         });
         const providerCloud = turnInput.appThread.providerCloud;
         // The opening preamble (code checkout, env key) goes to the provider only; the stored
         // message stays exactly what the user typed.
         const openingPreamble =
-          taskId === undefined && providerCloud?.branch
+          needsCloudCheckout(turnInput.appThread, CODEX_CLOUD_DRIVER_KIND) && providerCloud?.branch
             ? codexCloudOpeningPreamble(
                 providerCloud.branch,
                 cloudEnvDecryptStepForRef(providerCloud.envRef),
@@ -636,7 +734,6 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           (turnInput.message.text.trim().length > 0
             ? turnInput.message.text
             : "Continue where you left off.");
-        const turnScope = yield* Scope.fork(scope, "sequential");
 
         const emitAssistantItem = Effect.fnUntraced(function* (
           text: string,
@@ -724,6 +821,26 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           });
         });
 
+        const emitToolItem = makeCloudToolItemEmitter({
+          driver: CODEX_CLOUD_DRIVER_KIND,
+          idAllocator,
+          turnInput,
+          providerTurn,
+          emit,
+        });
+        const emitPushedFiles = Effect.fnUntraced(function* (summary: CloudBranchSummary | null) {
+          const fields = summary === null ? null : cloudPushedFilesFields(summary.files);
+          if (fields === null) return;
+          yield* emitToolItem({
+            nativeItemId: `${providerTurn.id}:pushed`,
+            ordinal: turn.nextItemOrdinal++,
+            done: true,
+            failed: false,
+            fields,
+          });
+        });
+
+        let sawReply = false;
         const handleLine = Effect.fnUntraced(function* (line: string) {
           const event = parseCodexCloudExecLine(line);
           switch (event.type) {
@@ -736,10 +853,11 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                 updatedAt: yield* DateTime.now,
               };
               yield* emitProviderThread(updated);
-              yield* emitProviderCloudState(turnInput, event.threadId, "running");
+              yield* emitProviderCloudState(turn, event.threadId, "running");
               return;
             }
             case "agent_message": {
+              sawReply = true;
               yield* emitAssistantItem(event.text, event.itemId, event.phase);
               // The opening prompt asks the agent to reply "env ok" once the env files are
               // extracted; that confirms delivery, so the encrypted ref is deleted right away.
@@ -761,33 +879,62 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           }
         });
 
-        // `codex exec` is the only live stream and it ended with the old server, so a re-attached
-        // turn can only watch the task's branch until the work lands.
+        /** Waits for the session's screen to show the turn ended, and returns its last answer. */
+        const readFinishedScreen = Effect.gen(function* () {
+          const terminal = yield* control;
+          if (!(yield* terminal.waitFor((screen) => screen.loaded, "45 seconds"))) return null;
+          // The history draws before the status line does, so one idle look is not enough.
+          let idle = 0;
+          while (idle < 5) {
+            if (terminal.exited()) return null;
+            const screen = yield* terminal.read;
+            idle = screen.loaded && !screen.working && screen.reply !== "" ? idle + 1 : 0;
+            yield* Effect.sleep(Duration.millis(Math.min(1_000, pollIntervalMs)));
+          }
+          return (yield* terminal.read).reply;
+        }).pipe(Effect.orElseSucceed(() => null));
+
+        // `codex exec` is the only structured stream and it ended with the old server, so a
+        // re-attached turn follows the session's screen, or its branch when that cannot open.
         const runReattached = Effect.gen(function* () {
-          const reattachedTaskId = taskId ?? providerCloud?.taskId ?? null;
+          const reattachedTaskId = taskId ?? null;
           const branch = providerCloud?.branch ?? null;
           const turnCwd = turnInput.runtimePolicy.cwd ?? cwd;
-          yield* emitProviderCloudState(turnInput, reattachedTaskId, "running");
+          yield* emitProviderCloudState(turn, reattachedTaskId, "running");
           yield* emitAssistantItem(
             [
-              `CT3 Code restarted. Codex cloud keeps running without it, but its replies can no longer be streamed here, so CT3 Code is watching ${branch ?? "origin"} on origin again.`,
-              "",
-              "When the work lands, CT3 Code posts the commits and diffstat here and finishes the turn. If nothing is pushed, choose Refresh / Mark done. Open the task in Codex to read its replies.",
+              "CT3 Code restarted. Codex cloud kept working on this turn, and its answer appears here when it finishes.",
             ].join("\n"),
             `${providerTurn.id}:reattach:${turn.nextItemOrdinal}`,
           );
           const completion = yield* Deferred.make<"completed" | "interrupted">();
           activeCloudWatches.set(turnInput.threadId, completion);
+          let reply = "";
+          const screenEnded = yield* readFinishedScreen.pipe(
+            Effect.tap((answer) =>
+              Effect.sync(() => {
+                reply = answer ?? "";
+              }),
+            ),
+            Effect.map((answer) => answer !== null),
+            Effect.forkIn(turnScope),
+          );
           const watched = yield* Effect.gen(function* () {
-            if (branch === null) {
-              return { outcome: yield* Deferred.await(completion), baseline: noRefs };
-            }
-            const remote = yield* lsRemoteRefs(turnCwd, branch);
-            const baseline = yield* cloudReattachBaseline(runGitSafe, {
-              cwd: turnCwd,
-              branch,
-              remote,
-            });
+            const remote = branch === null ? noRefs : yield* lsRemoteRefs(turnCwd, branch);
+            const baseline =
+              branch === null
+                ? noRefs
+                : turnBaseSha
+                  ? new Map([[`refs/heads/${branch}`, turnBaseSha]])
+                  : yield* cloudReattachBaseline(runGitSafe, { cwd: turnCwd, branch, remote });
+            const ended = yield* Effect.raceFirst(
+              Fiber.join(screenEnded).pipe(
+                Effect.map((read) => (read ? ("completed" as const) : ("unreadable" as const))),
+              ),
+              Deferred.await(completion),
+            );
+            if (ended !== "unreadable") return { outcome: ended, baseline };
+            if (branch === null) return { outcome: yield* Deferred.await(completion), baseline };
             // The branch may already have moved while the server was down.
             if (cloudBranchAdvanced({ baseline, next: remote, branch })) {
               return { outcome: "completed" as const, baseline };
@@ -825,10 +972,14 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                     baseline: watched.baseline,
                     next: yield* lsRemoteRefs(turnCwd, branch),
                   });
+            turn.resultSha = summary?.head;
+            yield* emitPushedFiles(summary);
             yield* emitAssistantItem(
-              summary === null
-                ? "Codex cloud finished this turn without pushing new commits."
-                : formatCloudBranchSummary(summary),
+              reply !== ""
+                ? reply
+                : summary === null
+                  ? "Codex cloud finished this turn without pushing new commits."
+                  : formatCloudBranchSummary(summary),
               `${providerTurn.id}:result:${turn.nextItemOrdinal}`,
             );
           }).pipe(Effect.ignoreCause({ log: true }));
@@ -847,6 +998,8 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         );
 
         const runTurn = Effect.gen(function* () {
+          yield* awaitStopInCloud(turnInput.threadId);
+          if (turn.interrupted) return yield* finishTurn(turn, { status: "interrupted" });
           const spawnCommand = yield* resolveSpawnCommand(binaryPath, args, {
             env: processEnvironment,
             extendEnv: true,
@@ -886,7 +1039,10 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             Stream.runForEach((line) =>
               Effect.gen(function* () {
                 const event = parseCodexCloudExecLine(line);
-                if (event.type === "turn.completed") sawTurnCompleted = true;
+                if (event.type === "turn.completed") {
+                  sawTurnCompleted = true;
+                  turn.remoteFinished = true;
+                }
                 if (event.type === "error") failureMessage = event.message;
                 yield* handleLine(line);
               }),
@@ -899,7 +1055,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
             yield* finishTurn(turn, { status: "interrupted" });
           } else if (failureMessage !== undefined) {
             yield* finishTurn(turn, { status: "failed", message: failureMessage });
-          } else if (exitCode !== 0 && !sawTurnCompleted) {
+          } else if (!sawTurnCompleted) {
             const detail = stderrTail.trim();
             yield* finishTurn(turn, {
               status: "failed",
@@ -908,6 +1064,27 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                 : `Codex cloud exited with code ${exitCode} before completing the turn.`,
             });
           } else {
+            const branch = providerCloud?.branch;
+            if (branch && turnBaseSha) {
+              const turnCwd = turnInput.runtimePolicy.cwd ?? cwd;
+              const summary = yield* gatherCloudBranchSummary(runGitSafe, {
+                cwd: turnCwd,
+                branch,
+                baseline: new Map([[`refs/heads/${branch}`, turnBaseSha]]),
+                next: yield* lsRemoteRefs(turnCwd, branch),
+              });
+              turn.resultSha = summary?.head;
+              yield* emitPushedFiles(summary);
+              // The agent's own reply is the turn's answer; this note only stands in for one.
+              if (!sawReply) {
+                yield* emitAssistantItem(
+                  summary
+                    ? formatCloudBranchSummary(summary)
+                    : `Codex cloud finished without a reply or a new push to \`${branch}\`.`,
+                  `${providerTurn.id}:result:${turn.nextItemOrdinal}`,
+                );
+              }
+            }
             yield* finishTurn(turn, { status: "completed" });
           }
         }).pipe(
@@ -953,10 +1130,37 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         ),
         startTurn,
         steerTurn: Effect.fn("CodexCloudAdapterV2.steerTurn")(function* (steerInput) {
-          return yield* new ProviderAdapter.ProviderAdapterSteerRunUnsupportedError({
-            driver: CODEX_CLOUD_DRIVER_KIND,
-            providerThreadId: steerInput.providerThread.id,
-          });
+          const turn = activeTurns.get(steerInput.providerTurnId);
+          if (
+            !turn ||
+            turn.turnInput.runId !== steerInput.runId ||
+            turn.turnInput.threadId !== steerInput.threadId ||
+            turn.interrupted ||
+            turn.remoteFinished
+          )
+            return yield* protocolError("This Codex cloud turn is no longer accepting input.");
+          const text = steerInput.message.text;
+          if (
+            !text.trim() ||
+            steerInput.message.attachments.length ||
+            text.trimStart().startsWith("/")
+          )
+            return yield* protocolError("Codex cloud steering requires a plain text message.");
+          const terminal = yield* turn.control;
+          if (!(yield* terminal.waitFor((screen) => screen.working, "20 seconds"))) {
+            return yield* protocolError(
+              "Codex did not confirm an active cloud turn. Queue the message instead.",
+            );
+          }
+          if (turn.interrupted || turn.remoteFinished || turn.terminalEmitted)
+            return yield* protocolError(
+              "The Codex cloud turn ended before the message could be sent.",
+            );
+          if (!(yield* terminal.submit(text))) {
+            return yield* protocolError(
+              "Codex cloud did not take the message. Queue the message instead.",
+            );
+          }
         }),
         interruptTurn: Effect.fn("CodexCloudAdapterV2.interruptTurn")(function* (interruptInput) {
           const turn = activeTurns.get(interruptInput.providerTurnId);
@@ -968,6 +1172,8 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           if (child !== null) {
             yield* child.kill().pipe(Effect.ignoreCause({ log: true }));
           }
+          if (turn.remoteFinished) return;
+          yield* stopInCloud(turn.turnInput.threadId, stopRemoteTurn(turn.turnInput));
         }),
         respondToRuntimeRequest: Effect.fn("CodexCloudAdapterV2.respondToRuntimeRequest")(
           function* (responseInput) {

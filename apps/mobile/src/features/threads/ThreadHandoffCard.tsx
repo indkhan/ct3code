@@ -18,6 +18,7 @@ import { environmentCatalog } from "../../connection/catalog";
 import { cn } from "../../lib/cn";
 import { useEnvironments } from "../../state/environments";
 import { useConnectLinkedEnvironment } from "../../state/linkedThread";
+import { runThreadCloudAction } from "../../state/threadCloud";
 import { threadHandoffEnvironment, useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
@@ -82,7 +83,10 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
   const openThread = useOpenLinkedThread();
   const openLinkedRead = useOpenLinkedThreadRead();
   const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
-  const canMove = useCanMoveThreads(thread.environmentId);
+  const canMoveOverLink = useCanMoveThreads(thread.environmentId);
+  const canMoveToCloud = useAtomValue(
+    threadHandoffEnvironment.moveToCloud.permissionAtom(thread.environmentId),
+  );
   // Adopting is local to this machine, so it does not need linked environments switched on.
   const canAdopt = useAtomValue(
     threadHandoffEnvironment.adopt.permissionAtom(thread.environmentId),
@@ -133,6 +137,8 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
     return null;
   }
   const machine = handoff.label;
+  const toCloud = handoff.destination === "provider-cloud";
+  const canMove = toCloud ? canMoveToCloud : canMoveOverLink;
 
   const keepHere = async () => {
     setCancelling(true);
@@ -165,7 +171,9 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
 
   const title =
     handoff.state === "pending"
-      ? gt`Moving to ${{ machine }} when this turn ends`
+      ? toCloud
+        ? gt`Continuing in ${{ machine }} when the current work ends`
+        : gt`Moving to ${{ machine }} when this turn ends`
       : handoff.state === "departing"
         ? gt`Moving to ${{ machine }}…`
         : handoff.state === "departed"
@@ -214,12 +222,14 @@ export function ThreadHandoffCard({ thread }: { readonly thread: EnvironmentThre
             <Button
               label={gt`Try again`}
               size="compact"
-              onPress={() =>
-                navigation.navigate("ThreadHandoff", {
-                  environmentId: thread.environmentId,
-                  threadId: thread.id,
-                })
-              }
+              onPress={() => {
+                if (toCloud) void runThreadCloudAction(thread, "move");
+                else
+                  navigation.navigate("ThreadHandoff", {
+                    environmentId: thread.environmentId,
+                    threadId: thread.id,
+                  });
+              }}
             />
           ) : null}
           <Button

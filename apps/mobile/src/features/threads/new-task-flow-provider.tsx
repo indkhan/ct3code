@@ -36,7 +36,7 @@ import { useProjects, useServerConfigs, useThreadShells } from "../../state/enti
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
-import { defaultCloudProviderDriver } from "../../lib/providerCloud";
+import { defaultCloudProviderDriver } from "@t3tools/client-runtime/state/provider-cloud";
 import {
   buildModelOptions,
   groupByProvider,

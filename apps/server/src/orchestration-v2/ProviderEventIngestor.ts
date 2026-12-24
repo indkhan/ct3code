@@ -642,16 +642,37 @@ export const layer: Layer.Layer<
                   existing.providerCloud.branch !== offered.providerCloud.branch ||
                   existing.providerCloud.remoteUrl !== offered.providerCloud.remoteUrl ||
                   existing.providerCloud.taskId !== offered.providerCloud.taskId ||
+                  existing.providerCloud.runId !== offered.providerCloud.runId ||
+                  existing.providerCloud.turnBaseSha !== offered.providerCloud.turnBaseSha ||
+                  existing.providerCloud.resultSha !== offered.providerCloud.resultSha ||
+                  existing.providerCloud.eventCursor !== offered.providerCloud.eventCursor ||
                   existing.providerCloud.status !== offered.providerCloud.status ||
                   (existing.providerCloud.envFilesDelivered ?? []).join("\n") !==
                     (offered.providerCloud.envFilesDelivered ?? []).join("\n") ||
                   existing.providerCloud.envRef !== offered.providerCloud.envRef);
+              // A cloud turn reports its state for as long as it runs, from the thread as it was when
+              // the turn began. A rename or model pick made since then must survive that report.
+              if (existing !== null && offered.providerCloud !== undefined) {
+                if (!providerCloudChanged) return [];
+                const now = yield* DateTime.now;
+                return [
+                  yield* makeDomainEvent(input, {
+                    type: "thread.metadata-updated",
+                    threadId: offered.id,
+                    payload: {
+                      ...existing,
+                      providerCloud: offered.providerCloud,
+                      updatedAt: now,
+                    },
+                    occurredAt: now,
+                  }),
+                ];
+              }
               if (
                 existing !== null &&
                 (input.event.createOnly === true ||
                   (existing.title === offered.title &&
-                    modelSelectionsEqual(existing.modelSelection, offered.modelSelection) &&
-                    !providerCloudChanged))
+                    modelSelectionsEqual(existing.modelSelection, offered.modelSelection)))
               )
                 return [];
               const now = yield* DateTime.now;
@@ -666,9 +687,6 @@ export const layer: Layer.Layer<
                           ...existing,
                           title: offered.title,
                           modelSelection: offered.modelSelection,
-                          ...(offered.providerCloud === undefined
-                            ? {}
-                            : { providerCloud: offered.providerCloud }),
                           updatedAt: now,
                         },
                   occurredAt: now,

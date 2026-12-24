@@ -95,6 +95,13 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
         effort: "high",
       }),
     ).toEqual(["--remote-agent", "--conversation=conv-abc123"]);
+    expect(buildAntigravityCloudLaunchArgs({ project: "ct3" })).toContain("--project=ct3");
+    expect(
+      extractAntigravityCloudReply({
+        output: "Antigravity CLI 1.6.3\nIntroducing Gemini\n? for shortcuts",
+        prompt: "test",
+      }),
+    ).toBe("");
     expect(resolveAntigravityCloudEffort([{ id: "thought_level", value: "high" }])).toBe("high");
     expect(resolveAntigravityCloudEffort([{ id: "thought_level", value: "bogus" }])).toBeNull();
     expect(
@@ -141,6 +148,9 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
     expect(parseAntigravityConversationId("agy --remote-agent --conversation=xyz789")).toBe(
       "xyz789",
     );
+    expect(
+      parseAntigravityConversationId("--conversation=e93229d7-5342-430\n1-b6f1-db80b856aeea"),
+    ).toBeNull();
     expect(parseAntigravityConversationId("nothing here")).toBeNull();
     expect(remoteRepoNameFromUrl("https://github.com/indkhan/ct3code.git")).toBe("ct3code");
     expect(remoteRepoNameFromUrl("git@github.com:indkhan/ct3code.git")).toBe("ct3code");
@@ -805,6 +815,7 @@ it.live(
           providerTurnId: runningTurn.providerTurn.id,
         });
         expect(terminalSession?.writes.at(-1)).toContain("Change direction");
+        expect(terminalSession?.writes.at(-1)?.endsWith("\u001bm")).toBe(true);
         yield* session.interruptTurn({
           providerThread: resumedThread,
           providerTurnId: runningTurn.providerTurn.id,

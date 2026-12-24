@@ -56,7 +56,7 @@ import {
 } from "../LinkedPullRequestList";
 import { useLinkedPullRequestActions } from "../useLinkedPullRequestActions";
 import { useProviderCloudActions } from "../useProviderCloudActions";
-import { providerCloudShowsMarkDone, providerCloudVendorLabel } from "../../../lib/providerCloud";
+import { providerCloudShowsMarkDone } from "@t3tools/client-runtime/state/provider-cloud";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
 type GitOverviewSheetProps = StaticScreenProps<
@@ -481,12 +481,8 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
           {cloudActions.providerCloud === undefined && cloudActions.moveDriver !== undefined ? (
             <ListRow
               icon="cloud"
-              label={
-                cloudActions.moveDriver === "antigravity-cloud"
-                  ? gt`Move to Antigravity remote`
-                  : gt`Move to ${{ vendor: providerCloudVendorLabel(cloudActions.moveDriver) }} cloud`
-              }
-              disabled={!cloudActions.canMove || cloudActions.pending !== null}
+              label={gt`Continue in cloud`}
+              disabled={!cloudActions.canMove || cloudActions.pending !== undefined}
               onPress={() => cloudActions.run("move")}
             />
           ) : null}
@@ -496,14 +492,14 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
                 <ListRow
                   icon="arrow.clockwise"
                   label={gt`Refresh / Mark done`}
-                  disabled={!cloudActions.canMarkDone || cloudActions.pending !== null}
+                  disabled={!cloudActions.canMarkDone || cloudActions.pending !== undefined}
                   onPress={() => cloudActions.run("markDone")}
                 />
               ) : null}
               <ListRow
                 icon="arrow.down.circle"
                 label={gt`Bring back`}
-                disabled={!cloudActions.canBringBack || cloudActions.pending !== null}
+                disabled={!cloudActions.canBringBack || cloudActions.pending !== undefined}
                 onPress={() => cloudActions.run("bringBack")}
               />
               <ListRow

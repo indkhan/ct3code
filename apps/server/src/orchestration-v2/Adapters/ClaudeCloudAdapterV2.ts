@@ -18,7 +18,9 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import type { ProviderAdapterDriverCreateInput } from "@t3tools/provider-core/server/adapterDriver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import { CLAUDE_EFFORT_LEVELS } from "../../provider/ClaudeModelCatalog.ts";
 import { resolveClaudeSdkExecutablePath } from "../../provider/Drivers/ClaudeExecutable.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
@@ -34,8 +36,27 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { cloudEnvDecryptStepForRef } from "../../peer/handoff/CloudEnvRelay.ts";
+import {
+  cloudEnvDecryptStepForRef,
+  confirmPendingEnvDelivery,
+} from "../../peer/handoff/CloudEnvRelay.ts";
 
+import {
+  askCloudTrustQuestion,
+  cloudPushedFilesFields,
+  emitCloudPushBlocked,
+  makeCloudToolItemEmitter,
+  parseNameStatus,
+  type CloudPushedFiles,
+  type PendingCloudQuestions,
+} from "./cloudTurnItems.ts";
+import {
+  makeClaudeCloudEventReader,
+  makeClaudeCloudItemFold,
+  type ClaudeCloudEventPage,
+  type ClaudeCloudItem,
+} from "./ClaudeCloudTranscript.ts";
+import { awaitStopInCloud, stopInCloud } from "./cloudRemoteStops.ts";
 import {
   makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
@@ -44,14 +65,16 @@ import {
 export const CLAUDE_CLOUD_DRIVER_KIND = ProviderDriverKind.make("claude-cloud");
 export const CLAUDE_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("claudeAgent");
 
-/** How often a running Claude cloud turn asks origin whether its branch moved. */
-const CLAUDE_CLOUD_POLL_MS = 15_000;
+/** How soon a running Claude cloud turn is read again. Quiet turns back off to three times this. */
+const CLAUDE_CLOUD_POLL_MS = 12_000;
+/** Reads in a row that may fail before origin's branch decides when the turn is done. */
+const TRANSCRIPT_FAILURES_ALLOWED = 3;
 
 const ClaudeCloudProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
-    supportsProviderSwitchingViaHandoff: false,
+    supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: false,
     pendingRequestsSurviveRestart: false,
   },
@@ -69,8 +92,7 @@ const ClaudeCloudProviderCapabilitiesV2 = {
     exposesNativeTurnId: false,
     emitsTurnStarted: true,
     emitsTurnCompleted: true,
-    // Claude cloud exposes no documented stop from the CLI; stopping on claude.ai is the user's.
-    supportsInterrupt: false,
+    supportsInterrupt: true,
     supportsNativeResume: true,
     supportsActiveSteering: true,
     activeSteeringDuringCompaction: false,
@@ -87,9 +109,9 @@ const ClaudeCloudProviderCapabilitiesV2 = {
   },
   tools: {
     exposesToolItemIds: false,
-    emitsToolStarted: false,
-    emitsToolCompleted: false,
-    emitsToolOutput: false,
+    emitsToolStarted: true,
+    emitsToolCompleted: true,
+    emitsToolOutput: true,
     supportsMcpTools: false,
     supportsDynamicToolCallbacks: false,
   },
@@ -192,6 +214,14 @@ export function parseClaudeCloudPtyOutput(output: string): ClaudeCloudPtyOutput 
   };
 }
 
+/** Claude reads this between steps, and moves a command that is still running to the background. */
+const STOP_MESSAGE =
+  "The user pressed Stop. Stop working on this now: stop any command or subagent that is still running, make no more changes, and wait for the next message.";
+
+const TRUST_PROMPT_PATTERN = /No, exit\s+(?:❯\s*)?Yes, I trust/u;
+const TRUST_YES_SELECTED_PATTERN = /❯\s*Yes, I trust/u;
+const ARROW_DOWN = "\u001b[B";
+
 const ClaudeCloudJsonResult = Schema.Struct({
   ok: Schema.Boolean,
   session_id: Schema.optionalKey(Schema.String),
@@ -234,10 +264,9 @@ export function parseClaudeCloudJsonResult(output: string): ClaudeCloudJsonResul
 }
 
 export function buildClaudeCloudFollowUpArgs(input: {
-  readonly prompt: string;
   readonly taskId: string;
 }): ReadonlyArray<string> {
-  return ["-p", input.prompt, "--cloud", input.taskId, "--output-format", "json"];
+  return ["-p", "--cloud", input.taskId, "--output-format", "json"];
 }
 
 /**
@@ -272,22 +301,8 @@ export function parseLsRemoteRefs(output: string): ReadonlyMap<string, string> {
   return refs;
 }
 
-/**
- * Whether origin moved past the baseline a turn started from: the watched branch gained a
- * commit, or Claude pushed one of its own `claude/*` branches in the meantime.
- */
-export function cloudBranchAdvanced(input: {
-  readonly baseline: ReadonlyMap<string, string>;
-  readonly next: ReadonlyMap<string, string>;
-  readonly branch: string;
-}): boolean {
-  const watched = `refs/heads/${input.branch}`;
-  const nextSha = input.next.get(watched);
-  if (nextSha !== undefined && input.baseline.get(watched) !== nextSha) return true;
-  for (const ref of input.next.keys()) {
-    if (ref.startsWith("refs/heads/claude/") && !input.baseline.has(ref)) return true;
-  }
-  return false;
+export function cloudBranchAdvanced(input: Parameters<typeof cloudAdvancedRef>[0]): boolean {
+  return cloudAdvancedRef(input) !== undefined;
 }
 
 /**
@@ -295,12 +310,39 @@ export function cloudBranchAdvanced(input: {
  * restart picking an in-flight task back up: the prompt already reached the cloud, so the adapter
  * only watches. Every normal turn ends by moving the status off `running`.
  */
-export function isCloudReattachTurn(appThread: Pick<OrchestrationV2AppThread, "providerCloud">) {
+export function isCloudReattachTurn(
+  appThread: Pick<OrchestrationV2AppThread, "providerCloud">,
+  runId?: string,
+) {
   const cloud = appThread.providerCloud;
-  return cloud?.status === "running" && cloud.taskId !== null && cloud.taskId !== undefined;
+  return (
+    cloud?.status === "running" &&
+    (!cloud.runId || cloud.runId === runId) &&
+    cloud.taskId !== null &&
+    cloud.taskId !== undefined
+  );
 }
 
-/** The ref a cloud turn moved: the watched branch if it advanced, else a new `claude/*` branch. */
+/** The thread's cloud task, unless another vendor's cloud started it before a provider switch. */
+export function ownCloudTaskId(
+  appThread: Pick<OrchestrationV2AppThread, "providerCloud">,
+  driver: ProviderDriverKind,
+): string | undefined {
+  const cloud = appThread.providerCloud;
+  return cloud?.providerDriver === driver ? (cloud.taskId ?? undefined) : undefined;
+}
+
+/**
+ * Whether the session must check out the thread's branch before this turn: it is new, or the
+ * thread's code moved on in another vendor's cloud since this session last worked on it.
+ */
+export function needsCloudCheckout(
+  appThread: Pick<OrchestrationV2AppThread, "providerCloud">,
+  driver: ProviderDriverKind,
+): boolean {
+  return ownCloudTaskId(appThread, driver) === undefined;
+}
+
 export function cloudAdvancedRef(input: {
   readonly baseline: ReadonlyMap<string, string>;
   readonly next: ReadonlyMap<string, string>;
@@ -308,21 +350,21 @@ export function cloudAdvancedRef(input: {
 }): string | undefined {
   const watched = `refs/heads/${input.branch}`;
   const nextSha = input.next.get(watched);
-  if (nextSha !== undefined && input.baseline.get(watched) !== nextSha) return watched;
-  return [...input.next.keys()]
-    .filter((ref) => ref.startsWith("refs/heads/claude/") && !input.baseline.has(ref))
-    .toSorted()
-    .pop();
+  const previous = input.baseline.get(watched);
+  return previous && nextSha && previous !== nextSha ? watched : undefined;
 }
 
 export interface CloudBranchSummary {
+  readonly head?: string;
   readonly branch: string;
   readonly commits: ReadonlyArray<{ readonly sha: string; readonly subject: string }>;
   readonly diffStat: string;
+  readonly files: CloudPushedFiles;
 }
 
 const MAX_SUMMARY_COMMITS = 10;
 const MAX_SUMMARY_STAT_LINES = 25;
+const MAX_PATCH_CHARS = 200_000;
 
 /** What a cloud agent pushed, as a markdown block for the thread. */
 export function formatCloudBranchSummary(summary: CloudBranchSummary): string {
@@ -382,7 +424,7 @@ export const noGitResult = () => ({ exitCode: -1, stdout: "" });
 
 /**
  * Fetches the ref a cloud turn pushed and reads its new commits and diffstat. The base is the
- * watched branch's sha when the turn began; without one only the newest commits are listed.
+ * watched branch's SHA when the turn began. FETCH_HEAD is shared by concurrent cloud tasks.
  */
 export const gatherCloudBranchSummary = Effect.fnUntraced(function* (
   runGit: CloudRunGit,
@@ -397,23 +439,38 @@ export const gatherCloudBranchSummary = Effect.fnUntraced(function* (
   if (ref === undefined) return null;
   const branch = ref.replace(/^refs\/heads\//, "");
   const base = input.baseline.get(`refs/heads/${input.branch}`);
-  const fetched = yield* runGit(input.cwd, ["fetch", "origin", branch]);
-  if (fetched.exitCode !== 0) return { branch, commits: [], diffStat: "" };
+  const head = input.next.get(ref);
+  if (!head || !base) return null;
+  const fetched = yield* runGit(input.cwd, ["fetch", "--no-write-fetch-head", "origin", ref]);
+  if (fetched.exitCode !== 0) return null;
+  const ancestry = yield* runGit(input.cwd, ["merge-base", "--is-ancestor", base, head]);
+  if (ancestry.exitCode !== 0) return null;
   const log = yield* runGit(input.cwd, [
     "log",
     "--format=%h%x09%s",
     "-n",
     "30",
-    base === undefined ? "FETCH_HEAD" : `${base}..FETCH_HEAD`,
+    `${base}..${head}`,
   ]);
-  const stat =
-    base === undefined
-      ? noGitResult()
-      : yield* runGit(input.cwd, ["diff", "--stat", "--no-color", base, "FETCH_HEAD"]);
+  if (log.exitCode !== 0) return null;
+  const [stat, names, patch] = yield* Effect.all(
+    [
+      runGit(input.cwd, ["diff", "--stat", "--no-color", base, head]),
+      runGit(input.cwd, ["diff", "--name-status", "-z", "-M", base, head]),
+      runGit(input.cwd, ["diff", "--no-color", "--no-ext-diff", "-M", base, head]),
+    ],
+    { concurrency: "unbounded" },
+  );
   return {
     branch,
-    commits: log.exitCode === 0 ? parseCloudCommitLog(log.stdout) : [],
+    head,
+    commits: parseCloudCommitLog(log.stdout),
     diffStat: stat.exitCode === 0 ? stat.stdout.trim() : "",
+    files: {
+      changes: names.exitCode === 0 ? parseNameStatus(names.stdout) : [],
+      // A cut patch would show wrong line counts, so a very large one lists its files only.
+      diff: patch.exitCode === 0 && patch.stdout.length <= MAX_PATCH_CHARS ? patch.stdout : "",
+    },
   } satisfies CloudBranchSummary;
 });
 
@@ -464,10 +521,15 @@ export function signalClaudeCloudTurnComplete(threadId: string): boolean {
 }
 
 interface ActiveClaudeCloudTurn {
+  turnBaseSha?: string | undefined;
+  resultSha?: string | undefined;
+  /** The session event this turn starts after, so a restart rebuilds the same items from it. */
+  eventCursor?: string | undefined;
+  /** Whether a steer was sent that the transcript does not show yet. */
+  steerPending: boolean;
   readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   cloudSessionId?: string;
-  child: ChildProcessSpawner.ChildProcessHandle | null;
   ptyProcess: PtyAdapter.PtyProcess | null;
   interrupted: boolean;
   terminalEmitted: boolean;
@@ -480,7 +542,7 @@ export type ClaudeCloudAdapterV2DriverEnv =
   | Path.Path;
 
 export interface ClaudeCloudAdapterV2Options {
-  /** Branch-watch poll cadence; the production default is 15 seconds. */
+  /** How often a running turn is read; the production default is 12 seconds. */
   readonly pollIntervalMs?: number;
   /** How long the first turn waits for `claude --cloud` to create its session. */
   readonly firstTurnTimeoutMs?: number;
@@ -510,6 +572,12 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
     { homePath: input.config.homePath },
     mergedEnvironment,
   );
+
+  const readEvents = makeClaudeCloudEventReader({
+    spawner,
+    binaryPath,
+    environment: processEnvironment,
+  });
 
   const protocolError = (detail: string) =>
     new ProviderAdapter.ProviderAdapterProtocolError({ driver: CLAUDE_CLOUD_DRIVER_KIND, detail });
@@ -546,6 +614,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
       yield* Effect.addFinalizer(() => Queue.shutdown(events));
       const providerThreads = new Map<string, OrchestrationV2ProviderThread>();
       const activeTurns = new Map<string, ActiveClaudeCloudTurn>();
+      const pendingQuestions: PendingCloudQuestions = new Map();
 
       const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
@@ -568,27 +637,30 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
       });
 
       const emitProviderCloudState = Effect.fnUntraced(function* (
-        turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+        turn: ActiveClaudeCloudTurn,
         update: {
           readonly taskId: string | null;
           readonly status: "running" | "completed" | "failed" | "disconnected";
         },
       ) {
+        const { turnInput } = turn;
         const current = turnInput.appThread.providerCloud;
+        const { eventCursor: _previousTurn, ...kept } = current ?? {};
         yield* emit({
           type: "app_thread.created",
           driver: CLAUDE_CLOUD_DRIVER_KIND,
           appThread: {
             ...turnInput.appThread,
             providerCloud: {
+              ...kept,
+              runId: turnInput.runId,
+              ...(turn.turnBaseSha ? { turnBaseSha: turn.turnBaseSha } : {}),
+              ...(turn.resultSha ? { resultSha: turn.resultSha } : {}),
+              ...(turn.eventCursor ? { eventCursor: turn.eventCursor } : {}),
               providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
               branch: current?.branch ?? null,
               remoteUrl: current?.remoteUrl ?? null,
               taskId: update.taskId,
-              ...(current?.envFilesDelivered === undefined
-                ? {}
-                : { envFilesDelivered: current.envFilesDelivered }),
-              ...(current?.envRef === undefined ? {} : { envRef: current.envRef }),
               status: update.status,
             },
           },
@@ -674,12 +746,9 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         runGit(gitCwd, args).pipe(Effect.orElseSucceed(noGitResult));
 
       const lsRemoteRefs = Effect.fnUntraced(function* (gitCwd: string, branch: string) {
-        const result = yield* runGit(gitCwd, [
-          "ls-remote",
-          "origin",
-          `refs/heads/${branch}`,
-          "refs/heads/claude/*",
-        ]).pipe(Effect.orElseSucceed(() => ({ exitCode: -1, stdout: "" })));
+        const result = yield* runGit(gitCwd, ["ls-remote", "origin", `refs/heads/${branch}`]).pipe(
+          Effect.orElseSucceed(() => ({ exitCode: -1, stdout: "" })),
+        );
         return result.exitCode === 0 ? parseLsRemoteRefs(result.stdout) : new Map<string, string>();
       });
 
@@ -698,7 +767,9 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         const turnInput = turn.turnInput;
         const known = providerThreads.get(turnInput.providerThread.id);
         const taskId =
-          known?.nativeThreadRef?.nativeId ?? turnInput.appThread.providerCloud?.taskId ?? null;
+          known?.nativeThreadRef?.nativeId ??
+          ownCloudTaskId(turnInput.appThread, CLAUDE_CLOUD_DRIVER_KIND) ??
+          null;
         if (outcome.status === "failed") {
           const failure = makeProviderFailure({
             message: outcome.message,
@@ -727,7 +798,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             threadId: turnInput.threadId,
             providerTurn: { ...turn.providerTurn, status: "failed", completedAt },
           });
-          yield* emitProviderCloudState(turnInput, { taskId, status: "failed" });
+          yield* emitProviderCloudState(turn, { taskId, status: "failed" });
           yield* emit({
             type: "turn.terminal",
             driver: CLAUDE_CLOUD_DRIVER_KIND,
@@ -751,7 +822,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             completedAt,
           },
         });
-        yield* emitProviderCloudState(turnInput, {
+        yield* emitProviderCloudState(turn, {
           taskId,
           status: outcome.status === "interrupted" ? "disconnected" : "completed",
         });
@@ -774,9 +845,8 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         taskId: string,
         promptText: string,
         turnCwd: string,
-        turn?: ActiveClaudeCloudTurn,
       ) {
-        const args = buildClaudeCloudFollowUpArgs({ prompt: promptText, taskId });
+        const args = buildClaudeCloudFollowUpArgs({ taskId });
         const spawnCommand = yield* resolveSpawnCommand(binaryPath, args, {
           env: processEnvironment,
           extendEnv: true,
@@ -792,9 +862,9 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             shell: spawnCommand.shell,
           }),
         );
-        if (turn) turn.child = child;
-        // The prompt travels as an argument; stdin only needs closing so the CLI never waits on it.
-        yield* Stream.run(Stream.empty, child.stdin).pipe(Effect.ignore);
+        yield* Stream.run(Stream.make(new TextEncoder().encode(promptText)), child.stdin).pipe(
+          Effect.mapError(() => launchError("Claude cloud could not receive the follow-up.")),
+        );
         let stderrTail = "";
         const drainStderr = child.stderr.pipe(
           Stream.decodeText(),
@@ -828,11 +898,40 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         return parsed;
       });
 
+      /**
+       * The CLI cannot interrupt a cloud session, so the agent is asked to stop. Waits for its turn
+       * to end, or the next message would take that ending for its own.
+       */
+      const stopRemoteTurn = Effect.fn("ClaudeCloudAdapterV2.stopRemoteTurn")(
+        function* (sessionId: string, turnCwd: string) {
+          yield* sendCloudMessage(sessionId, STOP_MESSAGE, turnCwd);
+          while (true) {
+            const newest = yield* readEvents({ sessionId, cwd: turnCwd, cursor: { limit: 5 } });
+            if (newest.events.at(-1)?.type === "turn_end") return;
+            yield* Effect.sleep(Duration.millis(pollIntervalMs / 4));
+          }
+        },
+        Effect.scoped,
+        Effect.timeoutOption("1 minute"),
+        Effect.asVoid,
+        Effect.ignoreCause({ log: true }),
+      );
+      const stopTurn = (turn: ActiveClaudeCloudTurn, sessionId: string) =>
+        stopInCloud(
+          turn.turnInput.threadId,
+          stopRemoteTurn(sessionId, turn.turnInput.runtimePolicy.cwd ?? cwd),
+        );
+
       const startTurn: ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"] = Effect.fn(
         "ClaudeCloudAdapterV2.startTurn",
       )(function* (turnInput) {
         const startedAt = yield* DateTime.now;
-        const reattach = isCloudReattachTurn(turnInput.appThread);
+        const reattach = isCloudReattachTurn(turnInput.appThread, turnInput.runId);
+        const cloudState = turnInput.appThread.providerCloud;
+        const turnBaseSha =
+          (reattach ? cloudState?.turnBaseSha : undefined) ??
+          cloudState?.resultSha ??
+          cloudState?.snapshotSha;
         const nativeTurnId = `cloud:${turnInput.runId}`;
         const providerTurn: OrchestrationV2ProviderTurn = {
           id: idAllocator.derive.providerTurn({
@@ -850,14 +949,15 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           model: turnInput.modelSelection.model,
         };
         const turn: ActiveClaudeCloudTurn = {
+          turnBaseSha,
+          eventCursor: reattach ? cloudState?.eventCursor : undefined,
+          steerPending: false,
           turnInput,
           providerTurn,
-          child: null,
           ptyProcess: null,
           interrupted: false,
           terminalEmitted: false,
-          // A restart's second pass over this turn must not reuse the first pass's item positions.
-          nextItemOrdinal: Math.max(1, turnInput.providerTurnOrdinal) * 100 + (reattach ? 51 : 1),
+          nextItemOrdinal: Math.max(1, turnInput.providerTurnOrdinal) * 100 + 1,
         };
         activeTurns.set(providerTurn.id, turn);
         yield* emit({
@@ -877,8 +977,7 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         // The opening preamble (env key) goes to the provider only; the stored message stays
         // exactly what the user typed.
         const openingPreamble =
-          (turnInput.providerThread.nativeThreadRef?.nativeId ?? providerCloud?.taskId ?? null) ===
-            null && providerCloud?.branch
+          needsCloudCheckout(turnInput.appThread, CLAUDE_CLOUD_DRIVER_KIND) && providerCloud?.branch
             ? claudeCloudOpeningPreamble(
                 providerCloud.branch,
                 cloudEnvDecryptStepForRef(providerCloud.envRef),
@@ -893,10 +992,15 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         const branch = turnInput.appThread.providerCloud?.branch ?? null;
         const turnScope = yield* Scope.fork(scope, "sequential");
 
-        const emitAssistantNote = Effect.fnUntraced(function* (text: string, kind = "status") {
+        const emitAssistantNote = Effect.fnUntraced(function* (
+          text: string,
+          kind = "status",
+          position?: { readonly nativeItemId: string; readonly ordinal: number },
+        ) {
           const at = yield* DateTime.now;
-          const nativeItemId = `${providerTurn.id}:${kind}:${turn.nextItemOrdinal}`;
-          const ordinal = turn.nextItemOrdinal++;
+          const nativeItemId =
+            position?.nativeItemId ?? `${providerTurn.id}:${kind}:${turn.nextItemOrdinal}`;
+          const ordinal = position?.ordinal ?? turn.nextItemOrdinal++;
           const nodeId = idAllocator.derive.nodeFromProviderItem({
             driver: CLAUDE_CLOUD_DRIVER_KIND,
             nativeItemId,
@@ -973,38 +1077,74 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           });
         });
 
-        const statusTextFor = (taskId: string) => {
+        const emitToolItem = makeCloudToolItemEmitter({
+          driver: CLAUDE_CLOUD_DRIVER_KIND,
+          idAllocator,
+          turnInput,
+          providerTurn,
+          emit,
+        });
+
+        const firstEventOrdinal = turn.nextItemOrdinal;
+        const emitTranscriptItem = Effect.fnUntraced(function* (item: ClaudeCloudItem) {
+          const position = {
+            nativeItemId: `${providerTurn.id}:event:${item.index}`,
+            ordinal: firstEventOrdinal + item.index,
+          };
+          turn.nextItemOrdinal = Math.max(turn.nextItemOrdinal, position.ordinal + 1);
+          if (item.type === "message") {
+            sawReply = true;
+            yield* emitAssistantNote(item.text, "reply", position);
+            if (item.text.toLowerCase().includes("env ok")) {
+              yield* confirmPendingEnvDelivery({
+                threadId: turnInput.threadId,
+                ref: turnInput.appThread.providerCloud?.envRef,
+              }).pipe(Effect.ignoreCause({ log: true }));
+            }
+            return;
+          }
+          const { done, failed } = item;
+          if (item.type === "command" && done && /\bgit\b[^\n]*\bpush\b/u.test(item.input)) {
+            pushDenied = failed && /\b403\b/u.test(item.output ?? "");
+          }
+          yield* emitToolItem({
+            ...position,
+            done,
+            failed,
+            fields:
+              item.type === "command"
+                ? {
+                    type: "command_execution",
+                    title: null,
+                    input: item.input,
+                    ...(item.description === undefined ? {} : { description: item.description }),
+                    ...(item.output === undefined ? {} : { output: item.output }),
+                    ...(item.exitCode === undefined ? {} : { exitCode: item.exitCode }),
+                  }
+                : item.type === "file"
+                  ? {
+                      type: "file_change",
+                      title: null,
+                      fileName: item.fileName,
+                      ...(item.operation === "edit" ? { operation: "edit" } : {}),
+                      ...(item.oldStr === undefined ? {} : { oldStr: item.oldStr }),
+                      ...(item.newStr === undefined ? {} : { newStr: item.newStr }),
+                    }
+                  : {
+                      type: "dynamic_tool",
+                      title: null,
+                      toolName: item.toolName,
+                      input: item.input,
+                      ...(item.output === undefined ? {} : { output: item.output }),
+                    },
+          });
+        });
+        let sawReply = false;
+        let pushDenied = false;
+
+        const sessionLink = (taskId: string | null) => {
           const url = claudeCloudSessionUrl(taskId);
-          const where = url === null ? "claude.ai" : `[claude.ai](${url})`;
-          return `Claude Code cloud is working on this. Follow it live on ${where}. Its commits show up here when it pushes them.`;
-        };
-
-        const reattachTextFor = (taskId: string) => {
-          const remoteUrl = claudeCloudSessionUrl(taskId);
-          const link = remoteUrl !== null ? ` [Open on claude.ai](${remoteUrl}).` : "";
-          const watched = branch === null ? "origin" : branch;
-          return [
-            `CT3 Code restarted. Claude Code cloud keeps running without it, so CT3 Code is watching ${watched} on origin again.${link}`,
-            "",
-            `When the work lands, CT3 Code posts the commits and diffstat here. If nothing is pushed, choose Refresh / Mark done. Read the full reply on claude.ai or locally with \`claude --teleport ${taskId}\`.`,
-          ].join("\n");
-        };
-
-        const completionTextFor = (summary: CloudBranchSummary | null, taskId: string | null) => {
-          const remoteUrl = claudeCloudSessionUrl(taskId);
-          const where = [
-            remoteUrl !== null ? `[claude.ai](${remoteUrl})` : "claude.ai",
-            taskId !== null ? `\`claude --teleport ${taskId}\`` : null,
-          ]
-            .filter((part) => part !== null)
-            .join(" or ");
-          return [
-            summary === null
-              ? "Claude Code cloud finished this turn without pushing new commits."
-              : formatCloudBranchSummary(summary),
-            "",
-            `Read the full reply on ${where}.`,
-          ].join("\n");
+          return url === null ? "claude.ai" : `[claude.ai](${url})`;
         };
 
         const recordTask = Effect.fnUntraced(function* (taskId: string) {
@@ -1017,36 +1157,115 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             updatedAt: yield* DateTime.now,
           };
           yield* emitProviderThread(updated);
-          yield* emitProviderCloudState(turnInput, { taskId, status: "running" });
+          yield* emitProviderCloudState(turn, { taskId, status: "running" });
         });
 
-        const watchForBranchPush = Effect.fnUntraced(function* () {
+        /**
+         * Follows the session's own transcript to its turn end. Origin's branch only decides when
+         * the transcript cannot be read, since a push can land long before the reply does.
+         */
+        const watchTurn = Effect.fnUntraced(function* (
+          sessionId: string,
+          transcript: "from-start" | "from-cursor" | "unavailable",
+        ) {
           const completion = yield* Deferred.make<CloudWatchOutcome>();
           activeCloudWatches.set(turnInput.threadId, completion);
           if (pendingCloudCompletions.delete(turnInput.threadId)) {
             Deferred.doneUnsafe(completion, Exit.succeed("completed"));
           }
+          const fold = makeClaudeCloudItemFold();
+          let cursor = turn.eventCursor;
+          let failures = transcript === "unavailable" ? TRANSCRIPT_FAILURES_ALLOWED : 0;
+          let steerPolls = 0;
+
+          const readNewEvents = Effect.fnUntraced(function* () {
+            const read = (at: Parameters<typeof readEvents>[0]["cursor"]) =>
+              readEvents({ sessionId, cwd: turnCwd, cursor: at });
+            const pages: Array<ClaudeCloudEventPage> = [];
+            if (cursor === undefined) {
+              // The newest page comes first, so an already long first turn is walked back to its start.
+              const newest = yield* read({});
+              pages.push(newest);
+              let oldest = newest;
+              while (oldest.more && oldest.firstId !== null) {
+                oldest = yield* read({ before: oldest.firstId });
+                pages.unshift(oldest);
+              }
+              if (newest.lastId === null) return [];
+              cursor = newest.lastId;
+              turn.eventCursor = oldest.firstId ?? pages[1]?.firstId ?? newest.lastId;
+              yield* emitProviderCloudState(turn, { taskId: sessionId, status: "running" });
+            } else {
+              let after: string = cursor;
+              let more = true;
+              while (more) {
+                const page: ClaudeCloudEventPage = yield* read({ after });
+                pages.push(page);
+                more = page.more && page.lastId !== null && page.lastId !== after;
+                after = page.lastId ?? after;
+              }
+              cursor = after;
+            }
+            const events = pages.flatMap((page) => page.events);
+            for (const item of fold.apply(events)) yield* emitTranscriptItem(item);
+            return events;
+          });
+
           return yield* Effect.gen(function* () {
-            if (branch === null) {
-              return { outcome: yield* Deferred.await(completion), baseline: noRefs };
-            }
-            const remote = yield* lsRemoteRefs(turnCwd, branch);
-            const baseline = reattach
-              ? yield* cloudReattachBaseline(runGitSafe, { cwd: turnCwd, branch, remote })
-              : remote;
-            // After a restart the branch may already have moved, so look before the first wait.
-            if (reattach && cloudBranchAdvanced({ baseline, next: remote, branch })) {
-              return { outcome: "completed" as const, baseline };
-            }
+            const remote = branch === null ? noRefs : yield* lsRemoteRefs(turnCwd, branch);
+            const baseline =
+              branch === null
+                ? noRefs
+                : turnBaseSha
+                  ? new Map([[`refs/heads/${branch}`, turnBaseSha]])
+                  : reattach
+                    ? yield* cloudReattachBaseline(runGitSafe, { cwd: turnCwd, branch, remote })
+                    : remote;
+            let delayMs = reattach ? 0 : pollIntervalMs / 4;
             while (true) {
               const outcome = yield* Effect.raceFirst(
                 Deferred.await(completion),
-                Effect.sleep(Duration.millis(pollIntervalMs)).pipe(Effect.as("poll" as const)),
+                Effect.sleep(Duration.millis(delayMs)).pipe(Effect.as("poll" as const)),
               );
-              if (outcome !== "poll") return { outcome, baseline };
-              const next = yield* lsRemoteRefs(turnCwd, branch);
-              if (cloudBranchAdvanced({ baseline, next, branch })) {
-                return { outcome: "completed" as const, baseline };
+              if (outcome !== "poll") {
+                // Refresh / Mark done still collects what the session said since the last read.
+                if (outcome === "completed" && transcript !== "unavailable") {
+                  yield* readNewEvents().pipe(Effect.ignore);
+                }
+                return { outcome, baseline };
+              }
+              if (transcript !== "unavailable") {
+                const read = yield* readNewEvents().pipe(
+                  Effect.tapError((error) =>
+                    Effect.logWarning("Claude cloud transcript read failed", {
+                      threadId: turnInput.threadId,
+                      detail: error.detail,
+                    }),
+                  ),
+                  Effect.option,
+                );
+                failures = Option.isNone(read) ? failures + 1 : 0;
+                const events = Option.getOrElse(read, () => []);
+                if (turn.steerPending) {
+                  turn.steerPending = false;
+                  steerPolls = 2;
+                }
+                if (events.some((event) => event.type === "prompt")) steerPolls = 0;
+                if (Option.isSome(read) && fold.ended() && steerPolls-- <= 0) {
+                  return { outcome: "completed" as const, baseline };
+                }
+                delayMs =
+                  events.length > 0
+                    ? pollIntervalMs
+                    : Math.min(Math.max(delayMs, pollIntervalMs) * 1.5, pollIntervalMs * 3);
+              } else {
+                delayMs = pollIntervalMs;
+              }
+              if (failures >= TRANSCRIPT_FAILURES_ALLOWED && branch !== null) {
+                const next = yield* lsRemoteRefs(turnCwd, branch);
+                if (cloudBranchAdvanced({ baseline, next, branch })) {
+                  return { outcome: "completed" as const, baseline };
+                }
               }
             }
           }).pipe(
@@ -1070,7 +1289,12 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             Effect.map((result) => result.stdout.trim() || turnCwd),
             Effect.orElseSucceed(() => turnCwd),
           );
-          yield* runGit(top, ["fetch", "origin", branch]).pipe(
+          yield* runGit(top, [
+            "fetch",
+            "--no-write-fetch-head",
+            "origin",
+            `refs/heads/${branch}:refs/remotes/origin/${branch}`,
+          ]).pipe(
             Effect.flatMap((result) =>
               result.exitCode === 0
                 ? Effect.void
@@ -1083,14 +1307,17 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             .replaceAll(/[^a-zA-Z0-9]/g, "")
             .slice(-8)
             .toLowerCase()}`;
-          const worktreePath = path.join(top, ".t3-cloud-worktrees", stamp);
+          const worktreePath = path.join(
+            path.dirname(top),
+            `.t3-cloud-${path.basename(top)}-${stamp}`,
+          );
           yield* runGit(top, [
             "worktree",
             "add",
             "--no-checkout",
             "--detach",
             worktreePath,
-            "FETCH_HEAD",
+            `refs/remotes/origin/${branch}`,
           ]).pipe(
             Effect.flatMap((result) =>
               result.exitCode === 0
@@ -1129,9 +1356,19 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
               binaryPath,
               processEnvironment,
             );
+            const effort = getModelSelectionStringOptionValue(turnInput.modelSelection, "effort");
             const process = yield* ptyAdapter.spawn({
               shell: ptyBinaryPath,
-              args: ["--cloud", promptText],
+              args: [
+                ...(turnInput.modelSelection.model === "default"
+                  ? []
+                  : ["--model", turnInput.modelSelection.model]),
+                ...(CLAUDE_EFFORT_LEVELS.some((level) => level === effort)
+                  ? ["--effort", effort!]
+                  : []),
+                "--cloud",
+                promptText,
+              ],
               cwd: worktreePath,
               cols: 120,
               rows: 30,
@@ -1140,14 +1377,63 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             turn.ptyProcess = process;
             const exited = yield* Deferred.make<PtyAdapter.PtyExitEvent>();
             let output = "";
+            const trustAsked = yield* Deferred.make<void>();
             const unsubscribeData = process.onData((chunk) => {
               output += chunk;
+              if (TRUST_PROMPT_PATTERN.test(stripAnsiCodes(output))) {
+                Deferred.doneUnsafe(trustAsked, Exit.void);
+              }
             });
             const unsubscribeExit = process.onExit((event) => {
               Deferred.doneUnsafe(exited, Exit.succeed(event));
             });
-            const waited = yield* Deferred.await(exited).pipe(
+            const waitForExit = Deferred.await(exited).pipe(
               Effect.timeoutOption(Duration.millis(firstTurnTimeoutMs)),
+            );
+            const answerTrustPrompt = Effect.gen(function* () {
+              const trusted = yield* askCloudTrustQuestion({
+                driver: CLAUDE_CLOUD_DRIVER_KIND,
+                vendor: "Claude Code",
+                folder: top,
+                idAllocator,
+                providerSessionId: sessionInput.providerSessionId,
+                turnInput,
+                providerTurn,
+                emit,
+                pending: pendingQuestions,
+                ordinal: turn.nextItemOrdinal++,
+              });
+              if (!trusted) {
+                return yield* launchError(
+                  "Claude Code starts cloud sessions only from a repository you trust. Send a message to be asked again.",
+                );
+              }
+              for (let step = 0; step < 3; step++) {
+                output = "";
+                process.write(ARROW_DOWN);
+                yield* Effect.sleep(Duration.millis(300));
+                if (TRUST_YES_SELECTED_PATTERN.test(stripAnsiCodes(output))) {
+                  process.write("\r");
+                  return;
+                }
+              }
+              return yield* launchError(
+                `CT3 Code could not answer Claude Code's trust prompt. Run \`claude\` in ${top} once, choose Yes, then send again.`,
+              );
+            });
+            const waited = yield* Effect.raceFirst(
+              waitForExit.pipe(Effect.map((exit) => ({ type: "exit" as const, exit }))),
+              Deferred.await(trustAsked).pipe(Effect.as({ type: "trust" as const })),
+            ).pipe(
+              Effect.flatMap((first) =>
+                first.type === "exit"
+                  ? Effect.succeed(first.exit)
+                  : Effect.raceFirst(
+                      Deferred.await(exited).pipe(Effect.as(true)),
+                      answerTrustPrompt.pipe(Effect.as(false)),
+                    ).pipe(Effect.andThen(waitForExit)),
+              ),
+              Effect.tapError(() => Effect.sync(() => process.kill())),
               Effect.ensuring(
                 Effect.sync(() => {
                   unsubscribeData();
@@ -1168,24 +1454,28 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
               );
             }
             yield* recordTask(parsed.sessionId);
-            yield* emitAssistantNote(statusTextFor(parsed.sessionId));
             return parsed.sessionId;
           }).pipe(Effect.ensuring(cleanupWorktree));
         });
 
         const spawnFollowUp = Effect.fnUntraced(function* (taskId: string) {
-          const parsed = yield* sendCloudMessage(taskId, promptText, turnCwd, turn);
+          // Read before sending: anything the session says after this event belongs to this turn.
+          const newest = yield* readEvents({
+            sessionId: taskId,
+            cwd: turnCwd,
+            cursor: { limit: 1 },
+          }).pipe(Effect.option);
+          turn.eventCursor = Option.getOrUndefined(newest)?.lastId ?? undefined;
+          const parsed = yield* sendCloudMessage(taskId, promptText, turnCwd);
           const sessionId = parsed.sessionId ?? taskId;
           yield* recordTask(sessionId);
-          yield* emitAssistantNote(statusTextFor(sessionId));
+          return sessionId;
         });
 
-        const postCompletionNote = Effect.fnUntraced(function* (
+        const postResult = Effect.fnUntraced(function* (
+          sessionId: string,
           baseline: ReadonlyMap<string, string>,
         ) {
-          const known = providerThreads.get(turnInput.providerThread.id);
-          const taskId =
-            known?.nativeThreadRef?.nativeId ?? turnInput.appThread.providerCloud?.taskId ?? null;
           const summary =
             branch === null
               ? null
@@ -1195,31 +1485,74 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
                   baseline,
                   next: yield* lsRemoteRefs(turnCwd, branch),
                 });
-          yield* emitAssistantNote(completionTextFor(summary, taskId), "result");
+          turn.resultSha = summary?.head;
+          const files = summary === null ? null : cloudPushedFilesFields(summary.files);
+          if (files !== null) {
+            yield* emitToolItem({
+              nativeItemId: `${providerTurn.id}:pushed`,
+              ordinal: turn.nextItemOrdinal++,
+              done: true,
+              failed: false,
+              fields: files,
+            });
+          }
+          if (summary === null && pushDenied) {
+            yield* emitCloudPushBlocked({
+              driver: CLAUDE_CLOUD_DRIVER_KIND,
+              vendor: "Claude",
+              idAllocator,
+              turnInput,
+              providerTurn,
+              emit,
+              ordinal: turn.nextItemOrdinal++,
+            });
+          }
+          // The agent's own reply is the turn's answer; this note stands in when it is unreadable.
+          if (sawReply) return;
+          yield* emitAssistantNote(
+            [
+              summary === null
+                ? "Claude Code cloud finished this turn without pushing new commits."
+                : formatCloudBranchSummary(summary),
+              "",
+              `CT3 Code could not read its reply. Read it on ${sessionLink(sessionId)}.`,
+            ].join("\n"),
+            "result",
+          );
         });
 
         const runTurn = Effect.gen(function* () {
           const knownTaskId =
             turnInput.providerThread.nativeThreadRef?.nativeId ??
-            turnInput.appThread.providerCloud?.taskId ??
-            undefined;
+            ownCloudTaskId(turnInput.appThread, CLAUDE_CLOUD_DRIVER_KIND);
+          let sessionId: string;
           if (reattach && knownTaskId !== undefined) {
-            yield* recordTask(knownTaskId);
-            yield* emitAssistantNote(reattachTextFor(knownTaskId), "reattach");
+            sessionId = knownTaskId;
+            yield* recordTask(sessionId);
           } else if (knownTaskId === undefined) {
-            yield* spawnFirstTurn();
+            sessionId = yield* spawnFirstTurn();
           } else {
-            yield* spawnFollowUp(knownTaskId);
+            yield* awaitStopInCloud(turnInput.threadId);
+            if (turn.interrupted) return yield* finishTurn(turn, { status: "interrupted" });
+            sessionId = yield* spawnFollowUp(knownTaskId);
+            if (turn.interrupted) yield* stopTurn(turn, sessionId);
           }
           if (turn.interrupted) {
             yield* finishTurn(turn, { status: "interrupted" });
             return;
           }
-          const watched = yield* watchForBranchPush();
+          const watched = yield* watchTurn(
+            sessionId,
+            turn.eventCursor !== undefined
+              ? "from-cursor"
+              : knownTaskId === undefined || (reattach && turnInput.providerTurnOrdinal <= 1)
+                ? "from-start"
+                : "unavailable",
+          );
           if (turn.interrupted || watched.outcome === "interrupted") {
             yield* finishTurn(turn, { status: "interrupted" });
           } else {
-            yield* postCompletionNote(watched.baseline).pipe(Effect.ignoreCause({ log: true }));
+            yield* postResult(sessionId, watched.baseline).pipe(Effect.ignoreCause({ log: true }));
             yield* finishTurn(turn, { status: "completed" });
           }
         }).pipe(
@@ -1285,30 +1618,34 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
             Effect.scoped,
             Effect.mapError((cause) => protocolError(cause.message)),
           );
+          active.steerPending = true;
         }),
         interruptTurn: Effect.fn("ClaudeCloudAdapterV2.interruptTurn")(function* (interruptInput) {
           const active = activeTurns.get(interruptInput.providerTurnId);
           if (active === undefined) return;
           active.interrupted = true;
           active.ptyProcess?.kill();
-          const child = active.child;
-          if (child !== null) {
-            yield* child.kill().pipe(Effect.ignoreCause({ log: true }));
-          }
           const watch = activeCloudWatches.get(active.turnInput.threadId);
           if (watch !== undefined) {
             Deferred.doneUnsafe(watch, Exit.succeed("interrupted"));
           }
+          // A follow-up still being sent is stopped once it has arrived; killing it halfway would
+          // leave unknown whether Claude got it.
+          if (active.cloudSessionId) {
+            yield* stopTurn(active, active.cloudSessionId);
+          }
         }),
         respondToRuntimeRequest: Effect.fn("ClaudeCloudAdapterV2.respondToRuntimeRequest")(
           function* (responseInput) {
-            return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-              driver: CLAUDE_CLOUD_DRIVER_KIND,
-              requestId: responseInput.requestId,
-              cause: protocolError(
-                "Claude cloud does not support approvals or runtime requests; the cloud task runs without them.",
-              ),
-            });
+            const question = pendingQuestions.get(responseInput.requestId);
+            if (question === undefined || responseInput.answers === undefined) {
+              return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                driver: CLAUDE_CLOUD_DRIVER_KIND,
+                requestId: responseInput.requestId,
+                cause: protocolError("Claude cloud is no longer waiting for this answer."),
+              });
+            }
+            yield* Deferred.succeed(question, responseInput.answers);
           },
         ),
         readThreadSnapshot: Effect.fn("ClaudeCloudAdapterV2.readThreadSnapshot")(

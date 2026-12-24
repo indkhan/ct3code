@@ -197,6 +197,7 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
       layerProviderAuthServiceProvided,
       layerRunExecutionServiceProvided,
       TurnItemPositionStore.layer,
+      CloudEnvRelay.layer.pipe(Layer.provideMerge(VcsProcess.layer)),
     ),
   ),
 );

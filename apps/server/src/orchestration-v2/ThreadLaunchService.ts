@@ -20,7 +20,8 @@ import {
   type OrchestrationV2ProviderThreadNativeMetadata,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadLaunchInput,
-  type ProviderDriverKind,
+  isProviderCloudDriver,
+  ProviderDriverKind,
   type ProviderInteractionMode,
   type ThreadGroup,
   type ThreadToolOverrides,
@@ -1697,26 +1698,57 @@ const make = Effect.gen(function* () {
         yield* validateReusableThread(input, candidateThreadId);
       }
 
+      // A stock T3 Code client lists the cloud models but cannot name a cloud workspace.
+      const cloudDriver = ProviderDriverKind.make(input.modelSelection.instanceId);
       const requestedWorkspaceStrategy: ThreadLaunchWorkspaceStrategy =
-        input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
-          ? Option.match(
-              yield* managedFolders
-                .folderForThread({
-                  projectId: input.projectId,
-                  threadId: candidateThreadId,
-                  text: input.initialMessage?.text ?? input.title,
-                })
-                .pipe(Effect.mapError(mapError(input, "provision-worktree", candidateThreadId))),
-              {
-                onNone: () => input.workspaceStrategy,
-                onSome: (worktreePath) => ({ type: "existing_worktree", worktreePath }),
-              },
-            )
-          : input.workspaceStrategy;
+        input.workspaceStrategy.type !== "provider_cloud" && isProviderCloudDriver(cloudDriver)
+          ? {
+              type: "provider_cloud",
+              providerDriver: cloudDriver,
+              ...(input.workspaceStrategy.type === "worktree"
+                ? { baseRef: input.workspaceStrategy.baseRef }
+                : input.workspaceStrategy.branch === undefined
+                  ? {}
+                  : { baseRef: input.workspaceStrategy.branch }),
+            }
+          : input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
+            ? Option.match(
+                yield* managedFolders
+                  .folderForThread({
+                    projectId: input.projectId,
+                    threadId: candidateThreadId,
+                    text: input.initialMessage?.text ?? input.title,
+                  })
+                  .pipe(Effect.mapError(mapError(input, "provision-worktree", candidateThreadId))),
+                {
+                  onNone: () => input.workspaceStrategy,
+                  onSome: (worktreePath) => ({ type: "existing_worktree", worktreePath }),
+                },
+              )
+            : input.workspaceStrategy;
+      let snapshotSha: string | undefined;
+      if (requestedWorkspaceStrategy.type === "provider_cloud" && vcsProcesses !== undefined) {
+        const resolved = yield* vcsProcesses
+          .run({
+            operation: "ThreadLaunchService.cloudSnapshot",
+            command: "git",
+            cwd: project.workspaceRoot,
+            args: [
+              "rev-parse",
+              "--verify",
+              "--end-of-options",
+              `${requestedWorkspaceStrategy.baseRef ?? "HEAD"}^{commit}`,
+            ],
+            timeoutMs: 15_000,
+          })
+          .pipe(Effect.mapError(mapError(input, "provision-worktree", candidateThreadId)));
+        snapshotSha = resolved.stdout.trim();
+      }
       const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
         requestedWorkspaceStrategy.type === "provider_cloud"
           ? {
               ...requestedWorkspaceStrategy,
+              ...(snapshotSha ? { baseRef: snapshotSha } : {}),
               branch: requestedWorkspaceStrategy.branch ?? cloudBranchForThread(candidateThreadId),
             }
           : requestedWorkspaceStrategy;
@@ -1809,6 +1841,7 @@ const make = Effect.gen(function* () {
                       providerDriver: workspaceStrategy.providerDriver,
                       branch: workspaceStrategy.branch ?? null,
                       remoteUrl: cloudRemoteUrl,
+                      ...(snapshotSha ? { snapshotSha } : {}),
                       taskId: null,
                       ...(cloudEnvDelivery === null
                         ? {}
@@ -1851,6 +1884,7 @@ const make = Effect.gen(function* () {
                       providerDriver: workspaceStrategy.providerDriver,
                       branch: workspaceStrategy.branch ?? null,
                       remoteUrl: cloudRemoteUrl,
+                      ...(snapshotSha ? { snapshotSha } : {}),
                       taskId: null,
                       ...(cloudEnvDelivery === null
                         ? {}

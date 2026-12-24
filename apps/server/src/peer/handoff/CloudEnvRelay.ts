@@ -2,7 +2,9 @@
 import { T3_PROJECT_FILE_NAME, type ThreadId } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import * as NodeCrypto from "node:crypto";
+import * as NodeZlib from "node:zlib";
 import * as ByteSize from "effect/ByteSize";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -17,6 +19,11 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 
 /** How long an encrypted env ref may live on origin before T3 deletes it unread. */
 const CLOUD_ENV_RELAY_TTL_MS = 10 * 60_000;
+/** History waits for a cloud session to boot and install before the agent reads it. */
+const CLOUD_CONTEXT_RELAY_TTL_MS = 30 * 60_000;
+/** A server that stopped before a ref's deadline leaves it on origin; the next delivery removes it. */
+const STALE_REF_MS = 2 * 60 * 60_000;
+const RELAY_REF_PREFIX = "refs/t3code/env/";
 
 export const MAX_ENV_FILE_BYTES = 256 * 1024;
 const MAX_ENV_TOTAL_BYTES = 1024 * 1024;
@@ -213,7 +220,27 @@ export function decryptOpensslSalted(ciphertext: Uint8Array, password: string): 
   return Buffer.concat([decipher.update(bytes.subarray(16)), decipher.final()]);
 }
 
-const cloudEnvRefForId = (envId: string): string => `refs/t3code/env/${envId}`;
+const cloudEnvRefForId = (envId: string): string => `${RELAY_REF_PREFIX}${envId}`;
+
+/** Relay refs on origin whose id says they outlived every deadline. */
+function staleRelayRefs(listing: string, nowMs: number): ReadonlyArray<string> {
+  return listing.split(/\r?\n/u).flatMap((line) => {
+    const ref = line.split("\t")[1]?.trim() ?? "";
+    const stamp = /^refs\/t3code\/env\/([0-9a-z]+)-[0-9a-f]+$/u.exec(ref)?.[1];
+    return stamp !== undefined && nowMs - Number.parseInt(stamp, 36) > STALE_REF_MS ? [ref] : [];
+  });
+}
+
+/** Where a cloud checkout keeps the thread's earlier history: inside `.git`, so it is never committed. */
+const CLOUD_CONTEXT_DIR = "$(git rev-parse --git-dir)/ct3-context";
+
+/** The step that unpacks a delivered history. The key is only ever in the prompt. */
+export function cloudContextFetchStep(delivery: {
+  readonly ref: string;
+  readonly key: string;
+}): string {
+  return `mkdir -p "${CLOUD_CONTEXT_DIR}" && git fetch -q origin ${delivery.ref} && git show FETCH_HEAD:env.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:${delivery.key} | tar -xzf - -C "${CLOUD_CONTEXT_DIR}"`;
+}
 
 /** The decrypt step the opening prompt gives the cloud agent. */
 function cloudEnvDecryptStep(ref: string, key: string): string {
@@ -294,6 +321,11 @@ export class CloudEnvRelay extends Context.Service<
       readonly threadId?: ThreadId | undefined;
       readonly enabled?: boolean | undefined;
     }) => Effect.Effect<CloudEnvDelivery | null, CloudEnvRelayError>;
+    /** Encrypts and pushes a thread's earlier history the same way, for `cloudContextFetchStep`. */
+    readonly deliverContext: (input: {
+      readonly cwd: string;
+      readonly files: ReadonlyArray<CloudEnvFile>;
+    }) => Effect.Effect<{ readonly ref: string; readonly key: string }, CloudEnvRelayError>;
     /** Deletes a delivered ref now; false when this process has no pending delivery for it. */
     readonly confirmDelivered: (ref: string) => Effect.Effect<boolean, CloudEnvRelayError>;
   }
@@ -388,19 +420,40 @@ const make = Effect.gen(function* () {
     return contents !== null && parseT3ProjectFile(contents)?.forwardEnvToProviderCloud === false;
   });
 
-  const deliver: CloudEnvRelay["Service"]["deliver"] = Effect.fn("CloudEnvRelay.deliver")(
-    function* ({ cwd, threadId, enabled }) {
-      if (enabled === false) return null;
-      if (yield* optedOutInProjectFile(cwd)) return null;
-      const files = yield* discover(cwd);
-      if (files.length === 0) return null;
-      const key = NodeCrypto.randomBytes(32).toString("hex");
-      const envId = NodeCrypto.randomBytes(8).toString("hex");
-      const ref = cloudEnvRefForId(envId);
-      const encrypted = yield* Effect.try({
-        try: () => encryptOpensslSalted(createTarball(files), key),
-        catch: (cause) => new CloudEnvRelayError({ operation: "encrypt", ref, cause }),
+  const removeStaleRefs = Effect.fnUntraced(
+    function* (cwd: string) {
+      const listing = yield* git(cwd, ["ls-remote", "origin", `${RELAY_REF_PREFIX}*`], {
+        env: IDENTITY_ENV,
       });
+      const stale = staleRelayRefs(listing, yield* Clock.currentTimeMillis);
+      if (stale.length === 0) return;
+      yield* git(cwd, ["push", "origin", ...stale.map((ref) => `:${ref}`)], { env: IDENTITY_ENV });
+    },
+    Effect.ignoreCause({ log: true }),
+  );
+
+  /** Pushes an encrypted archive as an orphan commit to a temporary ref, and schedules its deletion. */
+  const pushEncrypted = Effect.fn("CloudEnvRelay.pushEncrypted")(function* (input: {
+    readonly cwd: string;
+    readonly archive: () => Uint8Array;
+    readonly ttlMs: number;
+    readonly threadId?: ThreadId | undefined;
+  }) {
+    const { cwd, threadId } = input;
+    yield* removeStaleRefs(cwd).pipe(Effect.forkIn(relayScope));
+    const key = NodeCrypto.randomBytes(32).toString("hex");
+    const stamp = (yield* Clock.currentTimeMillis).toString(36);
+    const envId = `${stamp}-${NodeCrypto.randomBytes(8).toString("hex")}`;
+    const ref = cloudEnvRefForId(envId);
+    const pushError = (cause: unknown) =>
+      isCloudEnvRelayError(cause)
+        ? cause
+        : new CloudEnvRelayError({ operation: "push", ref, cause });
+    const encrypted = yield* Effect.try({
+      try: () => encryptOpensslSalted(input.archive(), key),
+      catch: (cause) => new CloudEnvRelayError({ operation: "encrypt", ref, cause }),
+    });
+    yield* Effect.gen(function* () {
       // `hash-object -w` on a temp file writes the same blob as `--stdin`, which cannot carry
       // binary through the process runner; the working tree and index stay untouched either way.
       const blob = yield* Effect.scoped(
@@ -410,55 +463,70 @@ const make = Effect.gen(function* () {
           yield* fileSystem.writeFile(blobPath, encrypted);
           return yield* git(cwd, ["hash-object", "-w", blobPath]);
         }),
-      ).pipe(
-        Effect.mapError((cause) =>
-          isCloudEnvRelayError(cause)
-            ? cause
-            : new CloudEnvRelayError({ operation: "push", ref, cause }),
-        ),
       );
-      const tree = yield* git(cwd, ["mktree"], { stdin: `100644 blob ${blob}\tenv.enc\n` }).pipe(
-        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
-      );
+      const tree = yield* git(cwd, ["mktree"], { stdin: `100644 blob ${blob}\tenv.enc\n` });
       const commit = yield* git(cwd, ["commit-tree", tree, "-m", "T3 Code cloud env delivery"], {
         env: IDENTITY_ENV,
-      }).pipe(
-        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
-      );
-      yield* git(cwd, ["push", "origin", `${commit}:${ref}`], { env: IDENTITY_ENV }).pipe(
-        Effect.mapError((cause) => new CloudEnvRelayError({ operation: "push", ref, cause })),
-      );
-
-      const entry: PendingEnvDelivery = {
-        ref,
-        key,
-        ...(threadId === undefined ? {} : { threadId }),
-        deleteRef: deleteRef(cwd, ref),
-        fiber: null,
-      };
-      pendingByRef.set(ref, entry);
-      if (threadId !== undefined) pendingRefByThread.set(threadId, ref);
-      const timer = Effect.gen(function* () {
-        yield* Effect.sleep(Duration.millis(CLOUD_ENV_RELAY_TTL_MS));
-        takePending(entry);
-        yield* entry.deleteRef.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Cloud env relay could not expire the env ref", {
-              ref,
-              cause: String(cause),
-            }),
-          ),
-        );
       });
-      entry.fiber = yield* Effect.forkIn(timer, relayScope);
-      return { ref, envId, key, files: files.map((file) => file.relativePath) };
+      yield* git(cwd, ["push", "origin", `${commit}:${ref}`], { env: IDENTITY_ENV });
+    }).pipe(Effect.mapError(pushError));
+
+    const entry: PendingEnvDelivery = {
+      ref,
+      key,
+      ...(threadId === undefined ? {} : { threadId }),
+      deleteRef: deleteRef(cwd, ref),
+      fiber: null,
+    };
+    pendingByRef.set(ref, entry);
+    if (threadId !== undefined) pendingRefByThread.set(threadId, ref);
+    const timer = Effect.gen(function* () {
+      yield* Effect.sleep(Duration.millis(input.ttlMs));
+      takePending(entry);
+      yield* entry.deleteRef.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Cloud env relay could not expire the env ref", {
+            ref,
+            cause: String(cause),
+          }),
+        ),
+      );
+    });
+    entry.fiber = yield* Effect.forkIn(timer, relayScope);
+    return { ref, envId, key };
+  });
+
+  const deliver: CloudEnvRelay["Service"]["deliver"] = Effect.fn("CloudEnvRelay.deliver")(
+    function* ({ cwd, threadId, enabled }) {
+      if (enabled === false) return null;
+      if (yield* optedOutInProjectFile(cwd)) return null;
+      const files = yield* discover(cwd);
+      if (files.length === 0) return null;
+      const pushed = yield* pushEncrypted({
+        cwd,
+        archive: () => createTarball(files),
+        ttlMs: CLOUD_ENV_RELAY_TTL_MS,
+        threadId,
+      });
+      return { ...pushed, files: files.map((file) => file.relativePath) };
     },
   );
+
+  const deliverContext: CloudEnvRelay["Service"]["deliverContext"] = Effect.fn(
+    "CloudEnvRelay.deliverContext",
+  )(function* ({ cwd, files }) {
+    const { ref, key } = yield* pushEncrypted({
+      cwd,
+      archive: () => NodeZlib.gzipSync(createTarball(files)),
+      ttlMs: CLOUD_CONTEXT_RELAY_TTL_MS,
+    });
+    return { ref, key };
+  });
 
   const confirmDelivered: CloudEnvRelay["Service"]["confirmDelivered"] = (ref) =>
     confirmPendingEnvDelivery({ ref });
 
-  return CloudEnvRelay.of({ discover, deliver, confirmDelivered });
+  return CloudEnvRelay.of({ discover, deliver, deliverContext, confirmDelivered });
 });
 
 export const layer: Layer.Layer<

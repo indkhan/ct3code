@@ -105,6 +105,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { withCloudHandback } from "../orchestration-v2/CloudTurnPreparation.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -575,6 +576,30 @@ function providerConstraints(
   return constraints;
 }
 
+/**
+ * Local providers as their cloud runs them. A cloud child never uses the local provider, so its
+ * health, sign-in and models must not decide whether the child can start.
+ */
+function asCloudProviders(providers: ReadonlyArray<ServerProvider>): ReadonlyArray<ServerProvider> {
+  return providers.map((provider) => {
+    const cloudDriver = CloudHandoff.cloudDriverForLocalDriver(provider.driver);
+    const cloud =
+      cloudDriver === undefined
+        ? undefined
+        : providers.find((candidate) => candidate.driver === cloudDriver && candidate.enabled);
+    if (cloud === undefined) return provider;
+    const { message: _message, ...local } = provider;
+    return {
+      ...local,
+      installed: cloud.installed,
+      status: cloud.status,
+      auth: cloud.auth,
+      models: cloud.models,
+      ...(cloud.message === undefined ? {} : { message: cloud.message }),
+    };
+  });
+}
+
 /** Older persisted selections or providers without descriptors can still hold options a model does not declare. */
 function knownOptions(
   options: ReadonlyArray<ProviderOptionSelection> | undefined,
@@ -839,6 +864,8 @@ function pageIncludesTerminalTaskResult(input: {
     "thread" | "runs" | "contextTransfers" | "messages" | "turnItems" | "providerTurns"
   >;
 }): boolean {
+  // A cloud child's result also says how to fetch its code, which its messages do not show.
+  if (input.target.thread.providerCloud !== undefined) return false;
   const transfer = taskResultTransfer(input.parentThreadId, input.target, input.task);
   if (transfer === undefined) return false;
   const run =
@@ -1928,10 +1955,11 @@ const make = Effect.gen(function* () {
       (input.target?.driverKind === undefined
         ? input.parent.thread.modelSelection.instanceId
         : undefined);
-    const resolved = resolveTarget({
-      ...input,
-      providers: withWorkspaceModels(input.providers, input.cwd),
-    });
+    const view = (providers: ReadonlyArray<ServerProvider>) => {
+      const local = withWorkspaceModels(providers, input.cwd);
+      return input.target?.location === "cloud" ? asCloudProviders(local) : local;
+    };
+    const resolved = resolveTarget({ ...input, providers: view(input.providers) });
     if (instanceId === undefined) return resolved;
     return resolved.pipe(
       Effect.catchIf(
@@ -1943,9 +1971,7 @@ const make = Effect.gen(function* () {
                 .refreshInstance(instanceId)
                 .pipe(Effect.andThen(scanWorkspace(instanceId, input.cwd)))
           ).pipe(
-            Effect.flatMap((providers) =>
-              resolveTarget({ ...input, providers: withWorkspaceModels(providers, input.cwd) }),
-            ),
+            Effect.flatMap((providers) => resolveTarget({ ...input, providers: view(providers) })),
           ),
       ),
     );
@@ -2295,15 +2321,18 @@ const make = Effect.gen(function* () {
             })
             .pipe(Effect.mapError(threadManagementFailure));
     const resultText = (run: OrchestrationV2Run) =>
-      subagentResultForRun(
-        {
-          providerTurns: childControls.providerTurns,
-          messages: [...childControls.messages, ...resultRecords.messages],
-          turnItems: resultRecords.turnItems,
-          runs: run.id === taskResultRun?.id ? reportRuns : [],
-        },
-        run,
-      ).text;
+      withCloudHandback(
+        subagentResultForRun(
+          {
+            providerTurns: childControls.providerTurns,
+            messages: [...childControls.messages, ...resultRecords.messages],
+            turnItems: resultRecords.turnItems,
+            runs: run.id === taskResultRun?.id ? reportRuns : [],
+          },
+          run,
+        ).text,
+        childControls.thread.providerCloud,
+      );
     const derivedResult = summaryRun === undefined ? task.result : resultText(summaryRun);
     const latestTerminalSummary =
       latestSummaryRun === undefined ? null : resultText(latestSummaryRun);

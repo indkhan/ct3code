@@ -73,6 +73,7 @@ import type { DetailRoutes } from "../../routes.ts";
 import { beginNewChat, updateNewChat } from "../../state/newChat.ts";
 import { threadHandoffEnvironment } from "../../state/peerLinks.ts";
 import { projectEnvironment } from "../../state/projects.ts";
+import { runThreadCloudAction } from "../../state/threadCloud.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { environmentServerConfigsAtom, useNowAfter } from "../../state/threadList.ts";
@@ -87,11 +88,11 @@ import { type Theme, useTheme } from "../../ui/theme.ts";
 import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
 import {
-  cloudDriverForLocalDriverKind,
+  cloudMoveDriverForThread,
+  cloudThreadCanComeBack,
   providerCloudShowsMarkDone,
-  providerCloudVendorLabel,
   pullRequestUrlForBranch,
-} from "../modelPicker/providerCloud.ts";
+} from "@t3tools/client-runtime/state/provider-cloud";
 import {
   ThreadHostPressureIcon,
   type ThreadHostPressureNote,
@@ -1420,13 +1421,13 @@ function ThreadListRowView(props: ThreadRowData) {
         });
         return;
       case "move-to-cloud":
-        void Actions.moveThreadToCloud(thread);
+        void runThreadCloudAction(thread, "move");
         return;
       case "cloud-bring-back":
-        void Actions.bringThreadBackFromCloud(thread);
+        void runThreadCloudAction(thread, "bringBack");
         return;
       case "cloud-mark-done":
-        void Actions.markThreadCloudDone(thread);
+        void runThreadCloudAction(thread, "markDone");
         return;
       case "cloud-open-pr":
         Actions.openThreadCloudPullRequest(thread);
@@ -2196,16 +2197,7 @@ function threadRowMenu(input: {
         ]
       : []),
   ];
-  const cloudMoveDriver = (() => {
-    if (thread.providerCloud !== undefined) return undefined;
-    const providers = context.providers ?? [];
-    const cloudDriver = cloudDriverForLocalDriverKind(
-      providers.find((p) => p.instanceId === thread.modelSelection.instanceId)?.driver,
-    );
-    return cloudDriver !== undefined && providers.some((p) => p.driver === cloudDriver && p.enabled)
-      ? cloudDriver
-      : undefined;
-  })();
+  const cloudMoveDriver = cloudMoveDriverForThread(thread, context.providers ?? []);
   const cloudPrUrl =
     thread.providerCloud === undefined
       ? null
@@ -2215,10 +2207,7 @@ function threadRowMenu(input: {
       ? [
           {
             id: "move-to-cloud",
-            title:
-              cloudMoveDriver === "antigravity-cloud"
-                ? m(msg("Move to Antigravity remote"))
-                : m(msg`Move to ${{ vendor: providerCloudVendorLabel(cloudMoveDriver) }} cloud`),
+            title: m(msg("Continue in cloud")),
             image: "cloud",
             disabled: !input.canMoveToCloud,
           },
@@ -2240,7 +2229,7 @@ function threadRowMenu(input: {
             id: "cloud-bring-back",
             title: m(msg("Bring back")),
             image: "arrow.down.circle",
-            disabled: !input.canBringBackFromCloud,
+            disabled: !input.canBringBackFromCloud || !cloudThreadCanComeBack(thread),
           },
           {
             id: "cloud-open-pr",

@@ -45,6 +45,16 @@ export function handoffRequestDisplay(
   }
 }
 
+/** The card for a request to continue on the provider's cloud, where no machine is picked. */
+export const cloudMoveRequestCopy = (label: string, resolve: M) => ({
+  title: resolve(msg`Continue this thread in ${{ cloud: label }}?`),
+  description: resolve(
+    msg(
+      "It continues there with its conversation and its code, uncommitted changes included. You can bring it back later.",
+    ),
+  ),
+});
+
 /** What a link made from the move card lets agents here do there, until the user picks. */
 export const HANDOFF_LINK_DEFAULT_ACCESS: AuthMcpClientAccess = "approval-required";
 

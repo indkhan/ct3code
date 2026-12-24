@@ -108,6 +108,7 @@ function nonterminalRuns(projection: ProjectionStore.ProjectionRuntimeRecoverySt
 /**
  * A provider-cloud task keeps running without this server, so a turn it was still on is picked
  * up again rather than cut: the run goes back to starting and its adapter only watches the task.
+ * A run still starting was picked up by an earlier restart that this one cut short.
  */
 function cloudReattachRuns(projection: ProjectionStore.ProjectionRuntimeRecoveryState) {
   const { thread } = projection;
@@ -123,7 +124,7 @@ function cloudReattachRuns(projection: ProjectionStore.ProjectionRuntimeRecovery
   return nonterminalRuns(projection)
     .filter(
       (run) =>
-        run.status === "running" &&
+        (run.status === "running" || run.status === "starting") &&
         run.activeAttemptId !== null &&
         projection.providerTurns.some(
           (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
@@ -552,8 +553,15 @@ export const make = Effect.gen(function* () {
           )
         )
           continue;
-        // A prompt whose start keeps crashing the server would otherwise be sent forever.
-        if (earlierResends.filter((effect) => effect.attemptCount > 0).length >= MAX_RESENDS) {
+        // A prompt whose start keeps crashing the server would otherwise be sent forever. A cloud
+        // task can outlive many ordinary restarts, so only recent ones count against it.
+        const countedResends = earlierResends.filter(
+          (effect) =>
+            effect.attemptCount > 0 &&
+            (!reattachRunIds.has(run.id) ||
+              DateTime.toEpochMillis(now) - Date.parse(effect.createdAt) <= MAX_USER_RESEND_AGE_MS),
+        );
+        if (countedResends.length >= MAX_RESENDS) {
           yield* Effect.logWarning("Not resending a prompt that restarts cut too many times", {
             threadId: projection.thread.id,
             runId: run.id,

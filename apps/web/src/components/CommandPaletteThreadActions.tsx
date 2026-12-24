@@ -4,6 +4,8 @@ import {
   CheckIcon,
   CircleCheckIcon,
   ClockIcon,
+  CloudDownloadIcon,
+  CloudUploadIcon,
   CopyIcon,
   FolderIcon,
   FolderPlusIcon,
@@ -40,6 +42,8 @@ const ICONS: Record<string, LucideIcon> = {
   archive: ArchiveIcon,
   "circle-check": CircleCheckIcon,
   clock: ClockIcon,
+  "cloud-download": CloudDownloadIcon,
+  "cloud-upload": CloudUploadIcon,
   copy: CopyIcon,
   folder: FolderIcon,
   "folder-plus": FolderPlusIcon,
@@ -67,6 +71,8 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
+  "continue-in-cloud": ["cloud", "move to cloud", "remote", "handoff"],
+  "bring-back": ["cloud", "local", "teleport", "handoff"],
 };
 
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */

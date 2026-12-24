@@ -86,6 +86,10 @@ vi.mock("../state/threadHandoff", () => ({
   openThreadHandoffDialog: () => {},
   readCanMoveThreads: () => false,
 }));
+vi.mock("../state/threadCloud", () => ({
+  readThreadCloudMenuState: () => ({ cloudAction: undefined, cloudActionBlocked: false }),
+  runThreadCloudAction: async () => {},
+}));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
 vi.mock("../state/use-atom-command", () => ({

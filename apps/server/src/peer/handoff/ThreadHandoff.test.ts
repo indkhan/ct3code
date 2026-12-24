@@ -63,6 +63,8 @@ import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "../PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../PeerMcpClient.ts";
+import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
+import * as CloudHandoff from "./CloudHandoff.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 import * as HandoffImport from "./HandoffImport.ts";
 import * as ThreadHandoff from "./ThreadHandoff.ts";
@@ -302,6 +304,7 @@ const makeLaptop = (
   taskFolder?: TaskFolder,
   // Runs after each settle reads a thread's turns, before it acts on them.
   afterSettleReadsTurns?: Effect.Effect<void>,
+  cloud: Layer.Layer<never> = Layer.empty,
 ) =>
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
@@ -409,6 +412,7 @@ const makeLaptop = (
             ),
           );
     const layerHere = ThreadHandoff.layer.pipe(
+      Layer.provide(cloud),
       Layer.provideMerge(forwarding),
       Layer.provide(handoffGit),
       Layer.provide(layerTaskFolders),
@@ -1900,6 +1904,69 @@ it.live("an agent can ask to move its thread to its provider's cloud", () =>
         label: "Codex cloud",
       });
       yield* Queue.offer(releases, undefined);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("a stock client moves a thread to the cloud and back as if it were a machine", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { laptopRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const provider = (driver: string) => ({
+        instanceId: driver === "codex" ? modelSelection.instanceId : driver,
+        driver,
+        enabled: true,
+      });
+      const cloud = {
+        moveToCloud: (input: { readonly providerDriver?: string }) =>
+          Ref.update(calls, (all) => [...all, `move:${input.providerDriver}`]),
+        bringBack: () => Ref.update(calls, (all) => [...all, "back"]),
+      };
+      const a = yield* makeLaptop(
+        laptopRepo,
+        turns,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        Layer.mergeAll(
+          Layer.succeed(CloudHandoff.CloudHandoff, cloud as never),
+          Layer.succeed(ProviderRegistry.ProviderRegistry, {
+            getProviders: Effect.succeed([provider("codex"), provider("codex-cloud")]),
+          } as never),
+        ) as Layer.Layer<never>,
+      );
+      yield* seedThread(a, laptopRepo);
+      const here = { threadId, environmentId: laptop.environmentId };
+
+      expect((yield* a.handoff.options(threadId)).options).toEqual([]);
+      expect((yield* a.handoff.options(threadId, { asMachines: true })).options).toMatchObject([
+        { environmentId: laptop.environmentId, label: "Codex cloud", reason: null },
+      ]);
+      yield* a.handoff.start(here);
+      expect(yield* Ref.get(calls)).toEqual(["move:codex-cloud"]);
+
+      yield* a.orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("command:in-cloud"),
+        threadId,
+        providerCloud: {
+          providerDriver: ProviderDriverKind.make("codex-cloud"),
+          branch: "t3code/cloud/laptop",
+          remoteUrl: null,
+          taskId: null,
+          status: "completed",
+        },
+      });
+      expect((yield* a.handoff.options(threadId, { asMachines: true })).options).toMatchObject([
+        { environmentId: laptop.environmentId, label: "This computer", reason: null },
+      ]);
+      yield* a.handoff.start(here);
+      expect(yield* Ref.get(calls)).toEqual(["move:codex-cloud", "back"]);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

@@ -100,6 +100,8 @@ export const CodexCloudDriver: ProviderDriver<CodexSettings, CodexCloudDriverEnv
         accentColor,
         continuationGroupKey: continuationIdentity.continuationKey,
       })(snapshot),
+      // `codex exec --cloud` rejects every setting but the model.
+      models: snapshot.models.map((model) => ({ ...model, capabilities: null })),
       executionLocation: "provider-cloud",
       parentDriver: CODEX_CLOUD_PARENT_DRIVER,
       setup: { canAuthenticate: false, canInstall: false },

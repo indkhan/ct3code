@@ -9,7 +9,6 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  ProviderDriverKind,
   SourceControlProviderKind,
   type OrchestrationV2ProviderCloudState,
   type ProjectId,
@@ -74,11 +73,20 @@ import {
   resolveThreadBranchMetadataPatch,
   resolveQuickAction,
   resolveThreadBranchUpdate,
-  cloudDriverForLocalDriverKind,
-  providerCloudShowsMarkDone,
-  providerCloudVendorLabel,
-  pullRequestUrlForBranch,
 } from "./GitActionsControl.logic";
+import {
+  cloudMoveDriverForThread,
+  type CloudProviderDriverKind,
+  cloudThreadCanComeBack,
+  providerCloudShowsMarkDone,
+  pullRequestUrlForBranch,
+} from "@t3tools/client-runtime/state/provider-cloud";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  pendingCloudActionsAtom,
+  runThreadCloudAction,
+  type ThreadCloudAction,
+} from "~/state/threadCloud";
 import { toBranchActionErrorMessage } from "./BranchToolbar.logic";
 import { WizardPopup, WizardHeader, WizardSteps, WizardPanel, WizardFooter } from "./ui/wizard";
 import { StartTruncatedPath } from "./StartTruncatedPath";
@@ -193,7 +201,7 @@ interface GitActionsControlProps extends GitActionsViewProps {
   cloud?: {
     readonly providerCloud: OrchestrationV2ProviderCloudState | undefined;
     /** Cloud driver this thread can move to, when its provider has an enabled cloud counterpart. */
-    readonly moveToCloudDriver?: ProviderDriverKind;
+    readonly moveToCloudDriver?: CloudProviderDriverKind;
   };
 }
 
@@ -1054,15 +1062,6 @@ function CheckoutGitActionsControl({
     AuthSourceControlWriteScope,
   );
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
-  const moveToCloudCommand = useAtomCommand(threadHandoffEnvironment.moveToCloud, {
-    reportFailure: false,
-  });
-  const bringBackFromCloudCommand = useAtomCommand(threadHandoffEnvironment.bringBackFromCloud, {
-    reportFailure: false,
-  });
-  const markCloudDoneCommand = useAtomCommand(threadHandoffEnvironment.markCloudDone, {
-    reportFailure: false,
-  });
   const canMoveToCloud = useAtomValue(
     threadHandoffEnvironment.moveToCloud.permissionAtom(activeEnvironmentId),
   );
@@ -1073,9 +1072,9 @@ function CheckoutGitActionsControl({
     threadHandoffEnvironment.markCloudDone.permissionAtom(activeEnvironmentId),
   );
   const openCloudLink = useOpenLink(activeThreadRef);
-  const [cloudActionPending, setCloudActionPending] = useState<
-    "move" | "bringBack" | "markDone" | null
-  >(null);
+  const cloudActionPending = useAtomValue(pendingCloudActionsAtom, (pending) =>
+    activeThreadRef === null ? undefined : pending.get(scopedThreadKey(activeThreadRef)),
+  );
   const configAtom = serverEnvironment.configValueAtom(activeEnvironmentId);
   const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
   const offeredSourceControlProviders = useAtomValue(
@@ -1602,81 +1601,8 @@ function CheckoutGitActionsControl({
       );
     })();
   };
-  const runMoveToCloud = () => {
-    const threadId = owner?.threadId;
-    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
-      return;
-    setCloudActionPending("move");
-    void (async () => {
-      const result = await moveToCloudCommand({
-        environmentId: activeEnvironmentId,
-        input: {
-          threadId,
-          ...(cloud?.moveToCloudDriver === undefined
-            ? {}
-            : { providerDriver: cloud.moveToCloudDriver }),
-        },
-      }).finally(() => setCloudActionPending(null));
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not move to the cloud`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
-          }),
-        );
-      }
-    })();
-  };
-
-  const runBringBackFromCloud = () => {
-    const threadId = owner?.threadId;
-    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
-      return;
-    setCloudActionPending("bringBack");
-    void (async () => {
-      const result = await bringBackFromCloudCommand({
-        environmentId: activeEnvironmentId,
-        input: { threadId },
-      }).finally(() => setCloudActionPending(null));
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not bring this thread back`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
-          }),
-        );
-      }
-    })();
-  };
-
-  const runMarkCloudDone = () => {
-    const threadId = owner?.threadId;
-    if (threadId === undefined || activeEnvironmentId === null || cloudActionPending !== null)
-      return;
-    setCloudActionPending("markDone");
-    void (async () => {
-      const result = await markCloudDoneCommand({
-        environmentId: activeEnvironmentId,
-        input: { threadId },
-      }).finally(() => setCloudActionPending(null));
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not mark this cloud turn done`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-            ...(threadToastData !== undefined ? { data: threadToastData } : {}),
-          }),
-        );
-      }
-    })();
+  const runCloudAction = (action: ThreadCloudAction) => {
+    if (activeThreadRef !== null) void runThreadCloudAction(activeThreadRef, action);
   };
 
   const cloudProviderCloud = cloud?.providerCloud;
@@ -1692,14 +1618,12 @@ function CheckoutGitActionsControl({
           variant="ghost"
           size="sm"
           part="row"
-          disabled={!canMoveToCloud || cloudActionPending !== null}
-          onClick={runMoveToCloud}
+          disabled={!canMoveToCloud || cloudActionPending !== undefined}
+          onClick={() => runCloudAction("move")}
         >
           <CloudUploadIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
           <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
-            {cloud.moveToCloudDriver === "antigravity-cloud"
-              ? gt`Move to Antigravity remote`
-              : gt`Move to ${{ vendor: providerCloudVendorLabel(cloud.moveToCloudDriver) }} cloud`}
+            <T>Continue in cloud</T>
           </span>
           {cloudActionPending === "move" ? <Spinner size="sm" aria-hidden /> : null}
         </ThreadDetailsControl>
@@ -1712,8 +1636,8 @@ function CheckoutGitActionsControl({
               variant="ghost"
               size="sm"
               part="row"
-              disabled={!canMarkCloudDone || cloudActionPending !== null}
-              onClick={runMarkCloudDone}
+              disabled={!canMarkCloudDone || cloudActionPending !== undefined}
+              onClick={() => runCloudAction("markDone")}
             >
               <RefreshCwIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
               <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
@@ -1727,8 +1651,12 @@ function CheckoutGitActionsControl({
             variant="ghost"
             size="sm"
             part="row"
-            disabled={!canBringBackFromCloud || cloudActionPending !== null}
-            onClick={runBringBackFromCloud}
+            disabled={
+              !canBringBackFromCloud ||
+              cloudActionPending !== undefined ||
+              !cloudThreadCanComeBack({ providerCloud: cloudProviderCloud })
+            }
+            onClick={() => runCloudAction("bringBack")}
           >
             <CloudDownloadIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
             <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
@@ -2439,23 +2367,10 @@ export default function ThreadGitActionsControl({
   const providersByEnvironment = useEnvironmentProviders();
   const threadProviders =
     activeEnvironmentId === null ? [] : (providersByEnvironment.get(activeEnvironmentId) ?? []);
-  const activeThreadDriverKind =
-    activeServerThread === null
-      ? undefined
-      : threadProviders.find(
-          (provider) => provider.instanceId === activeServerThread.modelSelection.instanceId,
-        )?.driver;
-  const moveToCloudDriverKind =
-    activeServerThread?.providerCloud === undefined
-      ? cloudDriverForLocalDriverKind(activeThreadDriverKind)
-      : undefined;
   const moveToCloudDriver =
-    moveToCloudDriverKind !== undefined &&
-    threadProviders.some(
-      (provider) => provider.driver === moveToCloudDriverKind && provider.enabled,
-    )
-      ? ProviderDriverKind.make(moveToCloudDriverKind)
-      : undefined;
+    activeServerThreadShell === null
+      ? undefined
+      : cloudMoveDriverForThread(activeServerThreadShell, threadProviders);
   const changesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
   );

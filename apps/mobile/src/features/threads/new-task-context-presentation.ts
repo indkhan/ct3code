@@ -5,7 +5,7 @@ import { resolveSendEnvMode } from "@t3tools/shared/projectSettings";
 import { mSource, msg, select, part } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
-import { providerCloudVendorLabel } from "../../lib/providerCloud";
+import { providerCloudVendorLabel } from "@t3tools/client-runtime/state/provider-cloud";
 import type { ComposerDraftWorkspaceSelection } from "../../state/use-composer-drafts";
 
 type WorkspaceMode = "local" | "worktree" | "cloud";

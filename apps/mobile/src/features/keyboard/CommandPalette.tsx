@@ -89,6 +89,7 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
+import { runThreadCloudAction, threadCloudMenuState } from "../../state/threadCloud";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -525,6 +526,17 @@ export function CommandPalette(props: {
           title: gt`Continue on another machine`,
           searchTerms: ["continue", "move", "hand off", "handoff", "machine", "environment"],
           run: () => navigation.navigate("ThreadHandoff", activeThreadRef),
+        });
+      }
+      const cloud = threadCloudMenuState(activeThread ?? null);
+      if (activeThread != null && cloud.action !== undefined && !cloud.blocked) {
+        const action = cloud.action;
+        actions.push({
+          key: "threadCloud",
+          kind: "action",
+          title: action === "move" ? gt`Continue in cloud` : gt`Bring back from cloud`,
+          searchTerms: ["cloud", "remote", "move", "bring back", "handoff"],
+          run: () => void runThreadCloudAction(activeThread, action),
         });
       }
     }

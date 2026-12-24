@@ -454,6 +454,12 @@ export class ProviderAdapterForkThreadError extends Schema.TaggedError<ProviderA
   }
 }
 
+/** The vendor no longer has the cloud session this turn follows up on. Nothing was prompted. */
+export class ProviderCloudSessionLostError extends Schema.TaggedError<ProviderCloudSessionLostError>()(
+  "ProviderCloudSessionLostError",
+  { message: Schema.String },
+) {}
+
 export class ProviderAdapterTurnStartError extends Schema.TaggedError<ProviderAdapterTurnStartError>()(
   "ProviderAdapterTurnStartError",
   {

@@ -44,7 +44,7 @@ import {
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { readNewChatSeed } from "./newThreadProject.ts";
 import { readPreferences, savePreferences } from "./preferences.ts";
-import { defaultCloudProviderDriver } from "../features/modelPicker/providerCloud.ts";
+import { defaultCloudProviderDriver } from "@t3tools/client-runtime/state/provider-cloud";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { takeReviewComments, waitForReviewCommentsLoaded } from "./reviewComments.ts";
@@ -327,7 +327,7 @@ export function defaultWorkspaceMode(
   project: EnvironmentProject | null,
 ): "local" | "worktree" | "cloud" {
   const configured = projectSettingsOf(config, project).defaultThreadEnvMode;
-  return configured === "worktree" || configured === "cloud" ? configured : "local";
+  return configured === "worktree" ? configured : "local";
 }
 
 /**

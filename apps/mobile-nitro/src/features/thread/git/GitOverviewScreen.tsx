@@ -1,5 +1,5 @@
 import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
-import { ProviderDriverKind, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import {
   buildMenuItems,
   type GitActionMenuItem,
@@ -19,23 +19,18 @@ import { ScrollPage } from "../../../ui/ScrollPage.tsx";
 import { useTheme } from "../../../ui/theme.ts";
 import { copyText } from "../../../ui/uikit.ts";
 import { useAtomValue } from "@effect/atom-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import {
-  isAtomCommandInterrupted,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { t3Platform } from "../../../platform/native.ts";
 import {
-  cloudDriverForLocalDriverKind,
+  cloudMoveDriverForThread,
+  cloudThreadCanComeBack,
   providerCloudShowsMarkDone,
-  providerCloudVendorLabel,
   pullRequestUrlForBranch,
-} from "../../modelPicker/providerCloud.ts";
+  type ThreadCloudAction,
+} from "@t3tools/client-runtime/state/provider-cloud";
 import { threadHandoffEnvironment } from "../../../state/peerLinks.ts";
-import { appAtomRegistry } from "../../../state/registry.ts";
 import { serverEnvironment } from "../../../state/server.ts";
-import { alert } from "../../../ui/uikit.ts";
+import { pendingCloudActionsAtom, runThreadCloudAction } from "../../../state/threadCloud.ts";
 import {
   openExistingPullRequest,
   pullThreadBranch,
@@ -164,70 +159,18 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
   const canMarkCloudDone = useAtomValue(
     threadHandoffEnvironment.markCloudDone.permissionAtom(environmentId),
   );
-  const [cloudPending, setCloudPending] = useState(false);
+  const cloudPending = useAtomValue(pendingCloudActionsAtom, (pending) =>
+    pending.has(scopedThreadKey(scopeThreadRef(environmentId, threadId))),
+  );
   const providerCloud = shell?.providerCloud;
   const moveDriver =
-    providerCloud === undefined && shell !== null
-      ? (() => {
-          const cloudDriver = cloudDriverForLocalDriverKind(
-            config?.providers.find((p) => p.instanceId === shell.modelSelection.instanceId)?.driver,
-          );
-          return cloudDriver !== undefined &&
-            (config?.providers ?? []).some((p) => p.driver === cloudDriver && p.enabled)
-            ? cloudDriver
-            : undefined;
-        })()
-      : undefined;
+    shell === null ? undefined : cloudMoveDriverForThread(shell, config?.providers ?? []);
   const cloudPrUrl =
     providerCloud === undefined
       ? null
       : pullRequestUrlForBranch(providerCloud.remoteUrl, providerCloud.branch);
-  const runCloud = (action: "move" | "bringBack" | "markDone") => {
-    if (shell === null || cloudPending) return;
-    setCloudPending(true);
-    void (
-      action === "move"
-        ? runAtomCommand(
-            appAtomRegistry,
-            threadHandoffEnvironment.moveToCloud,
-            {
-              environmentId,
-              input: {
-                threadId,
-                ...(moveDriver === undefined
-                  ? {}
-                  : { providerDriver: ProviderDriverKind.make(moveDriver) }),
-              },
-            },
-            { reportFailure: false },
-          )
-        : action === "bringBack"
-          ? runAtomCommand(
-              appAtomRegistry,
-              threadHandoffEnvironment.bringBackFromCloud,
-              { environmentId, input: { threadId } },
-              { reportFailure: false },
-            )
-          : runAtomCommand(
-              appAtomRegistry,
-              threadHandoffEnvironment.markCloudDone,
-              { environmentId, input: { threadId } },
-              { reportFailure: false },
-            )
-    )
-      .then((result) => {
-        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-        const failure = squashAtomCommandFailure(result);
-        alert(
-          action === "move"
-            ? m(msg("Could not move to the cloud"))
-            : action === "bringBack"
-              ? m(msg("Could not bring this thread back"))
-              : m(msg("Could not mark this cloud turn done")),
-          errorDisplayMessage(failure, m) ?? m(msg("An error occurred.")),
-        );
-      })
-      .finally(() => setCloudPending(false));
+  const runCloud = (action: ThreadCloudAction) => {
+    if (shell !== null) void runThreadCloudAction(shell, action);
   };
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -297,11 +240,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
             {providerCloud === undefined && moveDriver !== undefined ? (
               <GroupedRow
                 icon="cloud"
-                title={
-                  moveDriver === "antigravity-cloud"
-                    ? m(msg("Move to Antigravity remote"))
-                    : m(msg`Move to ${{ vendor: providerCloudVendorLabel(moveDriver) }} cloud`)
-                }
+                title={m(msg("Continue in cloud"))}
                 disabled={!canMoveToCloud || cloudPending}
                 onPress={() => runCloud("move")}
               />
@@ -319,7 +258,11 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
                 <GroupedRow
                   icon="arrow.down.circle"
                   title={m(msg("Bring back"))}
-                  disabled={!canBringBackFromCloud || cloudPending}
+                  disabled={
+                    !canBringBackFromCloud ||
+                    cloudPending ||
+                    !cloudThreadCanComeBack({ providerCloud })
+                  }
                   onPress={() => runCloud("bringBack")}
                 />
                 <GroupedRow

@@ -36,7 +36,6 @@ import {
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
-  ProviderDriverKind,
   type ThreadGroup,
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -156,17 +155,15 @@ import {
   threadCanChangeProject,
   threadCanStartHandoff,
 } from "@t3tools/client-runtime/state/peerLinks";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { runThreadCloudAction } from "../../state/threadCloud";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import {
-  cloudDriverForLocalDriverKind,
+  cloudMoveDriverForThread,
+  cloudThreadCanComeBack,
   providerCloudShowsMarkDone,
-  providerCloudVendorLabel,
   pullRequestUrlForBranch,
-} from "../../lib/providerCloud";
+} from "@t3tools/client-runtime/state/provider-cloud";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import {
   threadListRowAccessibilityLabel,
@@ -1674,15 +1671,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
-  const moveToCloudCommand = useAtomCommand(threadHandoffEnvironment.moveToCloud, {
-    reportFailure: false,
-  });
-  const bringBackFromCloudCommand = useAtomCommand(threadHandoffEnvironment.bringBackFromCloud, {
-    reportFailure: false,
-  });
-  const markCloudDoneCommand = useAtomCommand(threadHandoffEnvironment.markCloudDone, {
-    reportFailure: false,
-  });
   const canMoveToCloud = useAtomValue(
     threadHandoffEnvironment.moveToCloud.permissionAtom(thread.environmentId),
   );
@@ -1692,66 +1680,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const canMarkCloudDone = useAtomValue(
     threadHandoffEnvironment.markCloudDone.permissionAtom(thread.environmentId),
   );
-  const cloudMoveDriver =
-    thread.providerCloud === undefined
-      ? (() => {
-          const cloudDriver = cloudDriverForLocalDriverKind(
-            (props.providers ?? []).find(
-              (candidate) => candidate.instanceId === thread.modelSelection.instanceId,
-            )?.driver,
-          );
-          return cloudDriver !== undefined &&
-            (props.providers ?? []).some(
-              (provider) => provider.driver === cloudDriver && provider.enabled,
-            )
-            ? cloudDriver
-            : undefined;
-        })()
-      : undefined;
+  const cloudMoveDriver = cloudMoveDriverForThread(thread, props.providers ?? []);
+  const cloudCanComeBack = cloudThreadCanComeBack(thread);
   const cloudPrUrl =
     thread.providerCloud === undefined
       ? null
       : pullRequestUrlForBranch(thread.providerCloud.remoteUrl, thread.providerCloud.branch);
-  const runCloudCommand = useCallback(
-    (action: "move" | "bringBack" | "markDone") => {
-      const command =
-        action === "move"
-          ? moveToCloudCommand
-          : action === "bringBack"
-            ? bringBackFromCloudCommand
-            : markCloudDoneCommand;
-      void command({
-        environmentId: thread.environmentId,
-        input: {
-          threadId: thread.id,
-          ...(action === "move" && cloudMoveDriver !== undefined
-            ? { providerDriver: ProviderDriverKind.make(cloudMoveDriver) }
-            : {}),
-        },
-      }).then((result) => {
-        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-        const error = squashAtomCommandFailure(result);
-        Dialog.alert(
-          action === "move"
-            ? gt`Could not move to the cloud`
-            : action === "bringBack"
-              ? gt`Could not bring this thread back`
-              : gt`Could not mark this cloud turn done`,
-          errorDisplayMessage(error, m) ?? gt`An error occurred.`,
-        );
-      });
-    },
-    [
-      bringBackFromCloudCommand,
-      cloudMoveDriver,
-      gt,
-      m,
-      markCloudDoneCommand,
-      moveToCloudCommand,
-      thread.environmentId,
-      thread.id,
-    ],
-  );
   const handleAcknowledgeWoke = useCallback(() => {
     if (selectionMode) {
       onToggleMultiSelect?.(thread);
@@ -2067,10 +2001,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ? [
             {
               id: "move-to-cloud",
-              title:
-                cloudMoveDriver === "antigravity-cloud"
-                  ? gt`Move to Antigravity remote`
-                  : gt`Move to ${{ vendor: providerCloudVendorLabel(cloudMoveDriver) }} cloud`,
+              title: gt`Continue in cloud`,
               image: "cloud",
               attributes: { disabled: !canMoveToCloud },
             } satisfies MenuAction,
@@ -2092,7 +2023,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               id: "cloud-bring-back",
               title: gt`Bring back`,
               image: "arrow.down.circle",
-              attributes: { disabled: !canBringBackFromCloud },
+              attributes: { disabled: !canBringBackFromCloud || !cloudCanComeBack },
             } satisfies MenuAction,
             {
               id: "cloud-open-pr",
@@ -2199,6 +2130,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canMoveToCloud,
     canBringBackFromCloud,
     canMarkCloudDone,
+    cloudCanComeBack,
     cloudMoveDriver,
     cloudPrUrl,
     thread.providerCloud,
@@ -2293,9 +2225,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           threadId: thread.id,
         });
       }
-      if (nativeEvent.event === "move-to-cloud") runCloudCommand("move");
-      if (nativeEvent.event === "cloud-bring-back") runCloudCommand("bringBack");
-      if (nativeEvent.event === "cloud-mark-done") runCloudCommand("markDone");
+      if (nativeEvent.event === "move-to-cloud") void runThreadCloudAction(thread, "move");
+      if (nativeEvent.event === "cloud-bring-back") void runThreadCloudAction(thread, "bringBack");
+      if (nativeEvent.event === "cloud-mark-done") void runThreadCloudAction(thread, "markDone");
       if (nativeEvent.event === "cloud-open-pr" && cloudPrUrl !== null) {
         void tryOpenExternalUrl(cloudPrUrl);
       }
@@ -2341,7 +2273,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
-      runCloudCommand,
       cloudPrUrl,
       setCustomSnoozeOpen,
       snoozePresets,

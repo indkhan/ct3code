@@ -17,7 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { isProviderCloudProvider } from "../../lib/providerCloud";
+import { isProviderCloudProvider } from "@t3tools/client-runtime/state/provider-cloud";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { MenuAction } from "@react-native-menu/menu";

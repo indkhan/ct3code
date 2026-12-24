@@ -8,6 +8,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
+  type RuntimeRequestId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -66,7 +67,7 @@ describe("Claude cloud result summaries", () => {
         ]),
         branch: "t3code/cloud/abcd1234",
       }),
-    ).toBe("refs/heads/claude/fix-zz");
+    ).toBeUndefined();
     expect(cloudAdvancedRef({ baseline, next: baseline, branch: "t3code/cloud/abcd1234" })).toBe(
       undefined,
     );
@@ -78,6 +79,7 @@ describe("Claude cloud result summaries", () => {
       branch: "claude/fix-zz",
       commits: [{ sha: "abc1234", subject: "Fix the bug" }],
       diffStat: [...files, " 40 files changed, 40 insertions(+), 40 deletions(-)"].join("\n"),
+      files: { changes: [], diff: "" },
     });
     expect(text).toContain('Pushed "Fix the bug" (`abc1234`) to `claude/fix-zz`.');
     expect(text).toContain("40 files changed, 40 insertions(+), 40 deletions(-)");
@@ -95,6 +97,12 @@ describe("Claude cloud result summaries", () => {
       },
     });
     expect(isCloudReattachTurn(cloud("running", "session_abc123"))).toBe(true);
+    const running = {
+      ...cloud("running", "session_abc123").providerCloud,
+      runId: RunId.make("previous"),
+    };
+    expect(isCloudReattachTurn({ providerCloud: running }, "next")).toBe(false);
+    expect(isCloudReattachTurn({ providerCloud: running }, "previous")).toBe(true);
     expect(isCloudReattachTurn(cloud("running", null))).toBe(false);
     expect(isCloudReattachTurn(cloud("completed", "session_abc123"))).toBe(false);
     expect(isCloudReattachTurn(cloud("starting", null))).toBe(false);
@@ -133,9 +141,8 @@ describe("ClaudeCloudAdapterV2 parsing", () => {
       remoteUrl: "https://claude.ai/code/session_xyz",
     });
     expect(parseClaudeCloudJsonResult("noise\n")).toEqual({ type: "unknown" });
-    expect(buildClaudeCloudFollowUpArgs({ prompt: "hi", taskId: "session_xyz" })).toEqual([
+    expect(buildClaudeCloudFollowUpArgs({ taskId: "session_xyz" })).toEqual([
       "-p",
-      "hi",
       "--cloud",
       "session_xyz",
       "--output-format",
@@ -143,7 +150,7 @@ describe("ClaudeCloudAdapterV2 parsing", () => {
     ]);
   });
 
-  it("detects branch pushes and new claude branches", () => {
+  it("only detects pushes to the assigned branch", () => {
     const branch = "t3code/cloud/abcd1234";
     const baseline = parseLsRemoteRefs(`aaa111\trefs/heads/${branch}\n`);
     expect(
@@ -168,7 +175,7 @@ describe("ClaudeCloudAdapterV2 parsing", () => {
         ),
         branch,
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   // Claude cloud starts on its own claude/ branch, so the session must check out T3's.
@@ -190,11 +197,52 @@ const ANSI_PTY_OUTPUT =
   "View: https://claude.ai/code/session_abc123\r\n" +
   "Resume with: claude --teleport session_abc123\r\n";
 
-function makeFakePtyAdapter(spawns: Array<PtyAdapter.PtySpawnInput>) {
+const TRUST_PROMPT = "Trust this repository?\r\n ❯ No, exit\r\n   Yes, I trust this repository";
+
+/** Claude's trust prompt: starts on No, and creates the session only once Yes is confirmed. */
+function makeTrustPromptPty(written: Array<string>): PtyAdapter.PtyProcess {
+  let onData = (_data: string): void => undefined;
+  let onExit = (_event: PtyAdapter.PtyExitEvent): void => undefined;
+  let onYes = false;
+  return {
+    pid: 424243,
+    write: (data) => {
+      written.push(String(data));
+      if (data === "\u001b[B") {
+        onYes = !onYes;
+        onData(
+          onYes
+            ? "   No, exit\r\n ❯ Yes, I trust this repository"
+            : " ❯ No, exit\r\n   Yes, I trust this repository",
+        );
+      } else if (data === "\r") {
+        if (onYes) onData(ANSI_PTY_OUTPUT);
+        onExit({ exitCode: onYes ? 0 : 1, signal: null });
+      }
+    },
+    resize: () => undefined,
+    kill: () => onExit({ exitCode: 1, signal: null }),
+    onData: (callback) => {
+      onData = callback;
+      callback(TRUST_PROMPT);
+      return () => undefined;
+    },
+    onExit: (callback) => {
+      onExit = callback;
+      return () => undefined;
+    },
+  };
+}
+
+function makeFakePtyAdapter(
+  spawns: Array<PtyAdapter.PtySpawnInput>,
+  spawnProcess?: () => PtyAdapter.PtyProcess,
+) {
   return PtyAdapter.PtyAdapter.of({
     spawn: (input) =>
       Effect.sync(() => {
         spawns.push(input);
+        if (spawnProcess !== undefined) return spawnProcess();
         const dataListeners = new Set<(data: string) => void>();
         const exitListeners = new Set<(event: PtyAdapter.PtyExitEvent) => void>();
         const process: PtyAdapter.PtyProcess = {
@@ -225,13 +273,19 @@ interface FakeGitOutputs {
   readonly trackedSha?: string;
   readonly log?: string;
   readonly diffStat?: string;
+  readonly nameStatus?: string;
 }
+
+/** Pages in reading order, or the page to show after that many messages were sent. */
+type FakeTranscript = ReadonlyArray<string> | ((messagesSent: number) => string);
 
 function makeFakeSpawner(
   spawns: Array<FakeSpawn>,
   lsRemoteOutputs: ReadonlyArray<string>,
   git: FakeGitOutputs = {},
+  transcript: FakeTranscript = [],
 ) {
+  let transcriptCall = 0;
   let lsRemoteCall = 0;
   return ChildProcessSpawner.make((command) => {
     const args = ChildProcess.isStandardCommand(command)
@@ -257,6 +311,8 @@ function makeFakeSpawner(
       stdout = stdoutFor(git.trackedSha === undefined ? "" : `${git.trackedSha}\n`);
     } else if (args[0] === "log") {
       stdout = stdoutFor(git.log ?? "");
+    } else if (args[0] === "diff" && args[1] === "--name-status") {
+      stdout = stdoutFor(git.nameStatus ?? "");
     } else if (args[0] === "diff") {
       stdout = stdoutFor(git.diffStat ?? "");
     } else if (args[0] === "rev-parse") {
@@ -265,6 +321,21 @@ function makeFakeSpawner(
       const output = lsRemoteOutputs[Math.min(lsRemoteCall, lsRemoteOutputs.length - 1)] ?? "";
       lsRemoteCall += 1;
       stdout = stdoutFor(output);
+    } else if (args[0] === "--model") {
+      const page =
+        typeof transcript === "function"
+          ? transcript(spawns.filter((spawn) => spawn.args[0] === "-p").length)
+          : transcript[transcriptCall++];
+      stdout = stdoutFor(
+        page === undefined
+          ? ""
+          : `${JSON.stringify({
+              type: "user",
+              message: {
+                content: [{ type: "tool_result", content: [{ type: "text", text: page }] }],
+              },
+            })}\n`,
+      );
     } else if (args[0] === "-p") {
       stdout = stdoutFor(
         '{"ok":true,"session_id":"session_abc123","url":"https://claude.ai/code/session_abc123"}\n',
@@ -344,6 +415,8 @@ function openAdapter(
   ptySpawns: Array<PtyAdapter.PtySpawnInput>,
   lsRemoteOutputs: ReadonlyArray<string>,
   git?: FakeGitOutputs,
+  transcript?: FakeTranscript,
+  spawnPty?: () => PtyAdapter.PtyProcess,
 ) {
   return Effect.gen(function* () {
     const adapter = yield* createClaudeCloudAdapterV2(
@@ -361,9 +434,9 @@ function openAdapter(
         Layer.mergeAll(
           Layer.succeed(
             ChildProcessSpawner.ChildProcessSpawner,
-            makeFakeSpawner(spawns, lsRemoteOutputs, git),
+            makeFakeSpawner(spawns, lsRemoteOutputs, git, transcript),
           ),
-          Layer.succeed(PtyAdapter.PtyAdapter, makeFakePtyAdapter(ptySpawns)),
+          Layer.succeed(PtyAdapter.PtyAdapter, makeFakePtyAdapter(ptySpawns, spawnPty)),
           IdAllocator.layer,
         ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
       ),
@@ -383,11 +456,19 @@ function openAdapter(
     const terminal = yield* Deferred.make<void>();
     const cloudCompleted = yield* Deferred.make<void>();
     const sent = yield* Deferred.make<void>();
+    const asked = yield* Deferred.make<RuntimeRequestId>();
     yield* session.events.pipe(
       Stream.runForEach((event) =>
         Effect.sync(() => {
           events.push(event);
-          if (event.type === "message.updated") Deferred.doneUnsafe(sent, Exit.void);
+          if (
+            event.type === "app_thread.created" &&
+            event.appThread.providerCloud?.status === "running"
+          )
+            Deferred.doneUnsafe(sent, Exit.void);
+          if (event.type === "runtime_request.updated") {
+            Deferred.doneUnsafe(asked, Exit.succeed(event.runtimeRequest.id));
+          }
           if (event.type === "turn.terminal") {
             Deferred.doneUnsafe(terminal, Exit.void);
           }
@@ -406,7 +487,16 @@ function openAdapter(
       modelSelection,
       runtimePolicy,
     });
-    return { session, events, terminal, cloudCompleted, sent, providerThread, runtimePolicy };
+    return {
+      session,
+      events,
+      terminal,
+      cloudCompleted,
+      sent,
+      asked,
+      providerThread,
+      runtimePolicy,
+    };
   });
 }
 
@@ -455,10 +545,10 @@ it.live("launches the first turn in a PTY worktree and completes on the branch p
       yield* Deferred.await(cloudCompleted).pipe(Effect.timeout("10 seconds"));
 
       expect(ptySpawns).toHaveLength(1);
-      expect(ptySpawns[0]?.args?.[0]).toBe("--cloud");
-      expect(ptySpawns[0]?.args?.[1]).toContain("t3code/cloud/abcd1234");
-      expect(ptySpawns[0]?.args?.[1]).toMatch(/Fix the bug$/);
-      expect(ptySpawns[0]?.cwd).toContain(".t3-cloud-worktrees");
+      expect(ptySpawns[0]?.args?.slice(0, 3)).toEqual(["--model", "claude-test", "--cloud"]);
+      expect(ptySpawns[0]?.args?.[3]).toContain("t3code/cloud/abcd1234");
+      expect(ptySpawns[0]?.args?.[3]).toMatch(/Fix the bug$/);
+      expect(ptySpawns[0]?.cwd).toContain(".t3-cloud-");
       expect(spawns.some((spawn) => spawn.args[0] === "worktree" && spawn.args[1] === "add")).toBe(
         true,
       );
@@ -487,6 +577,37 @@ it.live("launches the first turn in a PTY worktree and completes on the branch p
         events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
       ).toBe(true);
       expect(CLAUDE_CLOUD_DRIVER_KIND).toBe("claude-cloud");
+    }),
+  ),
+);
+
+it.live.each([
+  { answer: "Yes, trust it", keys: ["\u001b[B", "\r"], status: "completed" },
+  { answer: "No", keys: [], status: "failed" },
+])("trusts a repository only when the user answers yes: $answer", ({ answer, keys, status }) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const written: Array<string> = [];
+      const { session, events, terminal, asked, providerThread } = yield* openAdapter(
+        [],
+        [],
+        [lsRemote("aaa111"), lsRemote("aaa111"), lsRemote("bbb222")],
+        undefined,
+        undefined,
+        () => makeTrustPromptPty(written),
+      );
+      const now = yield* DateTime.now;
+      yield* session.startTurn(turnInputFor("Fix the bug", 1, providerThread, makeAppThread(now)));
+      const requestId = yield* Deferred.await(asked).pipe(Effect.timeout("10 seconds"));
+      expect(written).toEqual([]);
+      yield* session.respondToRuntimeRequest({ requestId, answers: { trust: answer } });
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      expect(written).toEqual(keys);
+      expect(events.findLast((event) => event.type === "turn.terminal")).toMatchObject({ status });
+      expect(
+        events.findLast((event) => event.type === "runtime_request.updated")?.runtimeRequest,
+      ).toMatchObject({ status: "resolved", answers: { trust: answer } });
     }),
   ),
 );
@@ -536,15 +657,9 @@ it.live("sends follow-ups as JSON and completes on manual mark-done", () =>
       expect(ptySpawns).toHaveLength(0);
       const claudeSpawns = spawns.filter((spawn) => spawn.args[0] === "-p");
       expect(claudeSpawns).toHaveLength(2);
-      expect(claudeSpawns[1]?.args.slice(0, 4)).toEqual([
-        "-p",
-        "Change direction",
-        "--cloud",
-        "session_abc123",
-      ]);
+      expect(claudeSpawns[1]?.args.slice(0, 3)).toEqual(["-p", "--cloud", "session_abc123"]);
       expect(claudeSpawns[0]?.args).toEqual([
         "-p",
-        "Follow up please",
         "--cloud",
         "session_abc123",
         "--output-format",
@@ -577,6 +692,7 @@ it.live("posts the pushed commits and diffstat when the branch lands", () =>
         {
           log: "abc1234\tFix the bug\n",
           diffStat: " src/a.ts | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n",
+          nameStatus: "M\0src/a.ts\0",
         },
       );
       const now = yield* DateTime.now;
@@ -586,13 +702,127 @@ it.live("posts the pushed commits and diffstat when the branch lands", () =>
       const summary = assistantTexts(events).at(-1) ?? "";
       expect(summary).toContain('Pushed "Fix the bug" (`abc1234`) to `t3code/cloud/abcd1234`.');
       expect(summary).toContain("1 file changed, 1 insertion(+), 1 deletion(-)");
-      expect(summary).toContain("claude --teleport session_abc123");
+      expect(
+        events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "file_change"
+            ? [event.turnItem.changes]
+            : [],
+        ),
+      ).toEqual([[{ operation: "update", path: "src/a.ts" }]]);
       // The summary reads from the sha the turn began at, not from a guess.
       expect(
-        spawns.some(
-          (spawn) => spawn.args[0] === "log" && spawn.args.includes("aaa111..FETCH_HEAD"),
+        spawns.some((spawn) => spawn.args[0] === "log" && spawn.args.includes("aaa111..bbb222")),
+      ).toBe(true);
+    }),
+  ),
+);
+
+const page = (first: string, last: string, ...rows: ReadonlyArray<string>) =>
+  [...rows, `[no more pages · first ${first} · last ${last}]`].join("\n\n");
+
+it.live("shows the session's own replies and tool calls, and ends with its turn", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const { session, events, terminal, providerThread } = yield* openAdapter(
+        spawns,
+        [],
+        [lsRemote("aaa111")],
+        undefined,
+        [
+          page("e0", "e0", "[turn ended 2026-12-24 00:01 UTC]"),
+          page(
+            "e1",
+            "e2",
+            "[message to Claude 2026-12-24 00:02 UTC]\n  Run the tests",
+            '[Claude calls Bash 2026-12-24 00:02 UTC]\n  {"command":"npm test","description":"Run tests"}',
+          ),
+          page(
+            "e3",
+            "e6",
+            "[tool error 2026-12-24 00:03 UTC]\n  Exit code 1\n  1 failed\n  [turn ended 2026-12-24 00:03 UTC]",
+            "[Claude 2026-12-24 00:03 UTC]\n  One test fails.\n\n  - `a.test.ts`",
+            "[turn ended 2026-12-24 00:03 UTC]",
+          ),
+        ],
+      );
+      const now = yield* DateTime.now;
+      const appThread = makeAppThread(now, {
+        providerCloud: {
+          providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
+          branch: BRANCH,
+          remoteUrl: null,
+          taskId: "session_abc123",
+          status: "completed",
+        },
+      });
+      yield* session.startTurn(turnInputFor("Run the tests", 2, providerThread, appThread));
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+      expect(assistantTexts(events)).toEqual(["One test fails.\n\n- `a.test.ts`"]);
+      const commands = events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "command_execution"
+          ? [event.turnItem]
+          : [],
+      );
+      expect(commands.map(({ status }) => status)).toEqual(["running", "failed"]);
+      expect(new Set(commands.map(({ id }) => id)).size).toBe(1);
+      // Session text that looks like a label stays text, since only labels start a line.
+      expect(commands[1]).toMatchObject({
+        input: "npm test",
+        exitCode: 1,
+        output: "1 failed\n[turn ended 2026-12-24 00:03 UTC]",
+      });
+      expect(
+        events.some(
+          (event) =>
+            event.type === "app_thread.created" &&
+            event.appThread.providerCloud?.eventCursor === "e0",
         ),
       ).toBe(true);
+    }),
+  ),
+);
+
+it.live("asks the cloud agent to stop, and sends the next message once it has", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawns: Array<FakeSpawn> = [];
+      const pages = [
+        page("e0", "e0", "[turn ended 2026-12-24 00:01 UTC]"),
+        page("e1", "e1", "[message to Claude 2026-12-24 00:02 UTC]\n  Run the tests"),
+        page("e2", "e2", "[turn ended 2026-12-24 00:03 UTC]"),
+        page(
+          "e3",
+          "e4",
+          "[Claude 2026-12-24 00:04 UTC]\n  Linted.",
+          "[turn ended 2026-12-24 00:04 UTC]",
+        ),
+      ];
+      const { session, events, terminal, sent, cloudCompleted, providerThread } =
+        yield* openAdapter(spawns, [], [lsRemote("aaa111")], undefined, (sends) => pages[sends]!);
+      const appThread = makeAppThread(yield* DateTime.now, {
+        providerCloud: {
+          providerDriver: CLAUDE_CLOUD_DRIVER_KIND,
+          branch: BRANCH,
+          remoteUrl: null,
+          taskId: "session_abc123",
+          status: "completed",
+        },
+      });
+      yield* session.startTurn(turnInputFor("Run the tests", 2, providerThread, appThread));
+      yield* Deferred.await(sent).pipe(Effect.timeout("10 seconds"));
+      const running = events.findLast((event) => event.type === "provider_turn.updated");
+      if (running?.type !== "provider_turn.updated") {
+        return yield* Effect.die(new Error("expected a running provider turn"));
+      }
+      yield* session.interruptTurn({ providerThread, providerTurnId: running.providerTurn.id });
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+      yield* session.startTurn(turnInputFor("Now lint", 3, providerThread, appThread));
+      yield* Deferred.await(cloudCompleted).pipe(Effect.timeout("10 seconds"));
+
+      expect(spawns.filter((spawn) => spawn.args[0] === "-p")).toHaveLength(3);
+      expect(assistantTexts(events)).toEqual(["Linted."]);
     }),
   ),
 );
@@ -663,7 +893,6 @@ it.live("re-attaches after a restart by watching the branch, never relaunching t
       expect(ptySpawns).toHaveLength(0);
       expect(spawns.filter((spawn) => spawn.args[0] === "-p")).toHaveLength(0);
       const texts = assistantTexts(events);
-      expect(texts.some((text) => text.includes("CT3 Code restarted"))).toBe(true);
       expect(texts.at(-1)).toContain('Pushed "Fix the bug" (`abc1234`)');
       expect(
         events.some(

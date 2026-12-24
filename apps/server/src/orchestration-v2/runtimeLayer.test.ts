@@ -93,6 +93,7 @@ import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import { OpensCloudMove } from "./CloudTurnPreparation.ts";
 import * as CloudTaskWatcher from "./CloudTaskWatcher.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
@@ -2556,6 +2557,56 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
+  it.effect("accepts only the opening message of a cloud move while the thread is moving", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-cloud-move-opening");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("cloud-move-opening-create"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId,
+        projectId: ProjectId.make("runtime-cloud-move-opening-project"),
+        title: "Cloud move",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: process.cwd(),
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.handoff.update",
+        commandId: CommandId.make("cloud-move-opening-departing"),
+        threadId,
+        expected: null,
+        handoff: {
+          state: "departing",
+          handoffId: "test-cloud-move",
+          environmentId: EnvironmentId.make("here"),
+          label: "Codex cloud",
+          destination: "provider-cloud",
+        },
+      });
+      const send = (id: string) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`cloud-move-opening-${id}`),
+          threadId,
+          messageId: MessageId.make(`cloud-move-opening-${id}`),
+          text: "Continue",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "agent",
+          creationSource: "server",
+        });
+      const refused = yield* send("other").pipe(Effect.flip);
+      assert.include(refused, { _tag: "OrchestratorThreadMovedError" });
+      yield* send("own").pipe(Effect.provideService(OpensCloudMove, true));
+      assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 1);
+    }).pipe(Effect.provide(Layer.fresh(layerTest))),
+  );
+
   it.effect("sends an idle thread's async answer and its files to the selected provider", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -4776,6 +4827,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
 
         yield* recovery.reconcile(trigger);
+        // A second restart before the adapter picked the turn up must not cut it either.
+        if (expected === "starting") {
+          yield* TestClock.adjust("1 second");
+          yield* recovery.reconcile(trigger);
+        }
         if (trigger === "startup") {
           yield* (yield* CloudTaskWatcher.CloudTaskWatcher).reconcileOnStartup;
         }

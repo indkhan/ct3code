@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  cloudMoveRequestCopy,
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
   handoffRequestDisplay,
@@ -45,7 +46,7 @@ import { LINK_ACCESS_CHOICES } from "./LinkRequestCard";
 const TITLE = msg("Move this thread");
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 
-/** An agent's ask to move its thread: the user picks the machine and moves it, or declines. */
+/** An agent's ask to move its thread, to its cloud or a machine the user picks. */
 export function HandoffRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
@@ -56,7 +57,11 @@ export function HandoffRequestCard(props: {
   if (item.type !== "handoff_request") return null;
   const display = handoffRequestDisplay(item, visibility, m);
   if (display.kind === "pending") {
-    return <PendingHandoffRequest environmentId={props.environmentId} item={item} />;
+    return item.destination === "provider-cloud" ? (
+      <PendingCloudMoveRequest environmentId={props.environmentId} item={item} />
+    ) : (
+      <PendingHandoffRequest environmentId={props.environmentId} item={item} />
+    );
   }
   const icon: AppSymbolName =
     display.kind === "pending-elsewhere" ? LOCK_SYMBOL : display.accepted ? "checkmark" : "minus";
@@ -66,6 +71,97 @@ export function HandoffRequestCard(props: {
       <Text className="flex-1 font-sans text-sm text-foreground-muted" numberOfLines={2}>
         {m(TITLE)} · {display.label}
       </Text>
+    </View>
+  );
+}
+
+function PendingCloudMoveRequest(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: HandoffRequestItem;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environmentId, item } = props;
+  const canMove = useAtomValue(threadHandoffEnvironment.moveToCloud.permissionAtom(environmentId));
+  const start = useAtomCommand(threadHandoffEnvironment.start, { reportFailure: false });
+  const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
+  const [busy, setBusy] = useState<"move" | "decline" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const outboxWaiting = useQueuedThreadKeys().has(scopedThreadKey(environmentId, item.threadId));
+  const copy = cloudMoveRequestCopy(item.label ?? gt`the cloud`, m);
+
+  const answer = async (
+    key: "move" | "decline",
+    send: () => ReturnType<typeof start> | ReturnType<typeof cancel>,
+  ) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(key);
+    setError(null);
+    const result = await send().finally(() => {
+      inFlight.current = false;
+      setBusy(null);
+    });
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    const failure = squashAtomCommandFailure(result);
+    setError(failure instanceof Error ? failure.message : gt`The thread could not be moved.`);
+  };
+
+  return (
+    <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
+      <View className="gap-1">
+        <Text className="font-t3-bold text-base text-foreground">{copy.title}</Text>
+        <Text className="font-sans text-xs text-foreground-muted">
+          {outboxWaiting
+            ? gt`A message is still waiting to send from this device. Send or discard it first.`
+            : copy.description}
+        </Text>
+      </View>
+      {error !== null ? (
+        <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
+          {error}
+        </Text>
+      ) : !canMove ? (
+        <Text className="font-sans text-xs text-foreground-muted">
+          <T>Only someone who can run agents on this machine can move it or decline.</T>
+        </Text>
+      ) : null}
+      <Button
+        label={gt`Continue in cloud`}
+        tone="primary"
+        fullWidth
+        loading={busy === "move"}
+        disabled={busy !== null || outboxWaiting || !canMove}
+        onPress={() =>
+          void answer("move", () =>
+            start({
+              environmentId,
+              input: {
+                threadId: item.threadId,
+                environmentId,
+                destination: "provider-cloud",
+                turnItemId: item.id,
+                whenIdle: true,
+              },
+            }),
+          )
+        }
+      />
+      <Button
+        label={gt`Not now`}
+        tone="text"
+        loading={busy === "decline"}
+        disabled={busy !== null || !canMove}
+        onPress={() =>
+          void answer("decline", () =>
+            cancel({
+              environmentId,
+              input: { threadId: item.threadId, turnItemId: item.id },
+            }),
+          )
+        }
+      />
     </View>
   );
 }

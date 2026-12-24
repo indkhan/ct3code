@@ -78,6 +78,8 @@ import {
 } from "./BackgroundCompaction.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import { isCloudReattachTurn } from "./Adapters/ClaudeCloudAdapterV2.ts";
+import * as CloudTurnPreparation from "./CloudTurnPreparation.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
@@ -355,6 +357,7 @@ const ACP_CONNECTION_LOST_TAGS = [
 const nativeSessionLoadFailed = (error: unknown): boolean =>
   (isAcpRequestError(error) && NATIVE_SESSION_LOAD_METHODS.has(error.method)) ||
   ACP_CONNECTION_LOST_TAGS.some((tag) => Predicate.isTagged(error, tag)) ||
+  Predicate.isTagged(error, "ProviderCloudSessionLostError") ||
   (Predicate.hasProperty(error, "cause") && nativeSessionLoadFailed(error.cause));
 
 /**
@@ -456,6 +459,17 @@ export class ProviderTurnStartServiceV2 extends Context.Service<
   ProviderTurnStartServiceV2Shape
 >()("t3/orchestration-v2/ProviderTurnStartService/ProviderTurnStartServiceV2") {}
 
+class CloudLocationMismatchError extends Schema.TaggedError<CloudLocationMismatchError>()(
+  "CloudLocationMismatchError",
+  { inCloud: Schema.Boolean },
+) {
+  override get message(): string {
+    return this.inCloud
+      ? "This provider runs in the cloud, and this thread is on this machine. Use Continue in cloud to move it, or Continue on another machine in the T3 Code app."
+      : "This thread runs in the cloud. Bring it back to this machine before using a local provider, or pick another cloud provider.";
+  }
+}
+
 export const layer: Layer.Layer<
   ProviderTurnStartServiceV2,
   never,
@@ -487,6 +501,7 @@ export const layer: Layer.Layer<
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
+    const cloudTurns = yield* CloudTurnPreparation.make;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const fileSystem = yield* FileSystem.FileSystem;
     const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
@@ -1691,6 +1706,17 @@ export const layer: Layer.Layer<
       }
       const session = sessionResult.success;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+      const inCloud = CloudTurnPreparation.isCloudSession(session.providerSession.capabilities);
+      if (inCloud !== (projection.thread.providerCloud !== undefined)) {
+        yield* settleStartFailure({
+          signal: "provider-cloud-mismatch",
+          title: inCloud ? "This thread is not in the cloud" : "This thread is in the cloud",
+          error: new CloudLocationMismatchError({ inCloud }),
+        });
+        return;
+      }
+      // The cloud task already has its prompt and history, so its turn is only watched again.
+      const cloudReattach = inCloud && isCloudReattachTurn(projection.thread, run.id);
       // A compaction carries no inline history, so with a full summary still pending the native
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
@@ -2707,12 +2733,14 @@ export const layer: Layer.Layer<
             }),
           );
         }
-        const uncertainDelivery = projection.contextHandoffs.some(
-          (handoff) =>
-            handoff.toProviderThreadId === providerThread.id &&
-            handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId &&
-            handoff.delivery?.status === "pending",
-        );
+        const uncertainDelivery =
+          !cloudReattach &&
+          projection.contextHandoffs.some(
+            (handoff) =>
+              handoff.toProviderThreadId === providerThread.id &&
+              handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId &&
+              handoff.delivery?.status === "pending",
+          );
         const readRejectedHistory = Effect.gen(function* () {
           if (session.driver !== "codex") return false;
           const previous = projection.runs.findLast(
@@ -2760,6 +2788,23 @@ export const layer: Layer.Layer<
           );
         });
         const rejectedHistory = yield* readRejectedHistory;
+        const previousCloudRun =
+          !inCloud || cloudReattach
+            ? undefined
+            : projection.runs.findLast(
+                (source) =>
+                  source.providerThreadId === providerThread.id &&
+                  source.ordinal < run.ordinal &&
+                  source.startedAt !== null &&
+                  source.status !== "failed",
+              );
+        const cloudSelectionChanged =
+          previousCloudRun !== undefined &&
+          !CloudTurnPreparation.cloudSessionTakesSelection(
+            session.driver,
+            previousCloudRun.modelSelection,
+            run.modelSelection,
+          );
         const failForPendingWork = loadFromProvider(
           Effect.fail(
             new ProviderAdapter.ProviderAdapterTurnStartError({
@@ -2776,6 +2821,7 @@ export const layer: Layer.Layer<
         }
         // A provider that cannot truncate rolls back into a fresh native session holding none of the kept turns.
         const nativeSessionLacksKeptTurns =
+          !cloudReattach &&
           rewoundHandoff === undefined &&
           !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
           nativeSessionMissesKeptTurns(projection, providerThread, run);
@@ -2815,7 +2861,8 @@ export const layer: Layer.Layer<
         const resumed = yield* Effect.result(
           uncertainDelivery ||
             (nativeSessionLacksKeptTurns && !nativeSessionUnprompted) ||
-            rejectedHistory
+            rejectedHistory ||
+            cloudSelectionChanged
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -2826,7 +2873,9 @@ export const layer: Layer.Layer<
                     ? "Uncertain native history injection"
                     : nativeSessionLacksKeptTurns
                       ? "Native session holds none of the kept conversation"
-                      : "Rejected native history",
+                      : cloudSelectionChanged
+                        ? "The cloud session cannot change its model"
+                        : "Rejected native history",
                 }),
               )
             : session.resumeThread({
@@ -2915,9 +2964,11 @@ export const layer: Layer.Layer<
               ? "native_session_lacks_kept_turns"
               : rejectedHistory
                 ? "rejected_native_history"
-                : resumed._tag === "Success"
-                  ? "handoff_budget_exhausted"
-                  : "resume_failed",
+                : cloudSelectionChanged
+                  ? "cloud_selection_changed"
+                  : resumed._tag === "Success"
+                    ? "handoff_budget_exhausted"
+                    : "resume_failed",
           errorTag: resumed._tag === "Failure" ? resumed.failure._tag : "ContextHandoffBudgetError",
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native
@@ -3349,6 +3400,7 @@ export const layer: Layer.Layer<
         deliveredItemIds,
         retryHandoff,
       };
+      const cloudCwd = resolvedRuntimePolicy.cwd ?? process.cwd();
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const { providerThread: targetThread, retryHandoff } = deliveryTarget;
@@ -3406,7 +3458,16 @@ export const layer: Layer.Layer<
             ),
             ...(pendingSideChatHandoff === undefined ? [] : [pendingSideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, turnContext]
+          // The delivery command holds a key, so it joins the prompt here and is never stored.
+          const deliveredContext =
+            inCloud && !cloudReattach && delivery.context !== ""
+              ? yield* cloudTurns.contextForTurn({
+                  thread: projection.thread,
+                  context: delivery.context,
+                  cwd: cloudCwd,
+                })
+              : delivery.context;
+          const context = [deliveredContext, sideChatContext, turnContext]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -3557,9 +3618,12 @@ export const layer: Layer.Layer<
             existingProviderThread: { ...providerThread, nativeThreadRef: null },
             forceNewNativeThread: true,
           });
+          // A cloud session gets its id only once it is prompted.
+          const replacementNativeId = replacement.nativeThreadRef?.nativeId;
           if (
-            replacement.nativeThreadRef?.nativeId == null ||
-            replacement.nativeThreadRef.nativeId === runningProviderThread.nativeThreadRef?.nativeId
+            (replacementNativeId == null && !inCloud) ||
+            (replacementNativeId != null &&
+              replacementNativeId === runningProviderThread.nativeThreadRef?.nativeId)
           )
             return undefined;
           const freshContext = handoffContextForThread(replacement);
@@ -3588,13 +3652,14 @@ export const layer: Layer.Layer<
                     ? []
                     : [{ type: "turn-item.updated" as const, payload: turnItem }]),
                   { type: "provider-thread.updated" as const, payload: recoveredThread },
-                  {
-                    type: "run-attempt.updated" as const,
-                    payload: {
-                      ...runningAttempt,
-                      nativeThreadId: replacement.nativeThreadRef.nativeId,
-                    },
-                  },
+                  ...(replacementNativeId == null
+                    ? []
+                    : [
+                        {
+                          type: "run-attempt.updated" as const,
+                          payload: { ...runningAttempt, nativeThreadId: replacementNativeId },
+                        },
+                      ]),
                 ],
                 (event) =>
                   Effect.map(
@@ -3622,7 +3687,20 @@ export const layer: Layer.Layer<
             deliveredItemIds: freshContext.deliveredItemIds,
             retryHandoff: yield* prepareRetryHandoff(freshContext),
           };
-          yield* startWithHandoffs({ ...turnInput, providerThread: recoveredThread });
+          yield* startWithHandoffs({
+            ...turnInput,
+            ...(inCloud
+              ? {
+                  appThread: yield* cloudTurns.threadForTurn({
+                    thread: turnInput.appThread,
+                    driver: session.driver,
+                    freshSession: true,
+                    cwd: cloudCwd,
+                  }),
+                }
+              : {}),
+            providerThread: recoveredThread,
+          });
           return recoveredThread;
         },
         Effect.mapError((cause) =>
@@ -3642,7 +3720,14 @@ export const layer: Layer.Layer<
         : session;
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
-        appThread: projection.thread,
+        appThread: inCloud
+          ? yield* cloudTurns.threadForTurn({
+              thread: projection.thread,
+              driver: session.driver,
+              freshSession: resumeFellBack && loadedProviderThread.nativeThreadRef === null,
+              cwd: cloudCwd,
+            })
+          : projection.thread,
         providerSessionId,
         session: deliverySession,
         run: runningRun,

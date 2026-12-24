@@ -312,6 +312,8 @@ export class ThreadHandoffError extends Schema.TaggedError<ThreadHandoffError>()
   "ThreadHandoffError",
   {
     reason: Schema.Literals(["not_found", "refused", "failed", "project_required"]),
+    /** Set when the move needs the user's choice: wait for the running subagents, or stop them. */
+    runningSubagents: Schema.optionalKey(Schema.Int),
     message: Schema.String,
     cause: Schema.optionalKey(Schema.Defect()),
   },

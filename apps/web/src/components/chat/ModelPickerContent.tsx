@@ -112,7 +112,11 @@ export function resolveModelPickerSelectedModel(input: {
     );
     return (
       availableModels.find((option) => option.aliases?.includes(ANTIGRAVITY_DEFAULT_MODEL)) ??
-      availableModels.find((option) => option.isDefault)
+      availableModels.find((option) => option.isDefault) ??
+      // Without the local model list, a remote session's only choice is the CLI's own default.
+      (input.driverKind === "antigravity-cloud"
+        ? input.options.find((option) => option.slug === ANTIGRAVITY_DEFAULT_MODEL)
+        : undefined)
     );
   }
   return input.options.find((option) => option.slug === input.model);
@@ -126,7 +130,8 @@ function shouldIncludeModelPickerOption(input: {
 }): boolean {
   if (
     canonicalProviderDriver(input.entry.driverKind) === "antigravity" &&
-    input.option.slug === ANTIGRAVITY_DEFAULT_MODEL
+    input.option.slug === ANTIGRAVITY_DEFAULT_MODEL &&
+    (input.entry.driverKind !== "antigravity-cloud" || input.entry.models.length > 1)
   ) {
     return false;
   }

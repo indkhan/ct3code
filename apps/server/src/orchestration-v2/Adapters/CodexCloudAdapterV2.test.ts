@@ -7,6 +7,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ProviderSessionId,
+  type ProviderTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -15,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -79,6 +81,15 @@ describe("CodexCloudAdapterV2.parseCodexCloudExecLine", () => {
   });
 
   it("builds first-turn and resume exec args", () => {
+    expect(buildCodexCloudExecArgs({ environmentId: "env1" })).toEqual([
+      "exec",
+      "--cloud",
+      "--json",
+      "--env",
+      "env1",
+      "-",
+    ]);
+    expect(buildCodexCloudExecArgs({ taskId: "a", environmentId: "env1" })).not.toContain("--env");
     expect(buildCodexCloudExecArgs({})).toEqual(["exec", "--cloud", "--json", "-"]);
     expect(buildCodexCloudExecArgs({ model: "gpt-test" })).toEqual([
       "exec",
@@ -288,6 +299,14 @@ it.effect("spawns codex exec with stdin closed, records the task, and resumes by
 
       yield* session.startTurn(firstTurn("Fix the bug", 1, providerThread, appThread));
       yield* Deferred.await(firstTerminal).pipe(Effect.timeoutOption("10 seconds"), Effect.asVoid);
+      // Terminal delivery can immediately start the queued turn. Its cloud state must be settled first.
+      const settled = events.findIndex(
+        (event) =>
+          event.type === "app_thread.created" &&
+          event.appThread.providerCloud?.status === "completed",
+      );
+      expect(settled).toBeGreaterThanOrEqual(0);
+      expect(settled).toBeLessThan(events.findIndex((event) => event.type === "turn.terminal"));
       expect(spawns).toHaveLength(1);
       expect(spawns[0]?.args).toEqual(["exec", "--cloud", "--json", "--model", "gpt-test", "-"]);
       expect(spawns[0]?.stdinText).toBe(
@@ -474,6 +493,183 @@ it.live("re-attaches after a restart by watching the branch instead of resuming 
       expect(
         events.some((event) => event.type === "turn.terminal" && event.status === "completed"),
       ).toBe(true);
+    }),
+  ),
+);
+
+it.live("steers and stops a running turn through the attached cloud terminal", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const finish = yield* Deferred.make<void>();
+      const resent = yield* Deferred.make<void>();
+      const encode = (line: string) => new TextEncoder().encode(`${line}\n`);
+      const written: Array<string> = [];
+      const spawner = ChildProcessSpawner.make(() =>
+        Effect.gen(function* () {
+          written.push("exec");
+          if (written[0] === "\u001b") yield* Deferred.succeed(resent, undefined);
+          const killed = yield* Deferred.make<void>();
+          return ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(424242),
+            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+            exitStatus: Effect.never,
+            isRunning: Effect.succeed(false),
+            kill: () => Deferred.succeed(killed, undefined).pipe(Effect.asVoid),
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: Stream.make(encode(CANNED_LINES[0]!)).pipe(
+              Stream.concat(
+                Stream.fromEffect(
+                  Effect.raceFirst(
+                    Deferred.await(finish).pipe(Effect.as([encode(CANNED_LINES[4]!)])),
+                    Deferred.await(killed).pipe(Effect.as([])),
+                  ),
+                ).pipe(Stream.flatMap((lines) => Stream.fromIterable(lines))),
+              ),
+            ),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          });
+        }),
+      );
+      const ptyArgs: Array<ReadonlyArray<string>> = [];
+      const pty = PtyAdapter.PtyAdapter.of({
+        spawn: (input) =>
+          Effect.sync(() => {
+            ptyArgs.push(input.args ?? []);
+            let draw = (_data: string): void => undefined;
+            const rule = "\u2500".repeat(30);
+            const show = (sent: string, typed: string, working = true) =>
+              draw(
+                [
+                  "\u001b[2J\u001b[H\u203a Fix the bug",
+                  sent,
+                  working ? "\u2022 Working (2s \u2022 esc to interrupt)" : "",
+                  rule,
+                  `\u203a ${typed}`,
+                  rule,
+                ].join("\r\n"),
+              );
+            return {
+              pid: 424243,
+              write: (data) => {
+                written.push(String(data));
+                if (data === "\r") show("\u203a Use tabs", "Ask Codex");
+                else if (data === "\u001b") show("\u203a Use tabs", "Ask Codex", false);
+                else show("", "Use tabs");
+              },
+              resize: () => undefined,
+              kill: () => undefined,
+              onData: (callback) => {
+                draw = callback;
+                show("", "Ask Codex");
+                return () => undefined;
+              },
+              onExit: () => () => undefined,
+            } satisfies PtyAdapter.PtyProcess;
+          }),
+      });
+      const adapter = yield* createCodexCloudAdapterV2({
+        instanceId,
+        displayName: undefined,
+        accentColor: undefined,
+        environment: [],
+        enabled: true,
+        config: decodeCodexSettings({}),
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Layer.succeed(PtyAdapter.PtyAdapter, pty),
+            IdAllocator.layer,
+          ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+        ),
+      );
+      const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+        runtimeMode: "auto",
+        interactionMode: "default",
+        cwd: null,
+      });
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const started = yield* Deferred.make<ProviderTurnId>();
+      const terminal = yield* Deferred.make<void>();
+      yield* session.events.pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            if (
+              event.type === "provider_thread.updated" &&
+              event.providerThread.nativeThreadRef?.nativeId === "task-123" &&
+              turnId !== undefined
+            )
+              Deferred.doneUnsafe(started, Exit.succeed(turnId));
+            if (event.type === "provider_turn.updated") turnId = event.providerTurn.id;
+            if (event.type === "turn.terminal") Deferred.doneUnsafe(terminal, Exit.void);
+          }),
+        ),
+        Effect.forkScoped,
+      );
+      let turnId: ProviderTurnId | undefined;
+      const turnInput = {
+        appThread: makeAppThread(yield* DateTime.now),
+        threadId,
+        runId: RunId.make("run:cloud-steer"),
+        runOrdinal: 1,
+        providerTurnOrdinal: 1,
+        attemptId: RunAttemptId.make("attempt:cloud-steer"),
+        rootNodeId: NodeId.make("node:cloud-steer"),
+        providerThread: yield* session.ensureThread({ threadId, modelSelection, runtimePolicy }),
+        message: {
+          messageId: MessageId.make("message:cloud-steer"),
+          text: "Fix the bug",
+          attachments: [],
+          createdBy: "user" as const,
+          creationSource: "web" as const,
+        },
+        modelSelection,
+        runtimePolicy,
+      };
+      yield* session.startTurn(turnInput);
+      const providerTurnId = yield* Deferred.await(started).pipe(Effect.timeout("10 seconds"));
+      yield* session.steerTurn({
+        ...turnInput,
+        message: { ...turnInput.message, text: "Use tabs" },
+        providerTurnId,
+      });
+      expect(ptyArgs).toEqual([["resume", "--cloud", "task-123"]]);
+      expect(written).toEqual(["exec", "\u001b[200~Use tabs\u001b[201~", "\r"]);
+
+      // Codex refuses a message while the stopped turn still runs in its cloud.
+      written.length = 0;
+      yield* session.interruptTurn({
+        providerThread: turnInput.providerThread,
+        providerTurnId,
+      });
+      yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+      yield* session.startTurn({
+        ...turnInput,
+        runId: RunId.make("run:cloud-after-stop"),
+        providerThread: {
+          ...turnInput.providerThread,
+          nativeThreadRef: {
+            driver: turnInput.providerThread.driver,
+            nativeId: "task-123",
+            strength: "strong",
+          },
+        },
+        attemptId: RunAttemptId.make("attempt:cloud-after-stop"),
+        rootNodeId: NodeId.make("node:cloud-after-stop"),
+        runOrdinal: 2,
+        providerTurnOrdinal: 2,
+      });
+      yield* Deferred.await(resent).pipe(Effect.timeout("10 seconds"));
+      expect(written).toEqual(["\u001b", "exec"]);
     }),
   ),
 );

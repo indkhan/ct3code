@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  cloudMoveRequestCopy,
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
   handoffRequestDisplay,
@@ -20,7 +21,7 @@ import {
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
 import { T, msg, useGT, useMessages } from "gt-react";
-import { CheckIcon, LockIcon, MinusIcon, MonitorUpIcon } from "lucide-react";
+import { CheckIcon, CloudUploadIcon, LockIcon, MinusIcon, MonitorUpIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
@@ -37,7 +38,7 @@ import { WorkLogRow } from "./WorkLog";
 
 const TITLE = msg("Move this thread");
 
-/** An agent's ask to move its thread: the user picks the machine and moves it, or declines. */
+/** An agent's ask to move its thread, to its cloud or a machine the user picks. */
 export function HandoffRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly item: HandoffRequestItem;
@@ -46,7 +47,11 @@ export function HandoffRequestCard(props: {
   const m = useMessages();
   const display = handoffRequestDisplay(props.item, props.visibility, m);
   if (display.kind === "pending") {
-    return <PendingHandoffRequest environmentId={props.environmentId} item={props.item} />;
+    return props.item.destination === "provider-cloud" ? (
+      <PendingCloudMoveRequest environmentId={props.environmentId} item={props.item} />
+    ) : (
+      <PendingHandoffRequest environmentId={props.environmentId} item={props.item} />
+    );
   }
   const Icon =
     display.kind === "pending-elsewhere" ? LockIcon : display.accepted ? CheckIcon : MinusIcon;
@@ -60,6 +65,99 @@ export function HandoffRequestCard(props: {
         </>
       }
     />
+  );
+}
+
+function PendingCloudMoveRequest(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: HandoffRequestItem;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environmentId, item } = props;
+  const canMove = useAtomValue(threadHandoffEnvironment.moveToCloud.permissionAtom(environmentId));
+  const start = useAtomCommand(threadHandoffEnvironment.start, { reportFailure: false });
+  const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const copy = cloudMoveRequestCopy(item.label ?? gt`the cloud`, m);
+  const disabled = submitting || !canMove;
+
+  const answer = async (send: () => ReturnType<typeof start> | ReturnType<typeof cancel>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setError(null);
+    const result = await send().finally(() => {
+      inFlight.current = false;
+      setSubmitting(false);
+    });
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    const failure = squashAtomCommandFailure(result);
+    setError(failure instanceof Error ? failure.message : gt`The thread could not be moved.`);
+  };
+
+  return (
+    <section
+      data-v2-item-type={item.type}
+      aria-label={m(TITLE)}
+      className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card p-1"
+    >
+      <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 pb-1">
+        <CloudUploadIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+        <h3 className="min-w-0 flex-1 text-sm font-medium text-foreground">{copy.title}</h3>
+      </div>
+      <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
+        <p className="min-w-0 px-1 text-xs text-muted-foreground">{copy.description}</p>
+        {error !== null ? (
+          <p role="alert" className="px-1 text-xs text-destructive">
+            {error}
+          </p>
+        ) : !canMove ? (
+          <p className="px-1 text-xs text-muted-foreground">
+            <T>Only someone who can run agents on this machine can move it or decline.</T>
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() =>
+              void answer(() =>
+                start({
+                  environmentId,
+                  input: {
+                    threadId: item.threadId,
+                    environmentId,
+                    destination: "provider-cloud",
+                    turnItemId: item.id,
+                    whenIdle: true,
+                  },
+                }),
+              )
+            }
+          >
+            <T>Continue in cloud</T>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            disabled={disabled}
+            onClick={() =>
+              void answer(() =>
+                cancel({
+                  environmentId,
+                  input: { threadId: item.threadId, turnItemId: item.id },
+                }),
+              )
+            }
+          >
+            <T>Not now</T>
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }
 

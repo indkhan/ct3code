@@ -169,6 +169,11 @@ import { BackgroundWorkLines } from "./ThreadBackgroundWorkScreen.tsx";
 import { ThreadGuestShareBar, useThreadGuestShare } from "./ThreadGuestShareBar.tsx";
 import { useCanShareWithGuest } from "./ThreadGuestShareScreen.tsx";
 import { ThreadHandoffCard } from "./ThreadHandoffCard.tsx";
+import {
+  pendingCloudActionsAtom,
+  runThreadCloudAction,
+  threadCloudMenuState,
+} from "../../state/threadCloud.ts";
 import { ProviderCloudCard } from "./ProviderCloudCard.tsx";
 import {
   showThreadHostPressureNote,
@@ -695,6 +700,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     );
   };
 
+  const cloudPending = useAtomValue(pendingCloudActionsAtom, (pending) =>
+    pending.has(scopedThreadKey(threadRef)),
+  );
   const canContinueElsewhere =
     canMoveThreads &&
     shell !== null &&
@@ -744,8 +752,24 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   ];
 
   // apps/mobile reaches these from its command palette and the thread row; Nitro has no palette.
+  const cloud = threadCloudMenuState(isProviderSubagent ? null : shell);
+  const cloudAction = cloud.action;
   const threadMenuItems = [
     ...activityMenuItems,
+    ...(shell !== null && cloudAction !== undefined
+      ? [
+          {
+            id: "thread-cloud",
+            title:
+              cloudAction === "move"
+                ? m(msg("Continue in cloud"))
+                : m(msg("Bring back from cloud")),
+            icon: cloudAction === "move" ? "cloud" : "arrow.down.circle",
+            disabled: cloud.blocked || cloudPending,
+            onPress: () => void runThreadCloudAction(shell, cloudAction),
+          },
+        ]
+      : []),
     ...(hasDevin && editorCwd !== null
       ? [
           {
