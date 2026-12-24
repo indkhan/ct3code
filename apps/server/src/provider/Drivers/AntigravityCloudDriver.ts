@@ -13,12 +13,15 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import type { AntigravityCloudAdapterV2DriverEnv } from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
 import {
   ANTIGRAVITY_CLOUD_DRIVER_KIND,
   ANTIGRAVITY_CLOUD_PARENT_DRIVER,
-  createAntigravityCloudAdapterV2,
-  type AntigravityCloudAdapterV2DriverEnv,
-} from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
+  AntigravityCloudProviderCapabilitiesV2,
+  filterAntigravityCloudModels,
+} from "../../orchestration-v2/Adapters/cloudShared.ts";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { ProviderDriverError } from "../Errors.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { resolveAntigravityUserHome } from "./AntigravitySkills.ts";
@@ -144,10 +147,7 @@ export const AntigravityCloudDriver: ProviderDriver<
         parentCached.driver === ANTIGRAVITY_CLOUD_PARENT_DRIVER &&
         parentCached.models.length > 0
       ) {
-        return parentCached.models.map((model) => ({
-          ...model,
-          supportsTextGeneration: false,
-        }));
+        return filterAntigravityCloudModels(parentCached.models);
       }
       // The catalog can list names this CLI does not know, and agy then silently runs another model.
       return [FALLBACK_MODEL];
@@ -256,24 +256,22 @@ export const AntigravityCloudDriver: ProviderDriver<
       return { installed: false, version: null, signedIn: false };
     });
 
-    const orchestrationAdapter = yield* createAntigravityCloudAdapterV2({
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
-      displayName,
-      accentColor,
-      environment,
-      enabled,
-      config,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build Antigravity remote orchestration adapter.",
-            cause,
-          }),
-      ),
-    );
+      driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(AntigravityCloudProviderCapabilitiesV2),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts"),
+      create: ({ createAntigravityCloudAdapterV2 }) =>
+        createAntigravityCloudAdapterV2({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config,
+        }),
+    });
 
     const checkProvider = Effect.gen(function* () {
       const probe = yield* probeInstallation();
@@ -295,6 +293,7 @@ export const AntigravityCloudDriver: ProviderDriver<
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
+      refreshOnInterval: false,
       initialSnapshot: () =>
         buildDraft({ installed: false, version: null, signedIn: false }).pipe(
           Effect.map(stampIdentity),

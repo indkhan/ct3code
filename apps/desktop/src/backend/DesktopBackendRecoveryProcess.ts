@@ -46,7 +46,7 @@ export function make(input: {
             // The default macOS Helper executable would not match the backend's recorded executable.
             execPath: process.execPath,
             env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-            execArgv: [],
+            execArgv: ["--max-semi-space-size=2"],
             stdio: ["ignore", "ignore", "inherit", "ipc"],
           },
         );

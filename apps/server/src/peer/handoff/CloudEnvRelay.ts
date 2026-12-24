@@ -137,10 +137,15 @@ const splitTarPath = (relativePath: string): { readonly name: string; readonly p
 export function createTarball(
   entries: ReadonlyArray<CloudEnvFile & { readonly mtimeMs?: number }>,
 ): Buffer {
-  const chunks: Array<Buffer> = [];
+  let totalSize = 1024;
+  for (const entry of entries) {
+    totalSize += 512 + Math.ceil(entry.contents.length / 512) * 512;
+  }
+  const padded = Buffer.alloc(Math.ceil(totalSize / 10_240) * 10_240, 0);
+  let offset = 0;
   for (const entry of entries) {
     const { name, prefix } = splitTarPath(entry.relativePath);
-    const header = Buffer.alloc(512, 0);
+    const header = padded.subarray(offset, offset + 512);
     header.write(name, 0, 100, "utf8");
     writeOctal(header, 100, 8, 0o644);
     writeOctal(header, 108, 8, 0);
@@ -157,14 +162,10 @@ export function createTarball(
     header.write(checksum.toString(8).padStart(6, "0"), 148, 6, "ascii");
     header[154] = 0;
     header[155] = 0x20;
-    chunks.push(header, Buffer.from(entry.contents));
-    const padding = (512 - (entry.contents.length % 512)) % 512;
-    if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
+    offset += 512;
+    padded.set(entry.contents, offset);
+    offset += Math.ceil(entry.contents.length / 512) * 512;
   }
-  chunks.push(Buffer.alloc(1024, 0));
-  const body = Buffer.concat(chunks);
-  const padded = Buffer.alloc(Math.ceil(body.length / 10_240) * 10_240, 0);
-  body.copy(padded);
   return padded;
 }
 
@@ -196,6 +197,35 @@ const deriveKeyAndIv = (password: string, salt: Buffer): { key: Buffer; iv: Buff
   const derived = NodeCrypto.pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, 48, "sha256");
   return { key: derived.subarray(0, 32), iv: derived.subarray(32, 48) };
 };
+
+const deriveKeyAndIvAsync = (
+  password: string,
+  salt: Buffer,
+): Promise<{ key: Buffer; iv: Buffer }> =>
+  new Promise((resolve, reject) => {
+    NodeCrypto.pbkdf2(password, salt, PBKDF2_ITERATIONS, 48, "sha256", (err, derived) => {
+      if (err) reject(err);
+      else resolve({ key: derived.subarray(0, 32), iv: derived.subarray(32, 48) });
+    });
+  });
+
+const gzipAsync = (input: Uint8Array): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    NodeZlib.gzip(input, (err, output) => {
+      if (err) reject(err);
+      else resolve(output);
+    });
+  });
+
+async function encryptOpensslSaltedAsync(
+  plaintext: Uint8Array,
+  password: string,
+  salt: Buffer = NodeCrypto.randomBytes(8),
+): Promise<Buffer> {
+  const { key, iv } = await deriveKeyAndIvAsync(password, salt);
+  const cipher = NodeCrypto.createCipheriv("aes-256-cbc", key, iv);
+  return Buffer.concat([OPENSSL_MAGIC, salt, cipher.update(plaintext), cipher.final()]);
+}
 
 /**
  * OpenSSL `enc -aes-256-cbc -pbkdf2` format (`Salted__` + salt + ciphertext), so the cloud can
@@ -421,12 +451,19 @@ const make = Effect.gen(function* () {
     return contents !== null && parseT3ProjectFile(contents)?.forwardEnvToProviderCloud === false;
   });
 
+  const STALE_REF_CLEANUP_COOLDOWN_MS = 30 * 60_000;
+  const lastStaleCleanupByCwd = new Map<string, number>();
+
   const removeStaleRefs = Effect.fnUntraced(
     function* (cwd: string) {
+      const now = yield* Clock.currentTimeMillis;
+      const last = lastStaleCleanupByCwd.get(cwd) ?? 0;
+      if (now - last < STALE_REF_CLEANUP_COOLDOWN_MS) return;
+      lastStaleCleanupByCwd.set(cwd, now);
       const listing = yield* git(cwd, ["ls-remote", "origin", `${RELAY_REF_PREFIX}*`], {
         env: IDENTITY_ENV,
       });
-      const stale = staleRelayRefs(listing, yield* Clock.currentTimeMillis);
+      const stale = staleRelayRefs(listing, now);
       if (stale.length === 0) return;
       yield* git(cwd, ["push", "origin", ...stale.map((ref) => `:${ref}`)], { env: IDENTITY_ENV });
     },
@@ -436,9 +473,10 @@ const make = Effect.gen(function* () {
   /** Pushes an encrypted archive as an orphan commit to a temporary ref, and schedules its deletion. */
   const pushEncrypted = Effect.fn("CloudEnvRelay.pushEncrypted")(function* (input: {
     readonly cwd: string;
-    readonly archive: () => Uint8Array;
+    readonly archive: () => Promise<Uint8Array>;
     readonly ttlMs: number;
     readonly threadId?: ThreadId | undefined;
+    readonly trackPending?: boolean | undefined;
   }) {
     const { cwd, threadId } = input;
     yield* removeStaleRefs(cwd).pipe(Effect.forkIn(relayScope));
@@ -450,8 +488,8 @@ const make = Effect.gen(function* () {
       isCloudEnvRelayError(cause)
         ? cause
         : new CloudEnvRelayError({ operation: "push", ref, cause });
-    const encrypted = yield* Effect.try({
-      try: () => encryptOpensslSalted(input.archive(), key),
+    const encrypted = yield* Effect.tryPromise({
+      try: async () => encryptOpensslSaltedAsync(await input.archive(), key),
       catch: (cause) => new CloudEnvRelayError({ operation: "encrypt", ref, cause }),
     });
     yield* Effect.gen(function* () {
@@ -471,6 +509,22 @@ const make = Effect.gen(function* () {
       });
       yield* git(cwd, ["push", "origin", `${commit}:${ref}`], { env: IDENTITY_ENV });
     }).pipe(Effect.mapError(pushError));
+
+    if (input.trackPending === false) {
+      const expireOnly = Effect.gen(function* () {
+        yield* Effect.sleep(Duration.millis(input.ttlMs));
+        yield* deleteRef(cwd, ref).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Cloud env relay could not expire the context ref", {
+              ref,
+              cause: String(cause),
+            }),
+          ),
+        );
+      });
+      yield* Effect.forkIn(expireOnly, relayScope);
+      return { ref, envId, key };
+    }
 
     const entry: PendingEnvDelivery = {
       ref,
@@ -505,7 +559,7 @@ const make = Effect.gen(function* () {
       if (files.length === 0) return null;
       const pushed = yield* pushEncrypted({
         cwd,
-        archive: () => createTarball(files),
+        archive: async () => createTarball(files),
         ttlMs: CLOUD_ENV_RELAY_TTL_MS,
         threadId,
       });
@@ -518,8 +572,9 @@ const make = Effect.gen(function* () {
   )(function* ({ cwd, files }) {
     const { ref, key } = yield* pushEncrypted({
       cwd,
-      archive: () => NodeZlib.gzipSync(createTarball(files)),
+      archive: () => gzipAsync(createTarball(files)),
       ttlMs: CLOUD_CONTEXT_RELAY_TTL_MS,
+      trackPending: false,
     });
     return { ref, key };
   });

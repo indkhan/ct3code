@@ -102,15 +102,17 @@ export function EpubNarration(props: {
     const start = () => {
       stop();
       synchronizeWhilePlaying();
-      timer = window.setInterval(() => synchronizeWhilePlaying(), 50);
+      timer = window.setInterval(() => synchronizeWhilePlaying(), 150);
     };
     player.addEventListener("playing", start);
+    player.addEventListener("timeupdate", synchronizeWhilePlaying);
     player.addEventListener("pause", stop);
     return () => {
       active.current = false;
       request.current++;
       stop();
       player.removeEventListener("playing", start);
+      player.removeEventListener("timeupdate", synchronizeWhilePlaying);
       player.removeEventListener("pause", stop);
       player.pause();
       highlight.current?.classList.remove("t3-epub-narration-active");

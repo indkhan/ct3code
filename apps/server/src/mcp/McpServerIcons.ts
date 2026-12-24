@@ -3,6 +3,7 @@
  * server T3 is signed in to is asked for the icon it advertises (`serverInfo.icons`, over
  * `effect/ai`'s McpClient); otherwise, or failing that, the configured address's favicon.
  */
+import * as NodeModule from "node:module";
 import { readImageDimensions } from "@t3tools/shared/imageDimensions";
 import { extractPng } from "@t3tools/shared/png";
 import * as Clock from "effect/Clock";
@@ -16,9 +17,15 @@ import * as McpProtocol from "effect/ai/McpProtocol";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { parse } from "tldts";
 
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
+
+const requireForTldts = NodeModule.createRequire(import.meta.url);
+let cachedTldtsParse: (typeof import("tldts"))["parse"] | undefined;
+const parseDomain = (hostname: string) =>
+  (cachedTldtsParse ??= (requireForTldts("tldts") as typeof import("tldts")).parse)(hostname, {
+    allowPrivateDomains: true,
+  });
 
 /** Kept small: every icon travels with each listing. */
 const MAX_ICON_BYTES = 24 * 1024;
@@ -82,7 +89,7 @@ const readCapped = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
  */
 export function faviconCandidates(url: URL): ReadonlyArray<string> {
   const own = `${url.protocol}//${url.host}/favicon.ico`;
-  const { domain, isIcann, isPrivate } = parse(url.hostname, { allowPrivateDomains: true });
+  const { domain, isIcann, isPrivate } = parseDomain(url.hostname);
   const fallback =
     domain === null || !(isIcann || isPrivate)
       ? undefined

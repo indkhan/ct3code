@@ -39,18 +39,21 @@ export function useProviderCloudBannerItem(
   const gt = useGT();
   const m = useMessages();
   const openLink = useOpenLink(threadRef ?? null);
+  const providerCloud = shell?.providerCloud;
+  const isCloudThread = shell != null && providerCloud !== undefined;
   const canMarkDone = useAtomValue(
-    threadHandoffEnvironment.markCloudDone.permissionAtom(shell?.environmentId ?? null),
+    threadHandoffEnvironment.markCloudDone.permissionAtom(
+      isCloudThread ? shell.environmentId : null,
+    ),
   );
   const markingDone = useAtomValue(pendingCloudActionsAtom, (pending) =>
-    shell == null
+    !isCloudThread
       ? false
       : pending.has(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))),
   );
-  const providerCloud = shell?.providerCloud;
   // Its result is already in the chat, and the header keeps Bring back.
   const notice = cloudTurnNotice(providerCloud, m);
-  if (shell == null || providerCloud === undefined) return null;
+  if (!isCloudThread) return null;
   const warning = cloudSwitchWarning(providerCloud, nextDriver, m);
   if (warning !== null) {
     return {

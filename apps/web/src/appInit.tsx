@@ -12,7 +12,6 @@ import { getMessages, msg, onLocaleChange } from "gt-react";
 
 import { applyAppearanceContrast } from "./appearanceContrast";
 import { applyAppearanceFontVariables, TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
-import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
 import { startPreviewTitleRecording } from "./browserHistoryStore";
 import { setServerRelayTelemetry } from "./cloud/publicConfig";
@@ -22,7 +21,7 @@ import {
   dismissChatOverlays,
   retainThreadOverlaysForThread,
 } from "./components/chat/threadOverlayRetention";
-import { resolveWindowTitleThreadStatus } from "./components/Sidebar.logic";
+import { resolveWindowTitleThreadStatus } from "./components/threadWindowTitleStatus";
 import { startSshPasswordPromptQueue } from "./components/desktop/SshPasswordPromptDialog";
 import { startKeybindingsUpdateToasts } from "./components/KeybindingsUpdateToast";
 import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
@@ -327,7 +326,11 @@ export function startAppServices(): AppRouter {
   startModelPreferencesMigration();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();
-  if (isElectron) startElectronBrowserHost();
+  if (isElectron) {
+    void import("./browser/ElectronBrowserHost").then((module) =>
+      module.startElectronBrowserHost(),
+    );
+  }
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   registerOpenFavoriteEditorCommand();

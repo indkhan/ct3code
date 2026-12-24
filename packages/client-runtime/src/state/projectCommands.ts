@@ -97,7 +97,9 @@ const FILE_CACHE_IDLE_TTL_MS = 5 * 60_000;
 
 // Kept alive so a swept node does not reset the count and fake a refresh. Only directories a
 // diff preview has read are ever created.
-const fileWriteRevisions = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
+const fileWriteRevisions = Atom.family((_key: string) =>
+  Atom.make(0).pipe(Atom.setIdleTTL(5 * 60_000)),
+);
 export const projectFileWriteRevision = (environmentId: EnvironmentId, cwd: string) =>
   fileWriteRevisions(JSON.stringify([environmentId, normalizeProjectPathForComparison(cwd)]));
 

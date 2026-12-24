@@ -211,17 +211,39 @@ function canRecompress(): boolean {
   );
 }
 
+const IMAGE_WORKER_IDLE_TTL_MS = 45_000;
 let imageWorker: Worker | null = null;
+let imageWorkerIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let imageWorkerUnavailable = false;
 let nextImageWorkerId = 0;
 const pendingImageWorkerTasks = new Map<number, (response: ImageWorkerResponse | null) => void>();
 
+function clearImageWorkerIdleTimer() {
+  if (imageWorkerIdleTimer !== null) {
+    clearTimeout(imageWorkerIdleTimer);
+    imageWorkerIdleTimer = null;
+  }
+}
+
+function scheduleImageWorkerIdleShutdown() {
+  clearImageWorkerIdleTimer();
+  if (!imageWorker || pendingImageWorkerTasks.size > 0) return;
+  imageWorkerIdleTimer = setTimeout(() => {
+    imageWorkerIdleTimer = null;
+    if (pendingImageWorkerTasks.size > 0 || !imageWorker) return;
+    imageWorker.terminate();
+    imageWorker = null;
+  }, IMAGE_WORKER_IDLE_TTL_MS);
+}
+
 function settleImageWorkerTask(id: number, response: ImageWorkerResponse | null) {
   pendingImageWorkerTasks.get(id)?.(response);
   pendingImageWorkerTasks.delete(id);
+  if (pendingImageWorkerTasks.size === 0) scheduleImageWorkerIdleShutdown();
 }
 
 function startImageWorker(): Worker | null {
+  clearImageWorkerIdleTimer();
   if (imageWorker || imageWorkerUnavailable || typeof Worker !== "function") return imageWorker;
   try {
     imageWorker = new Worker(new URL("./imageCompression.worker.ts", import.meta.url), {
@@ -235,6 +257,7 @@ function startImageWorker(): Worker | null {
     settleImageWorkerTask(event.data.id, event.data),
   );
   imageWorker.addEventListener("error", () => {
+    clearImageWorkerIdleTimer();
     imageWorkerUnavailable = true;
     imageWorker?.terminate();
     imageWorker = null;

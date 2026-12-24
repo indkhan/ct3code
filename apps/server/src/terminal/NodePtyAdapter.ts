@@ -325,15 +325,28 @@ const make = Effect.fn("NodePtyAdapter.make")(function* () {
   const platform = yield* HostProcess.Platform;
   const architecture = yield* HostProcess.Architecture;
 
-  const nodePty = yield* Effect.tryPromise({
-    try: loadNodePtyModule,
-    catch: (cause) =>
-      new NodePtyModuleLoadError({
-        platform,
-        architecture,
-        cause,
-      }),
-  }).pipe(Effect.orDie);
+  let cachedNodePty: typeof import("node-pty") | undefined;
+  let pendingNodePtyLoad: Promise<typeof import("node-pty")> | undefined;
+  const ensureNodePty = Effect.fnUntraced(function* () {
+    if (cachedNodePty !== undefined) return cachedNodePty;
+    const loaded = yield* Effect.tryPromise({
+      try: () => {
+        pendingNodePtyLoad ??= loadNodePtyModule().catch((error) => {
+          pendingNodePtyLoad = undefined;
+          throw error;
+        });
+        return pendingNodePtyLoad;
+      },
+      catch: (cause) =>
+        new NodePtyModuleLoadError({
+          platform,
+          architecture,
+          cause,
+        }),
+    }).pipe(Effect.orDie);
+    cachedNodePty = loaded;
+    return loaded;
+  });
 
   const ensureSpawnHelperExecutable = ensureNodePtySpawnHelperExecutable().pipe(
     Effect.provideService(FileSystem.FileSystem, fs),
@@ -348,6 +361,7 @@ const make = Effect.fn("NodePtyAdapter.make")(function* () {
 
   return PtyAdapter.PtyAdapter.of({
     spawn: Effect.fn("NodePtyAdapter.spawn")(function* (input) {
+      const nodePty = yield* ensureNodePty();
       yield* ensureSpawnHelperExecutable;
       // ConPTY ignores node-pty's name option for TERM; set it explicitly to avoid missing/16-color values.
       const env =

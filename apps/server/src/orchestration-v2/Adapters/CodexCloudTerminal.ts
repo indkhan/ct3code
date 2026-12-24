@@ -3,13 +3,16 @@ import {
   TERMINAL_BRACKETED_PASTE_START,
 } from "@t3tools/contracts/terminal";
 import type * as PtyAdapter from "@t3tools/shared/PtyAdapter";
-import XtermHeadless from "@xterm/headless";
+import type XtermHeadless from "@xterm/headless";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 const COLS = 200;
 const ROWS = 42;
+const SCROLLBACK_LINES = 1_500;
+const SCREEN_READ_TAIL_LINES = 250;
+const WAIT_POLL_MS = 200;
 const RULE = /^\s*[─━]{20,}\s*$/u;
 const WORKING = /^\s*[•◦]\s*.*esc to interrupt/iu;
 const WORKED_FOR = /^\s*▸\s*Worked for\b/u;
@@ -79,6 +82,17 @@ export const attachCodexCloudTerminal = Effect.fn("attachCodexCloudTerminal")(fu
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
 }) {
+  const Terminal = yield* Effect.promise(async () => {
+    const mod = (await import("@xterm/headless")) as unknown as {
+      readonly Terminal?: (typeof XtermHeadless)["Terminal"];
+      readonly default?: {
+        readonly Terminal?: (typeof XtermHeadless)["Terminal"];
+      };
+    };
+    const ctor = mod.default?.Terminal ?? mod.Terminal;
+    if (ctor === undefined) throw new Error("@xterm/headless Terminal export not found");
+    return ctor;
+  });
   const terminal = yield* input.pty.spawn({
     shell: input.shell,
     args: [...input.args],
@@ -87,14 +101,18 @@ export const attachCodexCloudTerminal = Effect.fn("attachCodexCloudTerminal")(fu
     rows: ROWS,
     env: { ...input.env, TERM: "xterm-256color" },
   });
-  const screen = new XtermHeadless.Terminal({
+  const screen = new Terminal({
     cols: COLS,
     rows: ROWS,
-    scrollback: 5_000,
+    scrollback: SCROLLBACK_LINES,
     allowProposedApi: true,
   });
   let closed = false;
-  const unsubscribe = terminal.onData((chunk) => screen.write(chunk));
+  let dataSeq = 0;
+  const unsubscribe = terminal.onData((chunk) => {
+    dataSeq += 1;
+    screen.write(chunk);
+  });
   const unsubscribeExit = terminal.onExit(() => {
     closed = true;
   });
@@ -114,14 +132,19 @@ export const attachCodexCloudTerminal = Effect.fn("attachCodexCloudTerminal")(fu
   );
 
   let skippedUpdate = false;
+  let lastReadSeq = -1;
+  let lastScreen: CodexCloudScreen = { loaded: false, working: false, composer: "", reply: "" };
   const read = Effect.gen(function* () {
+    const seq = dataSeq;
+    if (seq === lastReadSeq) return lastScreen;
     yield* Effect.callback<void>((resume) => {
       screen.write("", () => resume(Effect.void));
     });
     const buffer = screen.buffer.active;
+    const startLine = Math.max(0, buffer.length - SCREEN_READ_TAIL_LINES);
     const lines = Array.from(
-      { length: buffer.length },
-      (_, at) => buffer.getLine(at)?.translateToString(true) ?? "",
+      { length: buffer.length - startLine },
+      (_, offset) => buffer.getLine(startLine + offset)?.translateToString(true) ?? "",
     );
     if (
       !skippedUpdate &&
@@ -131,15 +154,21 @@ export const attachCodexCloudTerminal = Effect.fn("attachCodexCloudTerminal")(fu
       skippedUpdate = true;
       terminal.write("\u001b");
     }
-    return readCodexCloudScreen(lines);
+    lastReadSeq = seq;
+    lastScreen = readCodexCloudScreen(lines);
+    return lastScreen;
   });
 
   const waitFor: CodexCloudTerminal["waitFor"] = Effect.fn("CodexCloudTerminal.waitFor")(
     function* (done, timeout) {
       const polling = Effect.gen(function* () {
+        let checkedSeq = -1;
         while (!closed) {
-          if (done(yield* read)) return true;
-          yield* Effect.sleep(Duration.millis(100));
+          if (checkedSeq !== dataSeq || checkedSeq === -1) {
+            checkedSeq = dataSeq;
+            if (done(yield* read)) return true;
+          }
+          yield* Effect.sleep(Duration.millis(WAIT_POLL_MS));
         }
         return false;
       });

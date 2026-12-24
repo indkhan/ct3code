@@ -81,7 +81,7 @@ import {
 } from "./BackgroundCompaction.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
-import { isCloudReattachTurn } from "./Adapters/ClaudeCloudAdapterV2.ts";
+import { isCloudReattachTurn } from "./Adapters/cloudShared.ts";
 import * as CloudTurnPreparation from "./CloudTurnPreparation.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";

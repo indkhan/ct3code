@@ -274,7 +274,9 @@ export function createReviewEnvironmentAtoms<R, E>(
     }),
   });
   // Kept alive so a swept node does not reset the count and fake a Refresh.
-  const userRefreshes = Atom.family((_previewKey: string) => Atom.make(0).pipe(Atom.keepAlive));
+  const userRefreshes = Atom.family((_previewKey: string) =>
+    Atom.make(0).pipe(Atom.setIdleTTL(5 * 60_000)),
+  );
   const previewKey = (target: { readonly environmentId: string; readonly input: unknown }) =>
     JSON.stringify([target.environmentId, target.input]);
   const diffFileScheduler = createAtomCommandScheduler();

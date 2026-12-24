@@ -329,21 +329,31 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
 
   const ingestNative = (snapshot: NativeTelemetryClient.NativeTelemetrySnapshot) =>
     rebuild({ nativeSnapshot: snapshot, updatePrevious: true });
+  let lastExternalKey = "";
+  let lastPowerKey = "";
   const ingestDesktop =
     /* Desktop samples arrive continuously; avoid a span per telemetry sample. */
     Effect.fnUntraced(function* (snapshot: DesktopHostTelemetrySnapshot) {
       const electronRoot = snapshot.electronProcesses.find(
         (process) => process.pid === snapshot.electronPid,
       );
-      yield* nativeClient
-        .setExternalProcesses([
-          {
-            pid: snapshot.electronPid,
-            ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
-          },
-        ])
-        .pipe(Effect.ignore);
-      yield* nativeClient.setHostPowerState(snapshot.power).pipe(Effect.ignore);
+      const externalKey = `${snapshot.electronPid}:${electronRoot?.creationTimeMs ?? ""}`;
+      if (externalKey !== lastExternalKey) {
+        lastExternalKey = externalKey;
+        yield* nativeClient
+          .setExternalProcesses([
+            {
+              pid: snapshot.electronPid,
+              ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
+            },
+          ])
+          .pipe(Effect.ignore);
+      }
+      const powerKey = `${snapshot.power.source}:${snapshot.power.onBattery}:${snapshot.power.lowPowerMode}:${snapshot.power.idle}:${snapshot.power.locked}:${snapshot.power.suspended}:${snapshot.power.thermalState}:${snapshot.power.stale}`;
+      if (powerKey !== lastPowerKey) {
+        lastPowerKey = powerKey;
+        yield* nativeClient.setHostPowerState(snapshot.power).pipe(Effect.ignore);
+      }
       return yield* rebuild({
         desktopSnapshot: snapshot,
         updatePrevious: false,

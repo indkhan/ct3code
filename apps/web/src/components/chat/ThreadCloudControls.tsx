@@ -10,7 +10,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { CloudDownloadIcon, CloudUploadIcon } from "lucide-react";
 
 import { useThreadShell } from "~/state/entities";
-import { useEnvironmentProviders } from "~/state/environments";
+import { useEnvironmentProvidersIgnoringCheckedAt } from "~/state/environments";
 import {
   answerCloudMoveQuestion,
   cloudMoveQuestionAtom,
@@ -66,8 +66,9 @@ export function CloudMoveQuestionHost() {
 export function ThreadCloudButton({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const thread = useThreadShell(threadRef);
-  const providers = useEnvironmentProviders().get(threadRef.environmentId) ?? [];
-  const pending = useAtomValue(pendingCloudActionsAtom).get(scopedThreadKey(threadRef));
+  const providers = useEnvironmentProvidersIgnoringCheckedAt().get(threadRef.environmentId) ?? [];
+  const threadKey = scopedThreadKey(threadRef);
+  const pending = useAtomValue(pendingCloudActionsAtom, (actions) => actions.get(threadKey));
   const canMove = useAtomValue(
     threadHandoffEnvironment.moveToCloud.permissionAtom(threadRef.environmentId),
   );

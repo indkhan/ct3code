@@ -164,7 +164,7 @@ const make = Effect.gen(function* () {
     }, Effect.scoped);
     return Effect.gen(function* () {
       const { incrementalVacuum, pageSize } = yield* readLayout;
-      if (!incrementalVacuum) return;
+      if (!incrementalVacuum) return 0;
       const pages = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
       const free = pages[0]?.freelist_count ?? 0;
       const backlog = free * pageSize >= DATABASE_COMPACTION_RECOMMENDED_BYTES;
@@ -190,11 +190,14 @@ const make = Effect.gen(function* () {
           if (yield* walOverLimit) break;
         }
       }
+      return reclaimed;
     }).pipe(
       Effect.ensuring(
         Effect.suspend(() => Effect.annotateCurrentSpan("db.reclaimed_pages", reclaimed)),
       ),
-      Effect.catch((cause) => Effect.logWarning("Database space reclamation failed", { cause })),
+      Effect.catch((cause) =>
+        Effect.logWarning("Database space reclamation failed", { cause }).pipe(Effect.as(0)),
+      ),
       // The pass owns the span; tracing each batch floods the server trace.
       Effect.withTracerEnabled(false),
       Effect.withSpan("DatabaseStorage.reclaim"),
@@ -280,7 +283,18 @@ const make = Effect.gen(function* () {
     publishStatus.pipe(
       Effect.andThen(Effect.sleep("1 minute")),
       Effect.andThen(
-        reclaim.pipe(Effect.andThen(publishStatus), Effect.repeat(Schedule.spaced("1 minute"))),
+        Effect.forever(
+          Effect.gen(function* () {
+            const freed = yield* reclaim;
+            if (freed > 0) {
+              yield* publishStatus;
+              yield* Effect.sleep("1 minute");
+            } else {
+              // Avoid waking the SQLite writer worker every minute when no pages are reclaimable.
+              yield* Effect.sleep("10 minutes");
+            }
+          }),
+        ),
       ),
     ),
   );

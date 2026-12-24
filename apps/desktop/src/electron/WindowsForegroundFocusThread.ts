@@ -38,6 +38,8 @@ const unavailableThread = (): WindowsForegroundFocusThread => ({
   close: () => undefined,
 });
 
+const IDLE_TTL_MS = 120_000;
+
 export function startWindowsForegroundFocusThread(
   workerPath: string,
 ): WindowsForegroundFocusThread {
@@ -45,6 +47,25 @@ export function startWindowsForegroundFocusThread(
   let ready = false;
   let closed = false;
   let nextRequestId = 1;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearIdleTimer = () => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+  const scheduleIdleClose = () => {
+    if (closed || worker === undefined || pending.size > 0 || idleTimer !== undefined) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (closed || worker === undefined || pending.size > 0) return;
+      const idleWorker = worker;
+      worker = undefined;
+      ready = false;
+      void idleWorker.terminate();
+    }, IDLE_TTL_MS);
+    idleTimer.unref();
+  };
   const pending = new Map<
     number,
     {
@@ -60,6 +81,7 @@ export function startWindowsForegroundFocusThread(
     pending.delete(requestId);
     clearTimeout(request.timeout);
     request.resolve(focused);
+    if (pending.size === 0) scheduleIdleClose();
   };
   const send = (request: FocusRequest, targetWorker: NodeWorkerThreads.Worker) => {
     if (!ready || closed || worker !== targetWorker) return;
@@ -115,6 +137,7 @@ export function startWindowsForegroundFocusThread(
   };
   const request = (type: FocusRequest["type"], target: WindowsForegroundFocusTarget) =>
     new Promise<boolean>((resolve) => {
+      clearIdleTimer();
       if (closed || (!worker && !start())) {
         resolve(false);
         return;
@@ -137,6 +160,7 @@ export function startWindowsForegroundFocusThread(
     close: () => {
       if (closed) return;
       closed = true;
+      clearIdleTimer();
       const activeWorker = worker;
       worker = undefined;
       ready = false;

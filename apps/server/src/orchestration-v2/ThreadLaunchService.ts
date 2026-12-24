@@ -1742,7 +1742,11 @@ const make = Effect.gen(function* () {
               )
             : input.workspaceStrategy;
       let snapshotSha: string | undefined;
-      if (requestedWorkspaceStrategy.type === "provider_cloud" && vcsProcesses !== undefined) {
+      if (
+        Option.isNone(launchReceipt) &&
+        requestedWorkspaceStrategy.type === "provider_cloud" &&
+        vcsProcesses !== undefined
+      ) {
         const resolved = yield* vcsProcesses
           .run({
             operation: "ThreadLaunchService.cloudSnapshot",
@@ -1774,8 +1778,22 @@ const make = Effect.gen(function* () {
         workspaceStrategy.type === "existing_worktree" ? workspaceStrategy.worktreePath : null;
       // A new cloud thread gets this project's env files before its first message, so the
       // cloud adapter can hand the agent the key in its opening prompt. Best-effort: failure never blocks launch.
-      let cloudEnvDelivery: CloudEnvRelay.CloudEnvDelivery | null = null;
-      if (workspaceStrategy.type === "provider_cloud" && cloudEnvRelay !== undefined) {
+      let cloudEnvDelivery: {
+        readonly ref: string;
+        readonly files: ReadonlyArray<string>;
+      } | null =
+        workspaceStrategy.type === "provider_cloud" && workspaceStrategy.envRef !== undefined
+          ? {
+              ref: workspaceStrategy.envRef,
+              files: workspaceStrategy.envFilesDelivered ?? [],
+            }
+          : null;
+      if (
+        Option.isNone(launchReceipt) &&
+        cloudEnvDelivery === null &&
+        workspaceStrategy.type === "provider_cloud" &&
+        cloudEnvRelay !== undefined
+      ) {
         const forwardEnv = yield* serverSettings.getSettings.pipe(
           Effect.map(
             (settings) =>
@@ -1796,8 +1814,13 @@ const make = Effect.gen(function* () {
           );
       }
       // Antigravity remote starts with no repository, so its opening prompt clones origin.
-      let cloudRemoteUrl: string | null = null;
+      let cloudRemoteUrl: string | null =
+        workspaceStrategy.type === "provider_cloud" && workspaceStrategy.remoteUrl !== undefined
+          ? workspaceStrategy.remoteUrl
+          : null;
       if (
+        Option.isNone(launchReceipt) &&
+        cloudRemoteUrl === null &&
         workspaceStrategy.type === "provider_cloud" &&
         workspaceStrategy.providerDriver === "antigravity-cloud" &&
         vcsProcesses !== undefined

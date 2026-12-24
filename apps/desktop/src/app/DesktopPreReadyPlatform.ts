@@ -41,6 +41,26 @@ function readCommandLineSwitchValue(
   return value.length > 0 ? value : null;
 }
 
+function appendMergedSwitch(
+  commandLine: Electron.CommandLine,
+  switchName: string,
+  additions: ReadonlyArray<string>,
+  separator: string,
+): void {
+  const existing = readCommandLineSwitchValue(commandLine, switchName);
+  const parts = existing
+    ? existing
+        .split(separator)
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0)
+    : [];
+  const merged = [...parts];
+  for (const addition of additions) {
+    if (!merged.includes(addition)) merged.push(addition);
+  }
+  commandLine.appendSwitch(switchName, merged.join(separator));
+}
+
 // Chromium aborts this process, and the server with it, once the GPU process keeps crashing in the last
 // fallback mode. The switch also stops the fallback to software rendering, so it must wait for that mode.
 function keepAliveAfterLastGpuFallback(_event: Electron.Event, details: Electron.Details): void {
@@ -87,6 +107,17 @@ export const make = Effect.gen(function* () {
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
     Electron.app.on("child-process-gone", keepAliveAfterLastGpuFallback);
+    // Cap V8 young-gen semi-space across main and preview renderers to cut idle renderer RAM.
+    const existingJsFlags = readCommandLineSwitchValue(Electron.app.commandLine, "js-flags");
+    if (!existingJsFlags || !existingJsFlags.includes("--max-semi-space-size")) {
+      appendMergedSwitch(Electron.app.commandLine, "js-flags", ["--max-semi-space-size=8"], " ");
+    }
+    appendMergedSwitch(
+      Electron.app.commandLine,
+      "disable-features",
+      ["MediaRouter", "AutofillServerCommunication", "OptimizationHints"],
+      ",",
+    );
     const linuxPasswordStoreCommandLine =
       platform === "linux"
         ? readCommandLineSwitchValue(Electron.app.commandLine, "password-store")

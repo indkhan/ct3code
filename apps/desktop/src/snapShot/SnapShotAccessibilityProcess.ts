@@ -55,7 +55,7 @@ export function startSnapShotAccessibilityProcess(workerPath: string): Accessibi
         ...process.env,
         ELECTRON_RUN_AS_NODE: "1",
       },
-      execArgv: [],
+      execArgv: ["--max-semi-space-size=2"],
       stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
   } catch {
@@ -132,16 +132,41 @@ export function startSnapShotAccessibilityProcess(workerPath: string): Accessibi
   };
 }
 
+const STANDBY_IDLE_TTL_MS = 120_000;
+
 export function makeSnapShotAccessibilityProcessPool(workerPath: string): AccessibilityProcessPool {
   let standby: AccessibilityProcess | undefined;
+  let standbyTimer: ReturnType<typeof setTimeout> | undefined;
   const active = new Set<AccessibilityProcess>();
   let closed = false;
 
+  const clearStandbyTimer = () => {
+    if (standbyTimer !== undefined) {
+      clearTimeout(standbyTimer);
+      standbyTimer = undefined;
+    }
+  };
+  const scheduleStandbyCooldown = () => {
+    clearStandbyTimer();
+    standbyTimer = setTimeout(() => {
+      standbyTimer = undefined;
+      standby?.close();
+      standby = undefined;
+    }, STANDBY_IDLE_TTL_MS);
+    standbyTimer.unref();
+  };
+
   const warm = () => {
-    if (closed || standby?.alive) return;
+    if (closed) return;
+    if (standby?.alive) {
+      scheduleStandbyCooldown();
+      return;
+    }
     standby = startSnapShotAccessibilityProcess(workerPath);
+    scheduleStandbyCooldown();
   };
   const cool = () => {
+    clearStandbyTimer();
     standby?.close();
     standby = undefined;
   };
@@ -151,6 +176,7 @@ export function makeSnapShotAccessibilityProcessPool(workerPath: string): Access
     cool,
     read: (request) => {
       if (closed) return completedRead();
+      clearStandbyTimer();
       const workerProcess = standby?.alive
         ? standby
         : startSnapShotAccessibilityProcess(workerPath);

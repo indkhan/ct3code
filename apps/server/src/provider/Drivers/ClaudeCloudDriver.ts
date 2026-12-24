@@ -1,3 +1,4 @@
+import { defaultInstanceIdForDriver } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { ClaudeSettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -10,24 +11,28 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import type { ClaudeCloudAdapterV2DriverEnv } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
 import {
   CLAUDE_CLOUD_DRIVER_KIND,
   CLAUDE_CLOUD_PARENT_DRIVER,
-  createClaudeCloudAdapterV2,
-  type ClaudeCloudAdapterV2DriverEnv,
-} from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
+  ClaudeCloudProviderCapabilitiesV2,
+  filterClaudeCloudModels,
+} from "../../orchestration-v2/Adapters/cloudShared.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import {
   checkClaudeProviderStatus,
   makePendingClaudeProvider,
   probeClaudeCapabilities,
 } from "../ClaudeProvider.ts";
-import { CLAUDE_EFFORT_LEVELS, resolveClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
-import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
+import { resolveClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
+import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { createModelCapabilities } from "@t3tools/shared/model";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import {
+  makeLazyProviderAdapter,
+  makeLazyProviderTextGeneration,
+} from "@t3tools/provider-core/server/lazyAdapter";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
@@ -40,6 +45,7 @@ import {
   type ProviderDriver,
 } from "@t3tools/provider-core/server/driver";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ServerConfig from "../../config.ts";
 import { mergeClaudeProcessEnvironment } from "./ClaudeHome.ts";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
@@ -82,11 +88,12 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
     const pathService = yield* Path.Path;
     const providerScope = yield* Scope.Scope;
     const modelCatalog = yield* ModelCatalog.ModelCatalog;
+    const serverConfig = yield* ServerConfig.ServerConfig;
     const currentCatalog = modelCatalog
       .current(CLAUDE_CLOUD_PARENT_DRIVER)
       .pipe(Effect.map(resolveClaudeModelCatalog));
     const homeDirectory = yield* HostProcess.HomeDirectory;
-    const { stateDir } = yield* ServerConfig.ServerConfig;
+    const { stateDir } = serverConfig;
     const processEnv = yield* mergeClaudeProcessEnvironment(
       { ...config, enabled },
       environment,
@@ -102,82 +109,93 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
       binaryPath: expandHomePath(config.binaryPath, homeDirectory),
     } satisfies ClaudeSettings;
 
-    const stampIdentity = (snapshot: ServerProviderDraft): ServerProvider => ({
-      ...withInstanceIdentity({
+    const stampIdentity = (snapshot: ServerProviderDraft): ServerProvider => {
+      const { usageLimits: _usageLimits, ...rest } = withInstanceIdentity({
         instanceId,
         driverKind: CLAUDE_CLOUD_DRIVER_KIND,
         displayName: displayName ?? "Claude Code cloud",
         accentColor,
         continuationGroupKey: continuationIdentity.continuationKey,
-      })(snapshot),
-      // `claude --cloud` takes a model and an effort level; the other local options do nothing there.
-      models: snapshot.models.map((model) => ({
-        ...model,
-        capabilities: createModelCapabilities({
-          optionDescriptors: (model.capabilities?.optionDescriptors ?? []).flatMap((descriptor) =>
-            descriptor.id === "effort" && descriptor.type === "select"
-              ? [
-                  {
-                    ...descriptor,
-                    options: descriptor.options.filter(
-                      (option) =>
-                        option.id === "default" ||
-                        CLAUDE_EFFORT_LEVELS.some((level) => level === option.id),
-                    ),
-                  },
-                ]
-              : [],
-          ),
+      })(snapshot);
+      return {
+        ...rest,
+        // `claude --cloud` takes a model and an effort level; the other local options do nothing there.
+        models: filterClaudeCloudModels(snapshot.models),
+        executionLocation: "provider-cloud",
+        parentDriver: CLAUDE_CLOUD_PARENT_DRIVER,
+        setup: { canAuthenticate: false, canInstall: false },
+      };
+    };
+
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: CLAUDE_CLOUD_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(ClaudeCloudProviderCapabilitiesV2),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts"),
+      create: ({ createClaudeCloudAdapterV2 }) =>
+        createClaudeCloudAdapterV2({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config,
         }),
-      })),
-      executionLocation: "provider-cloud",
-      parentDriver: CLAUDE_CLOUD_PARENT_DRIVER,
-      setup: { canAuthenticate: false, canInstall: false },
     });
 
-    const orchestrationAdapter = yield* createClaudeCloudAdapterV2({
-      instanceId,
-      displayName,
-      accentColor,
-      environment,
-      enabled,
-      config,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: CLAUDE_CLOUD_DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build Claude cloud orchestration adapter.",
-            cause,
-          }),
-      ),
-    );
+    const binary = effectiveConfig.binaryPath.trim();
+    const usesInheritedParentConfig =
+      (binary.length === 0 || binary === "claude") &&
+      effectiveConfig.homePath.trim().length === 0 &&
+      environment.length === 0;
 
-    const checkProvider = modelCatalog.refreshInBackground.pipe(
-      Effect.andThen(
-        currentCatalog.pipe(
-          Effect.flatMap((catalog) =>
-            checkClaudeProviderStatus(
-              effectiveConfig,
-              // Same sign-in probe as the local Claude driver; without it auth never verifies.
-              () =>
-                probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
-                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-                  Effect.provideService(FileSystem.FileSystem, fileSystem),
-                  Effect.provideService(Path.Path, pathService),
+    // Default cloud children mirror their local parent's live probe via ProviderRegistry, so
+    // skip spawning a duplicate Claude CLI / SDK probe unless custom binary/env is configured.
+    const checkProvider = usesInheritedParentConfig
+      ? Effect.gen(function* () {
+          const parentCachePath = yield* resolveProviderStatusCachePath({
+            cacheDir: serverConfig.providerStatusCacheDir,
+            instanceId: defaultInstanceIdForDriver(CLAUDE_CLOUD_PARENT_DRIVER),
+          }).pipe(Effect.provideService(Path.Path, pathService));
+          const parentCached = yield* readProviderStatusCache(parentCachePath).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+          );
+          if (parentCached !== undefined && parentCached.driver === CLAUDE_CLOUD_PARENT_DRIVER) {
+            return stampIdentity({
+              ...parentCached,
+              enabled,
+            });
+          }
+          const catalog = yield* currentCatalog;
+          return stampIdentity(yield* makePendingClaudeProvider(effectiveConfig, catalog));
+        })
+      : modelCatalog.refreshInBackground.pipe(
+          Effect.andThen(
+            currentCatalog.pipe(
+              Effect.flatMap((catalog) =>
+                checkClaudeProviderStatus(
+                  effectiveConfig,
+                  () =>
+                    probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
+                      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                      Effect.provideService(FileSystem.FileSystem, fileSystem),
+                      Effect.provideService(Path.Path, pathService),
+                    ),
+                  processEnv,
+                  stateDir,
+                  catalog,
+                ).pipe(
+                  Effect.provideService(Scope.Scope, providerScope),
+                  Effect.map(stampIdentity),
                 ),
-              processEnv,
-              stateDir,
-              catalog,
-            ).pipe(Effect.provideService(Scope.Scope, providerScope), Effect.map(stampIdentity)),
+              ),
+            ),
           ),
-        ),
-      ),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, pathService),
-    );
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, pathService),
+        );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<ClaudeSettings>>({
@@ -191,6 +209,8 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
+      // Parent ClaudeDriver owns periodic health refreshes and mirrors them via ProviderRegistry.
+      refreshOnInterval: false,
       initialSnapshot: (settings) =>
         currentCatalog.pipe(
           Effect.flatMap((catalog) => makePendingClaudeProvider(settings.provider, catalog)),
@@ -209,11 +229,14 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeSettings, ClaudeCloudDriver
       ),
     );
 
-    const textGeneration = yield* makeClaudeTextGeneration(
-      effectiveConfig,
-      processEnv,
-      currentCatalog,
-    );
+    const textGeneration = yield* makeLazyProviderTextGeneration({
+      driver: CLAUDE_CLOUD_DRIVER_KIND,
+      load: Effect.promise(() => import("../../textGeneration/ClaudeTextGeneration.ts")).pipe(
+        Effect.flatMap(({ makeClaudeTextGeneration }) =>
+          makeClaudeTextGeneration(effectiveConfig, processEnv, currentCatalog),
+        ),
+      ),
+    });
 
     return {
       instanceId,

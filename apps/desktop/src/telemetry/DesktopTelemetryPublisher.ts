@@ -218,18 +218,23 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   ).pipe(Effect.forkScoped);
 
   // Separate from sampling: a stalled system bus must not hold back suspend or lock snapshots.
-  yield* Effect.gen(function* () {
-    while (true) {
-      const value = yield* lowPowerMode.read;
-      const currentPower = yield* Ref.get(powerState);
-      if (value !== currentPower.lowPowerMode) offer({ type: "lowPowerMode", value });
-      const interval = sampleInterval(currentPower, false, yield* Ref.get(hostPowerIntervals));
-      yield* Effect.raceFirst(
-        Queue.take(lowPowerTriggers),
-        Effect.sleep(Duration.max(interval, CONSTRAINED_SAMPLE_INTERVAL)),
-      );
-    }
-  }).pipe(Effect.forkScoped);
+  if (lowPowerMode.supported !== false) {
+    yield* Effect.gen(function* () {
+      while (true) {
+        const value = yield* lowPowerMode.read;
+        const currentPower = yield* Ref.get(powerState);
+        if (value !== currentPower.lowPowerMode) offer({ type: "lowPowerMode", value });
+        const interval = sampleInterval(currentPower, false, yield* Ref.get(hostPowerIntervals));
+        yield* Effect.raceFirst(
+          Queue.take(lowPowerTriggers),
+          Effect.sleep(Duration.max(interval, CONSTRAINED_SAMPLE_INTERVAL)),
+        );
+      }
+    }).pipe(Effect.forkScoped);
+  }
+
+  const IDLE_METRICS_INTERVAL_MS = 120_000;
+  let lastIdleMetricsAtMs = 0;
 
   const sampleOnce =
     /* Periodic telemetry sampling should not generate its own tracing traffic. */
@@ -238,18 +243,25 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
         const sampledAt = yield* DateTime.now;
         const sampledAtUnixMs = DateTime.toEpochMillis(sampledAt);
         const demand = (yield* Ref.get(diagnosticsDemandSources)).size > 0;
+        const shouldSampleMetrics =
+          demand || sampledAtUnixMs - lastIdleMetricsAtMs >= IDLE_METRICS_INTERVAL_MS;
         const [currentPower, idleSeconds, systemIdleState, onBattery, metrics] = yield* Effect.all(
           [
             Ref.get(powerState),
             powerMonitor.getSystemIdleTime,
             powerMonitor.getSystemIdleState(IDLE_THRESHOLD_SECONDS),
             powerMonitor.isOnBatteryPower,
-            electronApp.getAppMetrics,
+            shouldSampleMetrics
+              ? electronApp.getAppMetrics
+              : Effect.succeed<readonly Electron.ProcessMetric[]>([]),
           ],
           { concurrency: "unbounded" },
         );
         // One Electron sampler preserves the shared CPU measurement interval.
-        yield* rendererHistory.recordMetrics(metrics);
+        if (shouldSampleMetrics) {
+          lastIdleMetricsAtMs = sampledAtUnixMs;
+          yield* rendererHistory.recordMetrics(metrics);
+        }
         const polledLocked =
           systemIdleState === "unknown"
             ? currentPower.locked

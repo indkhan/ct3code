@@ -198,7 +198,7 @@ const decodeVcsActionTargetKey = Schema.decodeUnknownSync(
 
 const vcsActionStateAtom = Atom.family((key: string) => {
   return Atom.make(EMPTY_VCS_ACTION_STATE).pipe(
-    Atom.keepAlive,
+    Atom.setIdleTTL(5 * 60_000),
     Atom.withLabel(`vcs-action:${key}`),
   );
 });

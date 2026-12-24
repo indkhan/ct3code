@@ -12,6 +12,10 @@ export const stopInCloud = Effect.fn("stopInCloud")(function* (
   threadId: ThreadId,
   stop: Effect.Effect<void>,
 ) {
+  const previous = remoteStops.get(threadId);
+  if (previous !== undefined) {
+    yield* Effect.forkDetach(Fiber.interrupt(previous));
+  }
   const stopping = yield* Effect.forkDetach(stop);
   remoteStops.set(threadId, stopping);
   stopping.addObserver(() => {

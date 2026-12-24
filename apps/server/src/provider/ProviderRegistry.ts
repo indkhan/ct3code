@@ -62,6 +62,14 @@ import {
   latestProviderVersionCacheKeys,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import type { ProviderSnapshotSource } from "./builtInProviderCatalog.ts";
+import {
+  ANTIGRAVITY_CLOUD_DRIVER_KIND,
+  CLAUDE_CLOUD_DRIVER_KIND,
+  CODEX_CLOUD_DRIVER_KIND,
+  filterAntigravityCloudModels,
+  filterClaudeCloudModels,
+  filterCodexCloudModels,
+} from "../orchestration-v2/Adapters/cloudShared.ts";
 
 export type ProviderMaintenanceActionKind = "update";
 
@@ -501,42 +509,80 @@ export const mergeProviderSnapshot = (
   };
 };
 
-/** Antigravity discovers models at runtime from ACP, so its cloud child mirrors the parent's live catalog. */
+/**
+ * Cloud child drivers mirror their local parent's live probe and models instead of running
+ * duplicate CLI probes or periodic health intervals.
+ */
 export const syncCloudChildModelsFromParent = (
   providers: ReadonlyArray<ServerProvider>,
 ): ReadonlyArray<ServerProvider> => {
-  const antigravityCloudDriver = ProviderDriverKind.make("antigravity-cloud");
   let changed = false;
   const next = providers.map((provider) => {
-    if (
-      provider.executionLocation !== "provider-cloud" ||
-      provider.driver !== antigravityCloudDriver ||
-      provider.parentDriver === undefined
-    ) {
+    if (provider.executionLocation !== "provider-cloud" || provider.parentDriver === undefined) {
       return provider;
     }
     const defaultParentId = defaultInstanceIdForDriver(provider.parentDriver);
     const parent =
       providers.find(
         (candidate) =>
-          candidate.instanceId === defaultParentId &&
-          candidate.driver === provider.parentDriver &&
-          candidate.models.length > 0,
+          candidate.instanceId === defaultParentId && candidate.driver === provider.parentDriver,
       ) ??
       providers.find(
-        (candidate) =>
-          candidate.driver === provider.parentDriver &&
-          candidate.enabled &&
-          candidate.models.length > 0,
+        (candidate) => candidate.driver === provider.parentDriver && candidate.enabled,
       );
     if (parent === undefined) return provider;
-    const mirrored = parent.models.map((model) => ({
-      ...model,
-      supportsTextGeneration: false,
-    }));
-    if (Equal.equals(provider.models, mirrored)) return provider;
+
+    if (provider.driver === ANTIGRAVITY_CLOUD_DRIVER_KIND) {
+      if (parent.models.length === 0) return provider;
+      const mirrored = filterAntigravityCloudModels(parent.models);
+      const nextVersion = parent.version ?? provider.version;
+      if (Equal.equals(provider.models, mirrored) && provider.version === nextVersion) {
+        return provider;
+      }
+      changed = true;
+      return { ...provider, models: mirrored, version: nextVersion };
+    }
+
+    if (
+      provider.driver !== CODEX_CLOUD_DRIVER_KIND &&
+      provider.driver !== CLAUDE_CLOUD_DRIVER_KIND
+    ) {
+      return provider;
+    }
+    if (!parent.enabled) return provider;
+
+    const mirroredModels =
+      parent.models.length === 0
+        ? provider.models
+        : provider.driver === CODEX_CLOUD_DRIVER_KIND
+          ? filterCodexCloudModels(parent.models)
+          : filterClaudeCloudModels(parent.models);
+    const nextMessage = parent.message;
+    const sameModels = Equal.equals(provider.models, mirroredModels);
+    const sameAuth = Equal.equals(provider.auth, parent.auth);
+    if (
+      sameModels &&
+      sameAuth &&
+      provider.installed === parent.installed &&
+      provider.version === parent.version &&
+      provider.status === parent.status &&
+      provider.message === nextMessage &&
+      provider.usageLimits === undefined
+    ) {
+      return provider;
+    }
     changed = true;
-    return { ...provider, models: mirrored };
+    const { usageLimits: _usageLimits, message: _previousMessage, ...rest } = provider;
+    return {
+      ...rest,
+      installed: parent.installed,
+      version: parent.version,
+      status: parent.status,
+      auth: parent.auth,
+      checkedAt: parent.checkedAt,
+      models: mirroredModels,
+      ...(nextMessage === undefined ? {} : { message: nextMessage }),
+    };
   });
   return changed ? next : providers;
 };

@@ -1,10 +1,8 @@
 import type {
-  OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderSession,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
 } from "@t3tools/contracts/orchestrationV2";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { CodexSettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -39,18 +37,22 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import {
+  CODEX_CLOUD_DRIVER_KIND,
+  CODEX_CLOUD_PARENT_DRIVER,
+  CodexCloudProviderCapabilitiesV2,
   type CloudBranchSummary,
-  type CloudRunGit,
   cloudBranchAdvanced,
   cloudReattachBaseline,
+  codexCloudWatches,
   formatCloudBranchSummary,
   gatherCloudBranchSummary,
   isCloudReattachTurn,
+  makeCloudRunGit,
   needsCloudCheckout,
   ownCloudTaskId,
-  noGitResult,
   parseLsRemoteRefs,
-} from "./ClaudeCloudAdapterV2.ts";
+  signalCodexCloudTurnComplete,
+} from "./cloudShared.ts";
 import { awaitStopInCloud, stopInCloud } from "./cloudRemoteStops.ts";
 import { cloudPushedFilesFields, makeCloudToolItemEmitter } from "./cloudTurnItems.ts";
 import { attachCodexCloudTerminal, type CodexCloudTerminal } from "./CodexCloudTerminal.ts";
@@ -59,107 +61,7 @@ import {
   confirmPendingEnvDelivery,
 } from "../../peer/handoff/CloudEnvRelay.ts";
 
-export const CODEX_CLOUD_DRIVER_KIND = ProviderDriverKind.make("codex-cloud");
-export const CODEX_CLOUD_PARENT_DRIVER = ProviderDriverKind.make("codex");
-
-const CodexCloudProviderCapabilitiesV2 = {
-  sessions: {
-    supportsMultipleProviderThreadsPerSession: false,
-    supportsModelSwitchInSession: false,
-    supportsProviderSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: false,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: false,
-    canRollbackThread: false,
-    canForkThread: false,
-    canForkFromTurn: false,
-    canForkWhileSourceRunning: false,
-    canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: false,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsNativeResume: true,
-    supportsActiveSteering: false,
-    activeSteeringDuringCompaction: false,
-    supportsSteeringByInterruptRestart: false,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "weak",
-  },
-  streaming: {
-    streamsAssistantText: false,
-    streamsReasoning: false,
-    streamsToolOutput: false,
-    streamsPlanText: false,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: false,
-    emitsToolStarted: false,
-    emitsToolCompleted: false,
-    emitsToolOutput: false,
-    supportsMcpTools: false,
-    supportsDynamicToolCallbacks: false,
-  },
-  approvals: {
-    supportsCommandApproval: false,
-    supportsFileReadApproval: false,
-    supportsFileChangeApproval: false,
-    supportsApplyPatchApproval: false,
-    approvalsHaveNativeRequestIds: false,
-    approvalCallbacksAreLiveOnly: false,
-    approvalsCanOriginateFromSubagents: false,
-  },
-  planning: {
-    emitsPlanUpdated: false,
-    emitsTodoList: false,
-    emitsProposedPlan: false,
-    supportsStructuredQuestions: false,
-    planDeltasHaveItemIds: false,
-  },
-  subagents: {
-    supportsSubagents: false,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: false,
-    canWaitForSubagents: false,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  context: {
-    acceptsSystemContext: false,
-    acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: false,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: 12_000,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: false,
-    supportsNestedCheckpointScopes: false,
-    providerCanRollbackConversation: false,
-    providerRollbackReturnsSnapshot: false,
-    providerCanReadConversationSnapshot: false,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "weak",
-    nativeItemIds: "strong",
-    nativeRequestIds: "none",
-  },
-  runtimePolicy: {
-    enforcement: "client-boundary",
-  },
-  executionLocation: "provider-cloud",
-  parentDriver: CODEX_CLOUD_PARENT_DRIVER,
-} satisfies OrchestrationV2ProviderCapabilities;
+export { CODEX_CLOUD_DRIVER_KIND, CODEX_CLOUD_PARENT_DRIVER, signalCodexCloudTurnComplete };
 
 const CodexCloudExecLine = Schema.Struct({
   type: Schema.String,
@@ -284,18 +186,7 @@ export function codexCloudOpeningPreamble(branch: string, envStep?: string | nul
 /** How often a re-attached Codex cloud turn asks origin whether its branch moved. */
 const CODEX_CLOUD_POLL_MS = 15_000;
 
-const activeCloudWatches = new Map<string, Deferred.Deferred<"completed" | "interrupted">>();
-
-/**
- * Completes a re-attached Codex cloud turn in this process, as the branch watcher would. Only a
- * turn watching after a restart listens; a live `codex exec` turn ends when its stream does.
- */
-export function signalCodexCloudTurnComplete(threadId: string): boolean {
-  const watch = activeCloudWatches.get(threadId);
-  if (watch === undefined) return false;
-  Deferred.doneUnsafe(watch, Exit.succeed("completed"));
-  return true;
-}
+const activeCloudWatches = codexCloudWatches.active;
 
 export interface CodexCloudAdapterV2Options {
   /** Branch-watch poll cadence after a restart; the production default is 15 seconds. */
@@ -430,40 +321,10 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         });
       });
 
-      const runGit = Effect.fnUntraced(function* (gitCwd: string, args: ReadonlyArray<string>) {
-        const spawnCommand = yield* resolveSpawnCommand("git", args, {
-          env: processEnvironment,
-          extendEnv: true,
-        });
-        const child = yield* spawner.spawn(
-          ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-            cwd: gitCwd,
-            env: processEnvironment,
-            extendEnv: true,
-            stdin: "ignore",
-            stdout: "pipe",
-            stderr: "pipe",
-            shell: spawnCommand.shell,
-          }),
-        );
-        const stdout = yield* child.stdout.pipe(
-          Stream.decodeText(),
-          Stream.runFold(
-            () => "",
-            (acc, chunk) => acc + chunk,
-          ),
-        );
-        const exitCode = yield* child.exitCode.pipe(Effect.orElseSucceed(() => -1));
-        return { exitCode: Number(exitCode), stdout };
-      });
-
-      const runGitSafe: CloudRunGit = (gitCwd, args) =>
-        runGit(gitCwd, args).pipe(Effect.orElseSucceed(noGitResult));
+      const runGitSafe = makeCloudRunGit(spawner, processEnvironment);
 
       const lsRemoteRefs = Effect.fnUntraced(function* (gitCwd: string, branch: string) {
-        const result = yield* runGit(gitCwd, ["ls-remote", "origin", `refs/heads/${branch}`]).pipe(
-          Effect.orElseSucceed(() => ({ exitCode: -1, stdout: "" })),
-        );
+        const result = yield* runGitSafe(gitCwd, ["ls-remote", "origin", `refs/heads/${branch}`]);
         return result.exitCode === 0 ? parseLsRemoteRefs(result.stdout) : new Map<string, string>();
       });
 
@@ -842,8 +703,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         });
 
         let sawReply = false;
-        const handleLine = Effect.fnUntraced(function* (line: string) {
-          const event = parseCodexCloudExecLine(line);
+        const handleEvent = Effect.fnUntraced(function* (event: CodexCloudExecEvent) {
           switch (event.type) {
             case "thread.started": {
               const known = providerThreads.get(turnInput.providerThread.id);
@@ -1045,7 +905,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                   turn.remoteFinished = true;
                 }
                 if (event.type === "error") failureMessage = event.message;
-                yield* handleLine(line);
+                yield* handleEvent(event);
               }),
             ),
             Effect.ignoreCause({ log: true }),

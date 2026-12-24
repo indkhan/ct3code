@@ -17,6 +17,7 @@ import { rawAsset } from "../rawAsset.ts";
 // stalls. Workers own the children, so only the worker waits.
 const MAX_WORKERS = 4;
 const MAX_IDLE_WORKERS = 1;
+const IDLE_WORKER_TTL_MS = 15_000;
 
 type ToWorker =
   | {
@@ -223,6 +224,7 @@ class SpawnWorker {
   /** Launches sent but not yet answered; the worker is inside CreateProcess for one of them. */
   launching = 0;
   closed = false;
+  #idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(pool: SpawnWorkerPool) {
     this.pool = pool;
@@ -261,6 +263,7 @@ class SpawnWorker {
         child.once("exit", () => signal.removeEventListener("abort", abort));
       }
     }
+    this.clearIdleTimer();
     this.children.set(id, child);
     this.launching++;
     this.syncRef();
@@ -356,9 +359,29 @@ class SpawnWorker {
     this.children.clear();
   }
 
+  clearIdleTimer(): void {
+    if (this.#idleTimer !== undefined) {
+      clearTimeout(this.#idleTimer);
+      this.#idleTimer = undefined;
+    }
+  }
+
+  scheduleIdleRetire(delayMs: number): void {
+    if (this.closed || this.#idleTimer !== undefined) return;
+    // oxlint-disable-next-line effecttsgo/global-timers -- Unref'd worker pool cleanup outside Effect fibers.
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = undefined;
+      if (!this.closed && this.children.size === 0 && this.launching === 0) {
+        this.close();
+      }
+    }, delayMs);
+    this.#idleTimer.unref();
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.clearIdleTimer();
     this.pool.workers.delete(this);
     void this.worker.terminate().then(() => {
       // The thread may have died holding the lock, or between its unlock and notify, or after
@@ -437,7 +460,17 @@ class SpawnWorkerPool {
     const idle = [...this.workers].filter(
       (candidate) => candidate.children.size === 0 && candidate.launching === 0,
     );
-    if (idle.length > MAX_IDLE_WORKERS) worker.close();
+    // If another worker (e.g. hosting a long-lived child) is already available for instant spawns,
+    // no extra idle worker isolate needs to stay pinned in memory.
+    const hasWarmBusyWorker = [...this.workers].some(
+      (candidate) =>
+        candidate !== worker && candidate.children.size > 0 && candidate.launching === 0,
+    );
+    if (idle.length > MAX_IDLE_WORKERS || hasWarmBusyWorker) {
+      worker.close();
+      return;
+    }
+    worker.scheduleIdleRetire(IDLE_WORKER_TTL_MS);
   }
 
   close(): void {
@@ -445,6 +478,7 @@ class SpawnWorkerPool {
   }
 }
 
+let activeServerPool: SpawnWorkerPool | undefined;
 let sharedPool: SpawnWorkerPool | undefined;
 
 /** A piped `child_process.spawn` for Windows launches outside Effect's spawner. */
@@ -453,7 +487,13 @@ export const spawnPiped = (
   args: ReadonlyArray<string>,
   options: Omit<NodeChildProcess.SpawnOptions, "stdio">,
 ) => {
-  const child = (sharedPool ??= new SpawnWorkerPool("win32")).spawn(command, args, {
+  // Reuse the server's active SpawnWorkerPool when running inside a server so Windows does not
+  // maintain two independent pools of V8 worker isolates.
+  const pool =
+    activeServerPool?.platform === "win32"
+      ? activeServerPool
+      : (sharedPool ??= new SpawnWorkerPool("win32"));
+  const child = pool.spawn(command, args, {
     ...options,
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -470,8 +510,16 @@ export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const platform = yield* HostProcess.Platform;
     const pool = yield* Effect.acquireRelease(
-      Effect.sync(() => new SpawnWorkerPool(platform)),
-      (pool) => Effect.sync(() => pool.close()),
+      Effect.sync(() => {
+        const next = new SpawnWorkerPool(platform);
+        if (platform === "win32") activeServerPool = next;
+        return next;
+      }),
+      (pool) =>
+        Effect.sync(() => {
+          if (activeServerPool === pool) activeServerPool = undefined;
+          pool.close();
+        }),
     );
     return NodeChildProcessSpawner.layerWithSpawn(pool.spawn);
   }),

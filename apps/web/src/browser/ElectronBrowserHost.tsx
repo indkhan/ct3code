@@ -25,10 +25,32 @@ import { useEnvironmentScope } from "~/state/session";
 import { readPreviewAnnotationTheme } from "./annotationTheme";
 import { useBrowserDefaults } from "./browserDefaults";
 import { useBrowserPointerStore } from "./browserPointerStore";
+import { useActiveBrowserRecordingTabIds } from "./browserRecording";
+import { useBrowserSurfaceStore } from "./browserSurfaceStore";
 import { HostedBrowserWebview } from "./HostedBrowserWebview";
 import { openUrlInPreview } from "./openFileInPreview";
 import { rendersServerTabNatively } from "./previewRuntime";
 import { previewRuntimeTabId } from "./previewRuntimeTabId";
+
+// Keep recently used hidden preview tabs warm while capping background Chromium renderer processes.
+const MAX_HIDDEN_HOSTED_WEBVIEWS = 3;
+
+function readBrowserSurfaceByTabId() {
+  return useBrowserSurfaceStore.getState().byTabId;
+}
+
+function selectVisibleTabIdsKey(state: {
+  readonly byTabId: Readonly<Record<string, { readonly visible: boolean }>>;
+}): string {
+  const visible: string[] = [];
+  for (const [tabId, presentation] of Object.entries(state.byTabId)) {
+    if (presentation.visible) visible.push(tabId);
+  }
+  if (visible.length === 0) return "";
+  if (visible.length === 1) return visible[0]!;
+  visible.sort();
+  return visible.join("\0");
+}
 
 /** Every session this window renders as a hosted webview, in a fixed (non-display) order. */
 function hostedBrowserSessions(
@@ -63,7 +85,9 @@ function hostedBrowserSessions(
 
 function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
   let lastSerializedTheme = "";
+  let frameId: number | null = null;
   const syncTheme = () => {
+    frameId = null;
     const theme = readPreviewAnnotationTheme();
     const serializedTheme = JSON.stringify(theme);
     if (serializedTheme === lastSerializedTheme) return;
@@ -72,21 +96,36 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
       lastSerializedTheme = "";
     });
   };
+  const scheduleSync = () => {
+    if (frameId !== null) return;
+    frameId = window.requestAnimationFrame(syncTheme);
+  };
   // App services start before the first paint, when the theme styles may not be applied yet.
-  const frameId = window.requestAnimationFrame(syncTheme);
-  const observer = new MutationObserver(syncTheme);
+  scheduleSync();
+  const observer = new MutationObserver(scheduleSync);
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "style"],
   });
-  const headObserver = new MutationObserver(syncTheme);
+  const headObserver = new MutationObserver((records) => {
+    // Thread title updates mutate <title> frequently and never affect CSS theme variables.
+    if (
+      records.every(
+        (record) =>
+          record.target.nodeName === "TITLE" || record.target.parentNode?.nodeName === "TITLE",
+      )
+    ) {
+      return;
+    }
+    scheduleSync();
+  });
   headObserver.observe(document.head, {
     childList: true,
     subtree: true,
     characterData: true,
   });
   return () => {
-    window.cancelAnimationFrame(frameId);
+    if (frameId !== null) window.cancelAnimationFrame(frameId);
     observer.disconnect();
     headObserver.disconnect();
   };
@@ -131,10 +170,53 @@ export function startElectronBrowserHost(): () => void {
 export function ElectronBrowserHost() {
   const previewByThreadKey = useActivePreviewSessions();
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  // Subscribe only to visibility membership so 60fps rect/scroll/zoom updates in `byTabId` never re-render the host.
+  const visibleTabIdsKey = useBrowserSurfaceStore(selectVisibleTabIdsKey);
+  const activityByTabId = useBrowserSurfaceStore((state) => state.activityByTabId);
+  const recordingTabIds = useActiveBrowserRecordingTabIds();
   useDesktopHostedPreviewSessions(primaryEnvironmentId);
-  const sessions = hostedBrowserSessions(previewByThreadKey, primaryEnvironmentId);
+  const allSessions = hostedBrowserSessions(previewByThreadKey, primaryEnvironmentId);
 
   if (!isElectron) return null;
+
+  const visibleTabIds = visibleTabIdsKey === "" ? null : new Set(visibleTabIdsKey.split("\0"));
+  const surfaceByTabId = readBrowserSurfaceByTabId();
+  const pinned: typeof allSessions = [];
+  const hidden: Array<{
+    readonly session: (typeof allSessions)[number];
+    readonly recency: number;
+  }> = [];
+  for (const session of allSessions) {
+    const isPinned =
+      session.pictureInPicture ||
+      session.snapshot.runtime === "server" ||
+      visibleTabIds?.has(session.runtimeTabId) === true ||
+      (activityByTabId[session.runtimeTabId] ?? 0) > 0 ||
+      recordingTabIds.has(session.runtimeTabId);
+    if (isPinned) {
+      pinned.push(session);
+    } else {
+      hidden.push({
+        session,
+        recency:
+          surfaceByTabId[session.runtimeTabId]?.updatedAt ??
+          Date.parse(session.snapshot.updatedAt) ??
+          0,
+      });
+    }
+  }
+  const keptHidden =
+    hidden.length <= MAX_HIDDEN_HOSTED_WEBVIEWS
+      ? hidden.map((entry) => entry.session)
+      : hidden
+          .toSorted((left, right) => right.recency - left.recency)
+          .slice(0, MAX_HIDDEN_HOSTED_WEBVIEWS)
+          .map((entry) => entry.session);
+  // Keep fixed runtimeTabId ordering so Electron never moves and destroys an active webview guest.
+  const sessions = [...pinned, ...keptHidden].toSorted((left, right) =>
+    left.runtimeTabId < right.runtimeTabId ? -1 : left.runtimeTabId > right.runtimeTabId ? 1 : 0,
+  );
+
   return (
     <div className="contents" data-electron-browser-host>
       {sessions.map(({ threadRef, snapshot, runtimeTabId, pictureInPicture, zoomFactor }) => {

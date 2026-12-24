@@ -28,17 +28,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Scope from "effect/Scope";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as GitWorkflow from "../../git/GitWorkflowService.ts";
 import {
   cloudBranchAdvanced,
   parseLsRemoteRefs,
+  signalAntigravityCloudTurnComplete,
   signalClaudeCloudTurnComplete,
-} from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
-import { signalAntigravityCloudTurnComplete } from "../../orchestration-v2/Adapters/AntigravityCloudAdapterV2.ts";
-import { signalCodexCloudTurnComplete } from "../../orchestration-v2/Adapters/CodexCloudAdapterV2.ts";
+  signalCodexCloudTurnComplete,
+} from "../../orchestration-v2/Adapters/cloudShared.ts";
 import { OpensCloudMove } from "../../orchestration-v2/CloudTurnPreparation.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
@@ -208,7 +208,6 @@ const failed = (message: string, cause?: unknown) =>
   });
 
 const make = Effect.gen(function* () {
-  const cloudScope = yield* Scope.Scope;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
@@ -366,16 +365,29 @@ const make = Effect.gen(function* () {
 
   const knownCloudBranches = new Map<ThreadId, { readonly branch: string; readonly cwd: string }>();
 
-  const cleanupCloudBranch: CloudHandoff["Service"]["cleanupCloudBranch"] = Effect.fn(
-    "CloudHandoff.cleanupCloudBranch",
-  )(function* (threadId) {
+  const cleanupCloudBranchWithShell = Effect.fn("CloudHandoff.cleanupCloudBranch")(function* (
+    threadId: ThreadId,
+    preloadedShell?: Pick<
+      OrchestrationV2AppThread,
+      "projectId" | "providerCloud" | "linkedPullRequest" | "branchPullRequest"
+    > | null,
+  ) {
     const known = knownCloudBranches.get(threadId);
-    const shell = yield* threads
-      .getThreadShell(threadId)
-      .pipe(Effect.catchCause(() => Effect.succeed(null)));
+    const shell =
+      preloadedShell !== undefined
+        ? preloadedShell
+        : yield* threads
+            .getThreadShell(threadId)
+            .pipe(Effect.catchCause(() => Effect.succeed(null)));
     const branch = shell?.providerCloud?.branch ?? known?.branch ?? null;
-    if (branch === null) return;
-    if (shell?.linkedPullRequest != null || shell?.branchPullRequest != null) return;
+    if (branch === null) {
+      knownCloudBranches.delete(threadId);
+      return;
+    }
+    if (shell?.linkedPullRequest != null || shell?.branchPullRequest != null) {
+      knownCloudBranches.delete(threadId);
+      return;
+    }
     const project =
       shell === null
         ? null
@@ -384,10 +396,13 @@ const make = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           );
     const cwd = project?.workspaceRoot ?? known?.cwd;
-    if (cwd === undefined) return;
     knownCloudBranches.delete(threadId);
+    if (cwd === undefined) return;
     yield* deleteRemoteBranch(cwd, branch, shell?.providerCloud?.snapshotSha);
   });
+
+  const cleanupCloudBranch: CloudHandoff["Service"]["cleanupCloudBranch"] = (threadId) =>
+    cleanupCloudBranchWithShell(threadId);
 
   const checkOrigin = Effect.fn("CloudHandoff.checkOrigin")(function* (cwd: string) {
     const remote = yield* git(cwd, ["remote", "get-url", "origin"], { allowNonZeroExit: true });
@@ -533,21 +548,16 @@ const make = Effect.gen(function* () {
   const moveToCloud: CloudHandoff["Service"]["moveToCloud"] = Effect.fn("CloudHandoff.moveToCloud")(
     function* (input) {
       const threadId = input.threadId;
-      const records = yield* threads
-        .getThreadRecords(threadId, ["runs", "messages"], {
-          messageRoles: ["user", "assistant"],
-          recentMessageLimit: 2_000,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new ThreadHandoffError({
-                reason: "not_found",
-                message: "The thread was not found.",
-                cause,
-              }),
-          ),
-        );
+      const records = yield* threads.getThreadRecords(threadId, ["runs"]).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ThreadHandoffError({
+              reason: "not_found",
+              message: "The thread was not found.",
+              cause,
+            }),
+        ),
+      );
       const thread = records.thread;
       if (thread.archivedAt !== null || thread.deletedAt !== null) {
         return yield* refused("Unarchive the thread to move it to the cloud.");
@@ -971,40 +981,63 @@ const make = Effect.gen(function* () {
   });
 
   const observeThread = Effect.fn("CloudHandoff.observeThread")(
-    function* (threadId: ThreadId) {
-      const shell = yield* threads
-        .getThreadShell(threadId)
-        .pipe(Effect.catchCause(() => Effect.succeed(null)));
+    function* (threadId: ThreadId, eventPayload?: unknown) {
+      const payloadThread =
+        eventPayload !== null &&
+        typeof eventPayload === "object" &&
+        "providerCloud" in eventPayload &&
+        "projectId" in eventPayload
+          ? (eventPayload as OrchestrationV2AppThread)
+          : undefined;
+      const known = knownCloudBranches.get(threadId);
+      // Fast-path: ignore non-cloud threads without touching SQLite.
+      if (payloadThread !== undefined && payloadThread.providerCloud?.branch == null && !known) {
+        return;
+      }
+      const shell =
+        payloadThread !== undefined
+          ? payloadThread
+          : yield* threads
+              .getThreadShell(threadId)
+              .pipe(Effect.catchCause(() => Effect.succeed(null)));
       if (shell?.providerCloud?.branch != null) {
-        const project = yield* projects.getById(shell.projectId).pipe(
-          Effect.map(Option.getOrUndefined),
-          Effect.orElseSucceed(() => undefined),
-        );
-        if (project !== undefined) {
-          knownCloudBranches.set(threadId, {
-            branch: shell.providerCloud.branch,
-            cwd: project.workspaceRoot,
-          });
+        if (known?.branch !== shell.providerCloud.branch) {
+          const project = yield* projects.getById(shell.projectId).pipe(
+            Effect.map(Option.getOrUndefined),
+            Effect.orElseSucceed(() => undefined),
+          );
+          if (project !== undefined) {
+            knownCloudBranches.set(threadId, {
+              branch: shell.providerCloud.branch,
+              cwd: project.workspaceRoot,
+            });
+          }
         }
       }
       const settled = shell === null || shell.archivedAt !== null || shell.deletedAt !== null;
-      if (settled) {
-        yield* cleanupCloudBranch(threadId).pipe(Effect.ignoreCause({ log: true }));
+      if (settled && (shell?.providerCloud?.branch != null || knownCloudBranches.has(threadId))) {
+        yield* cleanupCloudBranchWithShell(threadId, shell).pipe(Effect.ignoreCause({ log: true }));
       }
     },
     Effect.ignoreCause({ log: true }),
   );
 
+  const CLOUD_OBSERVED_THREAD_EVENTS = new Set([
+    "thread.created",
+    "thread.metadata-updated",
+    "thread.archived",
+    "thread.deleted",
+    "thread.settled",
+  ]);
+
   const start_: CloudHandoff["Service"]["start_"] = () =>
     forkParked(
       threads.streamDomainEvents.pipe(
-        Stream.filter(
-          (event) =>
-            event.type.startsWith("thread.") ||
-            event.type.includes("archiv") ||
-            event.type.includes("delet"),
-        ),
-        Stream.runForEach((event) => observeThread(event.threadId).pipe(Effect.forkIn(cloudScope))),
+        Stream.filter((event) => CLOUD_OBSERVED_THREAD_EVENTS.has(event.type)),
+        Stream.mapEffect((event) => observeThread(event.threadId, event.payload), {
+          concurrency: 2,
+        }),
+        Stream.runDrain,
         Effect.ignoreCause({ log: true }),
       ),
     );

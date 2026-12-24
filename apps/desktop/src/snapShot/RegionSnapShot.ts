@@ -33,7 +33,7 @@ export type RegionSnapShotChild = {
 function forkRegionSnapShotChild(workerPath: string): RegionSnapShotChild {
   const child = NodeChildProcess.fork(workerPath, [], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-    execArgv: [],
+    execArgv: ["--max-semi-space-size=2"],
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
   return {
@@ -131,22 +131,45 @@ export type RegionSnapShotPool = {
   readonly close: () => void;
 };
 
+const STANDBY_IDLE_TTL_MS = 120_000;
+
 export function makeRegionSnapShotPool(
   workerPath: string,
   start: (workerPath: string) => RegionSnapShotProcess = startRegionSnapShotProcess,
 ): RegionSnapShotPool {
   let standby: RegionSnapShotProcess | undefined;
+  let standbyTimer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: RegionSnapShotProcess | undefined;
   let closed = false;
   let keepWarm = true;
+  const clearStandbyTimer = () => {
+    if (standbyTimer !== undefined) {
+      clearTimeout(standbyTimer);
+      standbyTimer = undefined;
+    }
+  };
+  const scheduleStandbyCooldown = () => {
+    clearStandbyTimer();
+    standbyTimer = setTimeout(() => {
+      standbyTimer = undefined;
+      standby?.close();
+      standby = undefined;
+    }, STANDBY_IDLE_TTL_MS);
+    standbyTimer.unref();
+  };
   const warm = () => {
     if (closed) return;
     keepWarm = true;
-    if (standby?.alive) return;
+    if (standby?.alive) {
+      scheduleStandbyCooldown();
+      return;
+    }
     standby = start(workerPath);
+    scheduleStandbyCooldown();
   };
   const cool = () => {
     keepWarm = false;
+    clearStandbyTimer();
     standby?.close();
     standby = undefined;
   };
@@ -158,6 +181,7 @@ export function makeRegionSnapShotPool(
       if (inFlight?.alive) {
         throw new Error("Windows window capture is still in progress. Try again.");
       }
+      clearStandbyTimer();
       const current = standby?.alive ? standby : start(workerPath);
       standby = undefined;
       inFlight = current;
