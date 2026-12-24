@@ -1,16 +1,17 @@
+import { ANTIGRAVITY_DEFAULT_MODEL, type ProviderOptionSelection } from "@t3tools/contracts/model";
+import type {
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { AntigravitySettings } from "@t3tools/contracts/settings";
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  AntigravitySettings,
   DEFAULT_TERMINAL_ID,
-  ProviderDriverKind,
   TERMINAL_BRACKETED_PASTE_END,
   TERMINAL_BRACKETED_PASTE_START,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
-  type ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/terminal";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -43,7 +44,8 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as TerminalManager from "../../terminal/Manager.ts";
 import { cloudEnvDecryptStepForRef } from "../../peer/handoff/CloudEnvRelay.ts";

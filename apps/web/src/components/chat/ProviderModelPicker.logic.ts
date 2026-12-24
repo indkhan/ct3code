@@ -1,4 +1,5 @@
-import { canonicalProviderDriver, type ProviderDriverKind } from "@t3tools/contracts";
+import { canonicalProviderDriver } from "@t3tools/contracts/model";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import type { ModelEsque } from "./providerIconUtils";
 

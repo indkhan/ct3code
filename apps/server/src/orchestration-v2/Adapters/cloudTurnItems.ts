@@ -1,3 +1,4 @@
+import type { ProviderSessionId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ExecutionNode,
   OrchestrationV2FileChangeDetail,
@@ -5,11 +6,9 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-  ProviderDriverKind,
-  ProviderSessionId,
-  ProviderUserInputAnswers,
-  RuntimeRequestId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";

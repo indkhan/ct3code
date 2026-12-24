@@ -1,11 +1,11 @@
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderCloudState,
   OrchestrationV2Subagent,
-  ModelSelection,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { historicalMessage, renderHistory } from "@t3tools/provider-core/server/handoffBudget";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";

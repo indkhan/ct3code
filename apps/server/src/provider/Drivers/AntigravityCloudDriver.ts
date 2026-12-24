@@ -1,11 +1,8 @@
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  AntigravitySettings,
-  defaultInstanceIdForDriver,
-  TextGenerationError,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { defaultInstanceIdForDriver } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+import { AntigravitySettings } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
   ANTIGRAVITY_CLOUD_DRIVER_KIND,
@@ -143,7 +140,8 @@ export const AntigravityCloudDriver: ProviderDriver<
         Effect.provideService(FileSystem.FileSystem, fileSystem),
       );
       if (
-        parentCached?.driver === ANTIGRAVITY_CLOUD_PARENT_DRIVER &&
+        parentCached !== undefined &&
+        parentCached.driver === ANTIGRAVITY_CLOUD_PARENT_DRIVER &&
         parentCached.models.length > 0
       ) {
         return parentCached.models.map((model) => ({

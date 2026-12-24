@@ -1,4 +1,5 @@
-import { isProviderCloudDriver, type ProviderDriverKind } from "@t3tools/contracts";
+import { isProviderCloudDriver } from "@t3tools/contracts/model";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 import { CloudIcon } from "lucide-react";
 

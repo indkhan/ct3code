@@ -1,4 +1,5 @@
-import { type ProjectId, type ThreadHandoffError } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadHandoffError } from "@t3tools/contracts/peerLink";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

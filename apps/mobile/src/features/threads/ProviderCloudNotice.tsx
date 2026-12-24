@@ -6,7 +6,7 @@ import {
   providerCloudShowsMarkDone,
 } from "@t3tools/client-runtime/state/provider-cloud";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { claudeCloudSessionUrl } from "@t3tools/contracts";
+import { claudeCloudSessionUrl } from "@t3tools/contracts/model";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 

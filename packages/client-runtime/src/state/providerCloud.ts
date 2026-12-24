@@ -1,12 +1,11 @@
-import {
-  type EnvironmentId,
-  type OrchestrationV2ProviderCloudState,
-  ProviderDriverKind,
-  type ScopedThreadRef,
-  type ServerProvider,
-  type ThreadHandoffError,
-} from "@t3tools/contracts";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ProviderCloudState } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadHandoffError } from "@t3tools/contracts/peerLink";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, msg } from "gt-i18n";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";

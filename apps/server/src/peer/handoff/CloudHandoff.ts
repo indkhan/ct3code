@@ -1,20 +1,24 @@
 import {
   CommandId,
-  DEFAULT_MODEL_BY_PROVIDER,
   GitRefName,
-  isOrchestrationV2WorkActive,
   MessageId,
-  ProviderDriverKind,
-  ThreadHandoffError,
   TrimmedNonEmptyString,
-  type ModelSelection,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  isOrchestrationV2WorkActive,
   type OrchestrationV2AppThread,
   type OrchestrationV2ProviderCloudState,
   type OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
+import {
+  ProviderDriverKind,
   type ProviderDriverKind as ProviderDriverKindType,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

@@ -5,13 +5,10 @@ import {
   cloudTurnNotice,
   providerCloudShowsMarkDone,
 } from "@t3tools/client-runtime/state/provider-cloud";
-import {
-  claudeCloudSessionUrl,
-  type EnvironmentId,
-  type OrchestrationV2ProviderCloudState,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { claudeCloudSessionUrl } from "@t3tools/contracts/model";
+import type { OrchestrationV2ProviderCloudState } from "@t3tools/contracts/orchestrationV2";
 import { useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, CloudIcon, TerminalIcon } from "lucide-react";
 

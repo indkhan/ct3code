@@ -1,24 +1,27 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  AntigravitySettings,
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderSessionId,
   RunAttemptId,
   RunId,
-  TERMINAL_BRACKETED_PASTE_START,
   ThreadId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/baseSchemas";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { AntigravitySettings } from "@t3tools/contracts/settings";
+import {
+  TERMINAL_BRACKETED_PASTE_START,
   type TerminalEvent,
   type TerminalSessionSnapshot,
   type TerminalSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/terminal";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { describe, expect, it } from "@effect/vitest";
@@ -32,7 +35,8 @@ import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import XtermHeadless from "@xterm/headless";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
   ANTIGRAVITY_CLOUD_DRIVER_KIND,

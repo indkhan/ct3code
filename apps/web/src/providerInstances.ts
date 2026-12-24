@@ -1,19 +1,22 @@
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   cloudDriverForLocalDriver,
   DEFAULT_MODEL_BY_PROVIDER,
-  defaultInstanceIdForDriver,
   PROVIDER_CLOUD_PARENT_DRIVERS,
-  resolveReportedProviderEnabled,
-  type ModelSelection,
-  type ProjectId,
-  type ProviderDriverKind,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  defaultInstanceIdForDriver,
   ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerSettings,
-  type ServerProviderState,
-} from "@t3tools/contracts";
+  type ProviderDriverKind,
+} from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProvider,
+  ServerProviderModel,
+  ServerProviderState,
+} from "@t3tools/contracts/server";
+import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import {
   isProviderSnapshotHealthy,
   isProviderSnapshotPickerReady,
@@ -248,7 +251,7 @@ export function providerInstanceEntriesFor(
   settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
   projectId: ProjectId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
-  return pipe(
+  return Function.pipe(
     deriveProviderInstanceEntries(providers),
     (entries) => applyProviderInstanceSettings(entries, settings, projectId),
     sortProviderInstanceEntries,

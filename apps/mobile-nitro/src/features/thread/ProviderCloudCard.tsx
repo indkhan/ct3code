@@ -6,7 +6,7 @@ import {
   providerCloudShowsMarkDone,
 } from "@t3tools/client-runtime/state/provider-cloud";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { claudeCloudSessionUrl } from "@t3tools/contracts";
+import { claudeCloudSessionUrl } from "@t3tools/contracts/model";
 import { msg } from "gt-i18n";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";

@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- OpenSSL `enc` salted AES-256-CBC encryption is a Node crypto primitive with no Effect equivalent; it stays at this adapter boundary.
-import { T3_PROJECT_FILE_NAME, type ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import * as NodeCrypto from "node:crypto";
 import * as NodeZlib from "node:zlib";

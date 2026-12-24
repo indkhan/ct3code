@@ -1,4 +1,7 @@
-import { TERMINAL_BRACKETED_PASTE_END, TERMINAL_BRACKETED_PASTE_START } from "@t3tools/contracts";
+import {
+  TERMINAL_BRACKETED_PASTE_END,
+  TERMINAL_BRACKETED_PASTE_START,
+} from "@t3tools/contracts/terminal";
 import type * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import XtermHeadless from "@xterm/headless";
 import * as Duration from "effect/Duration";

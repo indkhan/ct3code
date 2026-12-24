@@ -4,7 +4,7 @@ import { CloudIcon, FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-rea
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
 
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import {
   resolveCloudProviderLabel,

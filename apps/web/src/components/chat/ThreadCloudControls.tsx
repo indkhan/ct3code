@@ -5,7 +5,7 @@ import {
   cloudThreadCanComeBack,
   runningSubagentsCopy,
 } from "@t3tools/client-runtime/state/provider-cloud";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { CloudDownloadIcon, CloudUploadIcon } from "lucide-react";
 

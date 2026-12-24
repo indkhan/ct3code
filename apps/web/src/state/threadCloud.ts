@@ -6,9 +6,9 @@ import {
   type RunningSubagentsChoice,
   type ThreadCloudAction,
 } from "@t3tools/client-runtime/state/provider-cloud";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { getMessages, msg } from "gt-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
