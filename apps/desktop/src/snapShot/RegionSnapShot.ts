@@ -33,7 +33,7 @@ export type RegionSnapShotChild = {
 function forkRegionSnapShotChild(workerPath: string): RegionSnapShotChild {
   const child = NodeChildProcess.fork(workerPath, [], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-    execArgv: [],
+    execArgv: ["--max-semi-space-size=2"],
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
   return {

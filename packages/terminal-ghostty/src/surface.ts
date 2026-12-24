@@ -791,6 +791,27 @@ export class GhosttyTerminalSurface {
   private readonly reducedMotionMedia = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   private inputLeft = -1;
   private inputTop = -1;
+  private lastAccessibleOutput = "";
+  private accessibleOutputTimer: number | null = null;
+  private flushAccessibleOutput(): void {
+    if (this.accessibleOutputTimer !== null) {
+      window.clearTimeout(this.accessibleOutputTimer);
+      this.accessibleOutputTimer = null;
+    }
+    if (this.disposed || !this.snapshot) return;
+    const output = this.snapshot.rowData.map(accessibleRowText).join("").trimEnd();
+    if (this.lastAccessibleOutput !== output) {
+      this.lastAccessibleOutput = output;
+      this.accessibleOutput.textContent = output;
+    }
+  }
+  private scheduleAccessibleOutputSync(): void {
+    if (this.accessibleOutputTimer !== null) return;
+    this.accessibleOutputTimer = window.setTimeout(() => {
+      this.accessibleOutputTimer = null;
+      this.flushAccessibleOutput();
+    }, 250);
+  }
 
   private constructor(
     mount: HTMLElement,
@@ -965,6 +986,10 @@ export class GhosttyTerminalSurface {
       this.linkRowStability = [];
       this.cancelRender();
       this.setSelectionAutoscroll(0);
+      if (this.accessibleOutputTimer !== null) {
+        window.clearTimeout(this.accessibleOutputTimer);
+        this.accessibleOutputTimer = null;
+      }
       // Release the 2D/GPU backing bitmap while hidden; `setVisible(true)` calls `this.fit()` to restore it.
       if (this.canvas.width !== 0 || this.canvas.height !== 0) {
         this.canvas.width = 0;
@@ -1376,6 +1401,10 @@ export class GhosttyTerminalSurface {
     this.dprMedia = null;
     this.reducedMotionMedia?.removeEventListener("change", this.onReducedMotionChange);
     if (this.selectionScrollTimer !== null) window.clearInterval(this.selectionScrollTimer);
+    if (this.accessibleOutputTimer !== null) {
+      window.clearTimeout(this.accessibleOutputTimer);
+      this.accessibleOutputTimer = null;
+    }
     if (this.resizeNotifyTimer !== null) {
       window.clearTimeout(this.resizeNotifyTimer);
       this.resizeNotifyTimer = null;
@@ -2609,8 +2638,7 @@ export class GhosttyTerminalSurface {
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),
     });
-    const output = this.snapshot.rowData.map(accessibleRowText).join("").trimEnd();
-    if (this.accessibleOutput.textContent !== output) this.accessibleOutput.textContent = output;
+    this.scheduleAccessibleOutputSync();
     this.positionInput();
     this.syncInputMirror(this.snapshot);
     this.renderedCursorY =

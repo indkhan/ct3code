@@ -218,18 +218,20 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   ).pipe(Effect.forkScoped);
 
   // Separate from sampling: a stalled system bus must not hold back suspend or lock snapshots.
-  yield* Effect.gen(function* () {
-    while (true) {
-      const value = yield* lowPowerMode.read;
-      const currentPower = yield* Ref.get(powerState);
-      if (value !== currentPower.lowPowerMode) offer({ type: "lowPowerMode", value });
-      const interval = sampleInterval(currentPower, false, yield* Ref.get(hostPowerIntervals));
-      yield* Effect.raceFirst(
-        Queue.take(lowPowerTriggers),
-        Effect.sleep(Duration.max(interval, CONSTRAINED_SAMPLE_INTERVAL)),
-      );
-    }
-  }).pipe(Effect.forkScoped);
+  if (lowPowerMode.supported !== false) {
+    yield* Effect.gen(function* () {
+      while (true) {
+        const value = yield* lowPowerMode.read;
+        const currentPower = yield* Ref.get(powerState);
+        if (value !== currentPower.lowPowerMode) offer({ type: "lowPowerMode", value });
+        const interval = sampleInterval(currentPower, false, yield* Ref.get(hostPowerIntervals));
+        yield* Effect.raceFirst(
+          Queue.take(lowPowerTriggers),
+          Effect.sleep(Duration.max(interval, CONSTRAINED_SAMPLE_INTERVAL)),
+        );
+      }
+    }).pipe(Effect.forkScoped);
+  }
 
   const IDLE_METRICS_INTERVAL_MS = 120_000;
   let lastIdleMetricsAtMs = 0;

@@ -1633,9 +1633,19 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     // Every guest of a focused window reports focus; GuestInput handles guests without a focused frame.
     const holdsKeyboardFocus = (contents: Electron.WebContents) =>
       contents.isFocused() && contents.focusedFrame !== null;
+    const lastIgnoreMenuShortcuts = new WeakMap<Electron.WebContents, boolean>();
+    const setIgnoreMenuShortcutsIfChanged = (
+      contents: Electron.WebContents,
+      ignore: boolean,
+    ): void => {
+      if (lastIgnoreMenuShortcuts.get(contents) === ignore) return;
+      lastIgnoreMenuShortcuts.set(contents, ignore);
+      contents.setIgnoreMenuShortcuts(ignore);
+    };
     const syncMenuShortcuts = (contents: Electron.WebContents, input: Electron.Input): void => {
       if (input.type !== "keyDown") return;
-      contents.setIgnoreMenuShortcuts(
+      setIgnoreMenuShortcutsIfChanged(
+        contents,
         !(
           isPreviewEditingShortcut(input, hostPlatform) ||
           isPreviewSettingsShortcut(input, hostPlatform)
@@ -1644,7 +1654,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     };
     // Popups inherit Electron's unrestricted window handler; block nested popups to bound the chain.
     const windowCreated = (window: Electron.BrowserWindow): void => {
-      window.webContents.setIgnoreMenuShortcuts(true);
+      setIgnoreMenuShortcutsIfChanged(window.webContents, true);
       window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       window.webContents.on("before-input-event", (_event, input) => {
         syncMenuShortcuts(window.webContents, input);

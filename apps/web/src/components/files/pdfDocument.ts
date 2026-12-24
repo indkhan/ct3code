@@ -51,11 +51,35 @@ export class BinaryDataFactory {
 }
 
 // Without a shared worker, pdf.js starts a worker and recompiles its 1.3 MB script for every document.
+const PDF_WORKER_IDLE_TTL_MS = 45_000;
 let worker: PDFWorker | undefined;
+let activeTasks = 0;
+let idleShutdownTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearIdleShutdownTimer() {
+  if (idleShutdownTimer !== undefined) {
+    clearTimeout(idleShutdownTimer);
+    idleShutdownTimer = undefined;
+  }
+}
+
+function releasePdfWorkerTask() {
+  activeTasks = Math.max(0, activeTasks - 1);
+  if (activeTasks > 0 || worker === undefined || idleShutdownTimer !== undefined) return;
+  idleShutdownTimer = setTimeout(() => {
+    idleShutdownTimer = undefined;
+    if (activeTasks > 0 || worker === undefined) return;
+    const stale = worker;
+    worker = undefined;
+    void stale.destroy();
+  }, PDF_WORKER_IDLE_TTL_MS);
+}
 
 export function openPdf(bytes: ArrayBuffer) {
+  clearIdleShutdownTimer();
   worker ??= new PDFWorker();
-  return getDocument({
+  activeTasks += 1;
+  const task = getDocument({
     worker,
     data: new Uint8Array(bytes),
     useSystemFonts: true,
@@ -66,4 +90,17 @@ export function openPdf(bytes: ArrayBuffer) {
     canvasMaxAreaInBytes: 32 * 1024 * 1024,
     useWasm: true,
   });
+  let released = false;
+  const releaseOnce = () => {
+    if (released) return;
+    released = true;
+    releasePdfWorkerTask();
+  };
+  const originalDestroy = task.destroy.bind(task);
+  task.destroy = () => {
+    releaseOnce();
+    return originalDestroy();
+  };
+  void task.promise.catch(releaseOnce);
+  return task;
 }

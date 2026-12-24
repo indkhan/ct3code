@@ -2,7 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { isElectron } from "./env";
 import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
 import { useMessages } from "gt-react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { startBackgroundThreadAnnouncements } from "./components/BackgroundThreadAnnouncer";
 import { startHostFreezeToasts } from "./components/HostFreezeToastCoordinator";
@@ -14,11 +14,16 @@ import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommand
 import { useStableCallback } from "./hooks/useStableCallback";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
-import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
+
+const LazyElectronBrowserHost = lazy(() =>
+  import("./browser/ElectronBrowserHost").then((module) => ({
+    default: module.ElectronBrowserHost,
+  })),
+);
 
 function AppNotifications({ router }: { readonly router: AppRouter }) {
   const m = useStableCallback(useMessages());
@@ -48,7 +53,11 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
       <AppAtomRegistryProvider>
         <AppNotifications router={router} />
         <RouterProvider router={router} />
-        <ElectronBrowserHost />
+        {isElectron ? (
+          <Suspense fallback={null}>
+            <LazyElectronBrowserHost />
+          </Suspense>
+        ) : null}
         <QuitHoldOverlay />
       </AppAtomRegistryProvider>
     </I18nProvider>

@@ -776,7 +776,7 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
   const command =
     runtime.kind === "executable"
       ? [runtime.entryPath]
-      : [runtime.nodePath, runtime.linuxEntryPath];
+      : [runtime.nodePath, "--max-semi-space-size=8", runtime.linuxEntryPath];
 
   return {
     ...baseConfig,

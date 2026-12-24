@@ -6,10 +6,12 @@ import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { part, plural, T, useGT } from "gt-react";
 import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
 import {
+  lazy,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
+  Suspense,
   useReducer,
   useRef,
   useState,
@@ -26,8 +28,14 @@ import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
-import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
+import { useVirtualizedCombobox } from "../VirtualizedComboboxController";
 import { Button } from "../ui/button";
+
+const LazyVirtualizedComboboxList = lazy(() =>
+  import("../VirtualizedComboboxList").then((module) => ({
+    default: module.VirtualizedComboboxList,
+  })),
+);
 import {
   Combobox,
   ComboboxEmpty,
@@ -372,115 +380,119 @@ export function SidebarProjectScopeMenu({
         <ComboboxEmpty>
           <T>No matching projects.</T>
         </ComboboxEmpty>
-        <VirtualizedComboboxList
-          items={filteredKeys}
-          controller={combobox}
-          extraData={listExtraData}
-          initialSelectedIndex={initialSelectedIndex}
-          searchQuery={menuState.query}
-          aria-multiselectable
-          aria-label={gt`Projects`}
-          renderItem={(key, index) => {
-            const label = labelForKey(key);
-            if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
-              return (
-                <ComboboxItem
-                  key={key}
-                  index={index}
-                  aria-posinset={index + 1}
-                  aria-setsize={filteredKeys.length}
-                  hideIndicator
-                  value={key}
-                >
-                  <FolderPlusIcon className="size-4 shrink-0" />
-                  <span dir="auto" className="min-w-0 truncate text-sm">
-                    {label}
-                  </span>
-                  {/* Keeps "Add project" as tall as the project rows. */}
-                  <span className="ml-auto size-7 shrink-0 sm:size-6" />
-                </ComboboxItem>
-              );
-            }
-            const project = projectGroupByScopeKey.get(key) ?? null;
-            const isSelected = project
-              ? projectScopeKeySet.has(key)
-              : projectScopeKeys.length === 0;
-            return (
-              <ComboboxItem
-                key={key}
-                index={index}
-                aria-posinset={index + 1}
-                aria-setsize={filteredKeys.length}
-                hideIndicator
-                value={key}
-                aria-selected={isSelected}
-                // The icon badge marks selection; Base UI's single value would shade one row.
-                data-selected={undefined}
-                onContextMenu={(event) => {
-                  if (project) handleProjectSettings(event, project);
-                }}
-              >
-                <ProjectScopeRowIcon isSelected={isSelected}>
-                  {project ? (
-                    <ProjectFavicon
-                      project={project}
-                      fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
-                      className="size-4 shrink-0"
-                      defer
-                    />
-                  ) : (
-                    <FolderIcon className="size-4 shrink-0" />
-                  )}
-                </ProjectScopeRowIcon>
-                <span
-                  className="min-w-0 truncate text-sm"
-                  dir={project ? textDirection(label) : undefined}
-                >
-                  {label}
-                </span>
-                {project && showProjectEnvironments ? (
-                  <ProjectEnvironmentBadge
-                    group={project}
-                    primaryEnvironmentId={primaryEnvironmentId}
-                    machineByEnvironmentId={environmentMachineById}
-                  />
-                ) : null}
-                {project ? (
-                  <ProjectRowActions
-                    pin={
-                      canPinProjectGroup(project) ? (
-                        <ProjectPinButton
-                          name={project.displayName}
-                          pinned={project.pinned}
-                          shortcutLabel={pinShortcutLabel}
-                          onToggle={() => toggleProjectGroupPin(project)}
+        {hasPopupContent ? (
+          <Suspense fallback={null}>
+            <LazyVirtualizedComboboxList
+              items={filteredKeys}
+              controller={combobox}
+              extraData={listExtraData}
+              initialSelectedIndex={initialSelectedIndex}
+              searchQuery={menuState.query}
+              aria-multiselectable
+              aria-label={gt`Projects`}
+              renderItem={(key, index) => {
+                const label = labelForKey(key);
+                if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                  return (
+                    <ComboboxItem
+                      key={key}
+                      index={index}
+                      aria-posinset={index + 1}
+                      aria-setsize={filteredKeys.length}
+                      hideIndicator
+                      value={key}
+                    >
+                      <FolderPlusIcon className="size-4 shrink-0" />
+                      <span dir="auto" className="min-w-0 truncate text-sm">
+                        {label}
+                      </span>
+                      {/* Keeps "Add project" as tall as the project rows. */}
+                      <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                    </ComboboxItem>
+                  );
+                }
+                const project = projectGroupByScopeKey.get(key) ?? null;
+                const isSelected = project
+                  ? projectScopeKeySet.has(key)
+                  : projectScopeKeys.length === 0;
+                return (
+                  <ComboboxItem
+                    key={key}
+                    index={index}
+                    aria-posinset={index + 1}
+                    aria-setsize={filteredKeys.length}
+                    hideIndicator
+                    value={key}
+                    aria-selected={isSelected}
+                    // The icon badge marks selection; Base UI's single value would shade one row.
+                    data-selected={undefined}
+                    onContextMenu={(event) => {
+                      if (project) handleProjectSettings(event, project);
+                    }}
+                  >
+                    <ProjectScopeRowIcon isSelected={isSelected}>
+                      {project ? (
+                        <ProjectFavicon
+                          project={project}
+                          fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
+                          className="size-4 shrink-0"
+                          defer
                         />
-                      ) : null
-                    }
-                    settings={
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        title={gt`Project settings for ${{ project: project.displayName }}`}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          handleProjectSettings(event, project);
-                        }}
-                      >
-                        <SettingsIcon className="size-3.5" />
-                      </Button>
-                    }
-                  />
-                ) : (
-                  // Keeps "All projects" as tall as the project rows.
-                  <span className="ml-auto size-7 shrink-0 sm:size-6" />
-                )}
-              </ComboboxItem>
-            );
-          }}
-        />
+                      ) : (
+                        <FolderIcon className="size-4 shrink-0" />
+                      )}
+                    </ProjectScopeRowIcon>
+                    <span
+                      className="min-w-0 truncate text-sm"
+                      dir={project ? textDirection(label) : undefined}
+                    >
+                      {label}
+                    </span>
+                    {project && showProjectEnvironments ? (
+                      <ProjectEnvironmentBadge
+                        group={project}
+                        primaryEnvironmentId={primaryEnvironmentId}
+                        machineByEnvironmentId={environmentMachineById}
+                      />
+                    ) : null}
+                    {project ? (
+                      <ProjectRowActions
+                        pin={
+                          canPinProjectGroup(project) ? (
+                            <ProjectPinButton
+                              name={project.displayName}
+                              pinned={project.pinned}
+                              shortcutLabel={pinShortcutLabel}
+                              onToggle={() => toggleProjectGroupPin(project)}
+                            />
+                          ) : null
+                        }
+                        settings={
+                          <Button
+                            size="icon-xs"
+                            variant="ghost-muted"
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            title={gt`Project settings for ${{ project: project.displayName }}`}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              handleProjectSettings(event, project);
+                            }}
+                          >
+                            <SettingsIcon className="size-3.5" />
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      // Keeps "All projects" as tall as the project rows.
+                      <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                    )}
+                  </ComboboxItem>
+                );
+              }}
+            />
+          </Suspense>
+        ) : null}
         {showEnvironmentFilter ? (
           <SidebarEnvironmentFilter
             label={environmentLabel}

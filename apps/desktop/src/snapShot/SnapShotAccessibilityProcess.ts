@@ -55,7 +55,7 @@ export function startSnapShotAccessibilityProcess(workerPath: string): Accessibi
         ...process.env,
         ELECTRON_RUN_AS_NODE: "1",
       },
-      execArgv: [],
+      execArgv: ["--max-semi-space-size=2"],
       stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
   } catch {

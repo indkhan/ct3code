@@ -5,7 +5,7 @@ import type { RightPanelSurface } from "../../rightPanelStore";
 type FileSurface = Extract<RightPanelSurface, { kind: "file" }>;
 
 /** Each kept document holds its parsed file and page layout, so the number is small. */
-const KEPT_DOCUMENT_LIMIT = 3;
+const KEPT_DOCUMENT_LIMIT = 2;
 
 /** A file tab the Office viewer draws, from the workspace or a chat attachment. */
 export function isOfficeDocumentSurface(surface: RightPanelSurface): surface is FileSurface {

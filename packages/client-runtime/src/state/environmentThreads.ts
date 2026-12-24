@@ -2011,7 +2011,7 @@ const make = Effect.gen(function* () {
   const historyGap = yield* ClientCapabilities.TimelineHistoryGaps;
   const activeResumes = new Map<EnvironmentIdType, Map<string, ThreadResumeCache>>();
   const resumeLruOrder = new Map<string, ThreadResumeCache>();
-  const MAX_IDLE_THREAD_RESUMES = 12;
+  const MAX_IDLE_THREAD_RESUMES = 8;
   const activeStateKeys = new Set<string>();
   const evictExcessIdleResumes = () => {
     let idleCount = 0;
@@ -2076,10 +2076,13 @@ const make = Effect.gen(function* () {
     lookup: Effect.fn("EnvironmentThreads.sync")(function* (key: string) {
       const { environmentId, threadId } = parseThreadKey(key);
       const resume = yield* RcMap.get(resumes, key);
+      resumeLruOrder.delete(key);
+      resumeLruOrder.set(key, resume);
       activeStateKeys.add(key);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           activeStateKeys.delete(key);
+          evictExcessIdleResumes();
         }),
       );
       const state = yield* SubscriptionRef.make(

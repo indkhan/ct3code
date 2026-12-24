@@ -48,14 +48,14 @@ describe("keptDocumentSurfaceIds", () => {
     for (const surface of [report, sheet, deck, upload]) {
       kept = keptDocumentSurfaceIds(kept, surfaces, surface.id);
     }
-    expect(kept).toEqual([upload.id, deck.id, sheet.id]);
+    expect(kept).toEqual([upload.id, deck.id]);
     expect(
       keptDocumentSurfaceIds(
         kept,
         surfaces.filter((surface) => surface !== deck),
         video.id,
       ),
-    ).toEqual([upload.id, sheet.id]);
+    ).toEqual([upload.id]);
   });
 
   it("returns the same list when nothing changed, so the panel does not render again", () => {

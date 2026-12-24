@@ -1148,17 +1148,13 @@ export const make = Effect.gen(function* () {
     const mode = captureMode(environment.platform);
     const shortcut = settings.snapShotShortcut;
     if (
-      settings.snapShotEnabled &&
-      settings.snapShotIncludeAccessibility &&
-      mode !== "unavailable"
+      !settings.snapShotEnabled ||
+      !settings.snapShotIncludeAccessibility ||
+      mode === "unavailable"
     ) {
-      accessibilityProcessPool.warm();
-    } else {
       accessibilityProcessPool.cool();
     }
-    if (settings.snapShotEnabled && environment.platform === "win32") {
-      regionSnapShotPool.warm();
-    } else {
+    if (!settings.snapShotEnabled || environment.platform !== "win32") {
       regionSnapShotPool.cool();
     }
     if (!settings.snapShotEnabled || !settings.snapShotFlash || mode === "unavailable") {
