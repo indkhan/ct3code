@@ -81,6 +81,7 @@ export interface AppModelOption {
   isCustom: boolean;
   isDefault?: boolean;
   isLegacy?: boolean;
+  notice?: string;
   isUnavailable?: boolean;
 }
 
@@ -119,6 +120,7 @@ function toAppModelOption(
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
+  if (model.notice) option.notice = model.notice;
   return option;
 }
 
