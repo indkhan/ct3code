@@ -58,7 +58,6 @@ import {
   resolveProviderInstanceEnablement,
   resolveRemoteOperateAccess,
   settleProviderInstanceSave,
-  withCodexSetupMode,
 } from "@t3tools/client-runtime/provider-instance-settings";
 import {
   isAtomCommandInterrupted,
@@ -125,9 +124,10 @@ import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, useProviderProgramActions } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { useCodexCliSwitch } from "./CodexCliSwitch";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { providerClients } from "./providerDriverMeta";
-import { useSearchableSetting } from "./settingsSearch";
+import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
 import { durationToSeconds, PROVIDER_HEALTH_INTERVAL_STEP_SECONDS } from "./SettingsPanels.logic";
 import {
@@ -354,6 +354,7 @@ export function EnvironmentProviderSettings({
   readonly readOnly?: boolean;
 }) {
   const resolveNow = useMessages();
+  const subsection = useSettingsSubsection();
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const registry = useContext(RegistryContext);
@@ -826,7 +827,7 @@ export function EnvironmentProviderSettings({
         />
       ) : null}
 
-      <SettingsSection title={gt`Advanced`}>
+      <SettingsSection {...subsection("providers-advanced")}>
         <SettingsRow
           {...searchableSetting("provider-auto-update")}
           settingKeys={["autoUpdateProviders"]}
@@ -1071,6 +1072,16 @@ function ProviderInstanceEntry({
 
   const enabled = resolveProviderInstanceEnabled(instance);
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
+  const codexCliSwitch = useCodexCliSwitch({
+    environmentId,
+    environmentLabel,
+    instanceId,
+    instance,
+    name: providerInstanceName(instance),
+    provider: liveProvider,
+    readOnly,
+    onUpdate,
+  });
   const setupProps = {
     environmentId,
     environmentLabel,
@@ -1102,10 +1113,8 @@ function ProviderInstanceEntry({
         environmentId={environmentId}
         instanceId={instanceId}
         provider={liveProvider}
-        mode={codexSetupMode}
         enabled={enabled}
         readOnly={readOnly}
-        onModeChange={(setupMode) => onUpdate(withCodexSetupMode(instance, setupMode))}
       />
     ) : readOnly ? (
       keyRow
@@ -1154,6 +1163,7 @@ function ProviderInstanceEntry({
       projectOverride={projectOverride}
       secretSources={secretSources}
       account={account}
+      codexCliSwitch={codexCliSwitch}
       managedRuntime={
         codexSetupMode === "managed" ? (
           <CodexManagedRuntimeFields

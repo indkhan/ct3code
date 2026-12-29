@@ -108,6 +108,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null | undefined;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
+  readonly badgeText?: string | undefined;
+  /** What the icon sits on; the ring around the badge matches it. */
+  readonly surfaceColor?: string | undefined;
   readonly showBadge: boolean;
   readonly opacity?: number;
 }) {
@@ -147,7 +150,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
         }}
         style={{
           background: accentColor ?? (isDarkMode ? "#454545" : "#e4e4e7"),
-          borderColor: theme.screen,
+          borderColor: props.surfaceColor ?? theme.screen,
           cornerRadius: tab.borderRadius + tab.ring,
           ...(badgeDim ? { opacity: props.opacity } : {}),
         }}
@@ -166,7 +169,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           numberOfLines={1}
           iosRenderer="label"
         >
-          {providerInstanceInitials(props.displayName)}
+          {props.badgeText ?? providerInstanceInitials(props.displayName)}
         </Text>
       </View>
     </View>

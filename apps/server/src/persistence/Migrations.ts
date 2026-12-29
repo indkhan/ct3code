@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
+import * as CliError from "effect/cli/CliError";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
@@ -21,7 +22,7 @@ import {
 
 // The fork-only cloud index moves to the end of the list on each upstream sync, so released builds
 // recorded it under ids that upstream has since taken. Match by name, not by a list of old ids.
-const CLOUD_INDEX_MIGRATION_ID = 191;
+const CLOUD_INDEX_MIGRATION_ID = 192;
 const CLOUD_INDEX_MIGRATION_NAME = "ProviderCloudThreadsIndex";
 
 const migrationEntries = [
@@ -552,10 +553,11 @@ const migrationEntries = [
     () => import("./Migrations/189_SharedSessionSubagentIndexes.ts"),
   ],
   [190, "LaunchNotices", () => import("./Migrations/190_LaunchNotices.ts")],
+  [191, "SubagentThreadIndex", () => import("./Migrations/191_SubagentThreadIndex.ts")],
   [
     CLOUD_INDEX_MIGRATION_ID,
     CLOUD_INDEX_MIGRATION_NAME,
-    () => import("./Migrations/191_ProviderCloudThreadsIndex.ts"),
+    () => import("./Migrations/192_ProviderCloudThreadsIndex.ts"),
   ],
 ] as const;
 
@@ -687,6 +689,16 @@ export function checkMigrationHistory(
   };
 }
 
+/**
+ * Callers check the tag of Effect's error, so this extends it. The message says which build to
+ * start, so the CLI prints it without a stack trace.
+ */
+class UnsupportedMigrationHistoryError extends Migrator.MigrationError {
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql`
@@ -698,7 +710,10 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   `;
   const result = checkMigrationHistory(recorded, throughId);
   if (result.reason !== undefined) {
-    return yield* new Migrator.MigrationError({ kind: "BadState", message: result.reason });
+    return yield* new UnsupportedMigrationHistoryError({
+      kind: "BadState",
+      message: result.reason,
+    });
   }
   const divergent = result.history.flatMap(({ id, name }) => {
     const expected = manifestNames.get(id);
