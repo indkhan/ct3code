@@ -141,12 +141,50 @@ export function buildAntigravityCloudLaunchArgs(input: {
 
 const LOG_CONVERSATION_PATTERN =
   /(?:Created|Streaming) conversation ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/giu;
+const LOG_RESUMED_CONVERSATION_PATTERN =
+  /(?:Streaming|Forwarding user message to) conversation ([A-Za-z0-9][A-Za-z0-9_-]{2,})/giu;
+const LOG_CREATED_CONVERSATION_PATTERN = /Created conversation ([A-Za-z0-9][A-Za-z0-9_-]{2,})/giu;
+const LOG_WARMING_CONVERSATION_PATTERN =
+  /Warming up the remote environment of conversation "([^"]*)"/giu;
 
 /** The TUI never prints its conversation id; agy's own log names it once the session starts. */
 export function parseAntigravityLogConversationId(log: string): string | null {
   let last: string | null = null;
   for (const match of log.matchAll(LOG_CONVERSATION_PATTERN)) last = match[1] ?? last;
   return last;
+}
+
+/**
+ * Whether an `agy --remote-agent --conversation=<expectedTaskId>` log shows the requested
+ * conversation streaming, a silent fallback to an empty/different conversation, or startup
+ * still in progress.
+ */
+export function parseAntigravityLogResumeStatus(
+  log: string,
+  expectedTaskId: string,
+): "resumed" | "lost" | "pending" {
+  const expected = expectedTaskId.trim().toLowerCase();
+  if (expected.length === 0) return "pending";
+  let sawExpected = false;
+  let sawLost = false;
+  for (const match of log.matchAll(LOG_RESUMED_CONVERSATION_PATTERN)) {
+    const id = match[1]?.trim().toLowerCase();
+    if (!id) continue;
+    if (id === expected) sawExpected = true;
+    else sawLost = true;
+  }
+  for (const match of log.matchAll(LOG_CREATED_CONVERSATION_PATTERN)) {
+    const id = match[1]?.trim().toLowerCase();
+    if (id && id !== expected) sawLost = true;
+  }
+  for (const match of log.matchAll(LOG_WARMING_CONVERSATION_PATTERN)) {
+    const id = match[1]?.trim().toLowerCase() ?? "";
+    if (id === expected) sawExpected = true;
+    else sawLost = true;
+  }
+  if (sawExpected) return "resumed";
+  if (sawLost || /Starting new conversation|conversation not found/iu.test(log)) return "lost";
+  return "pending";
 }
 
 const SHELL_SAFE_PATTERN = /^[A-Za-z0-9_\-./:=\\]+$/;
@@ -473,13 +511,45 @@ const antigravityRunning = (
     Effect.orElseSucceed(() => false),
   );
 
+const terminalRunning = (
+  terminals: TerminalManager.TerminalManager["Service"],
+  session: AntigravityTerminalSession,
+) =>
+  terminals.listMetadata.pipe(
+    Effect.map((summaries) =>
+      summaries.some(
+        (summary) =>
+          summary.threadId === session.threadId &&
+          summary.terminalId === session.terminalId &&
+          summary.status === "running",
+      ),
+    ),
+    Effect.orElseSucceed(() => false),
+  );
+
+const antigravityLiveInTerminal = Effect.fnUntraced(function* (
+  terminals: TerminalManager.TerminalManager["Service"],
+  session: AntigravityTerminalSession,
+) {
+  if (yield* antigravityRunning(terminals, session)) return true;
+  if (!session.alive) return false;
+  yield* flushScreen(session.screen);
+  if (
+    session.screen.buffer.active.type !== "alternate" ||
+    !antigravityCloudOutputReady(antigravityScreenText(session.screen, true))
+  ) {
+    return false;
+  }
+  return yield* terminalRunning(terminals, session);
+});
+
 /** The terminal samples its processes every few seconds, so agy can be ready before it is listed. */
 const waitForAntigravityRunning = Effect.fnUntraced(function* (
   terminals: TerminalManager.TerminalManager["Service"],
   session: AntigravityTerminalSession,
 ) {
   for (let attempt = 0; attempt < 60; attempt++) {
-    if (yield* antigravityRunning(terminals, session)) return true;
+    if (yield* antigravityLiveInTerminal(terminals, session)) return true;
     yield* Effect.sleep(Duration.millis(250));
   }
   return false;
@@ -521,6 +591,8 @@ export interface AntigravityCloudAdapterV2Options {
   readonly idleMinMs?: number;
   /** How long a turn that never showed "esc to cancel" waits before an idle footer ends it. */
   readonly idleGraceMs?: number;
+  /** How long a `--conversation` launch waits for agy's log to confirm or drop the resume. */
+  readonly resumeVerifyTimeoutMs?: number;
 }
 
 export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapterV2.create")(
@@ -552,6 +624,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
     const idleQuietMs = options?.idleQuietMs ?? 3_000;
     const idleMinMs = options?.idleMinMs ?? 5_000;
     const idleGraceMs = options?.idleGraceMs ?? 20_000;
+    const resumeVerifyTimeoutMs = options?.resumeVerifyTimeoutMs ?? 16_000;
     const processEnvironment = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
     );
@@ -1026,12 +1099,12 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
           ].join("\n");
 
           const readLogTaskId = Effect.fnUntraced(function* (session: AntigravityTerminalSession) {
-            if (session.taskId !== null || session.logFile === null) return;
+            if (session.logFile === null) return;
             const log = yield* fileSystem
               .readFileString(session.logFile)
               .pipe(Effect.orElseSucceed(() => ""));
             const taskId = parseAntigravityLogConversationId(log);
-            if (taskId === null) return;
+            if (taskId === null || taskId === session.taskId) return;
             session.taskId = taskId;
             yield* recordTask(taskId);
           });
@@ -1196,6 +1269,11 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             ProviderAdapter.ProviderAdapterTurnStartError
           >();
 
+          const sessionLostError = (lostTaskId: string) =>
+            new ProviderAdapter.ProviderCloudSessionLostError({
+              message: `Antigravity no longer has remote conversation ${lostTaskId}. Send a message to continue in a new one on ${branch ?? "the same branch"}.`,
+            });
+
           const ensureLiveTerminal = Effect.fnUntraced(function* (
             knownTaskId: string | null,
           ): Effect.fn.Return<
@@ -1207,16 +1285,33 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 "This server has no terminal to run the Antigravity remote session in. Antigravity remote turns can only start where CT3 Code runs a terminal.",
               );
             }
-            const session = yield* terminalSessionFor(turnInput.threadId);
+            let session = yield* terminalSessionFor(turnInput.threadId);
             if (knownTaskId !== null && session.taskId === null) {
               session.taskId = knownTaskId;
             }
             const agyRunning = yield* antigravityRunning(terminals, session);
-            if (session.alive && agyRunning) {
+            const agyLive = agyRunning || (yield* antigravityLiveInTerminal(terminals, session));
+            if (session.alive && agyLive) {
+              const expectedTaskId = knownTaskId ?? session.taskId;
+              if (expectedTaskId !== null && session.logFile !== null) {
+                const log = yield* fileSystem
+                  .readFileString(session.logFile)
+                  .pipe(Effect.orElseSucceed(() => ""));
+                if (parseAntigravityLogResumeStatus(log, expectedTaskId) === "lost") {
+                  yield* closeTerminalSession(terminals);
+                  return yield* sessionLostError(expectedTaskId);
+                }
+              }
               if (livePromptDelayMs > 0) {
                 yield* Effect.sleep(Duration.millis(livePromptDelayMs));
               }
               return session;
+            }
+            if (session.alive || agyRunning) {
+              // Never write a shell launch command into a terminal that may still host a live agy TUI.
+              yield* closeTerminalSession(terminals);
+              session = yield* terminalSessionFor(turnInput.threadId);
+              if (knownTaskId !== null) session.taskId = knownTaskId;
             }
             const snapshot = yield* terminals
               .open({
@@ -1240,6 +1335,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
             }
             session.alive = false;
             session.outputTail = "";
+            session.screen.reset();
             const logDir = path.join(NodeOS.tmpdir(), "t3code-antigravity-cloud");
             yield* fileSystem.makeDirectory(logDir, { recursive: true }).pipe(Effect.ignore);
             // Delegated thread ids contain ":", which Windows file names cannot.
@@ -1296,14 +1392,33 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               );
             }
             yield* flushScreen(session.screen);
-            if (
-              resumeTaskId !== null &&
-              /conversation not found/iu.test(antigravityScreenText(session.screen, true))
-            ) {
-              yield* closeTerminalSession(terminals);
-              return yield* new ProviderAdapter.ProviderCloudSessionLostError({
-                message: `Antigravity no longer has remote conversation ${resumeTaskId}. Send a message to continue in a new one on ${branch ?? "the same branch"}.`,
-              });
+            if (resumeTaskId !== null) {
+              const screenLost = () =>
+                /conversation not found/iu.test(antigravityScreenText(session.screen, true));
+              if (screenLost()) {
+                yield* closeTerminalSession(terminals);
+                return yield* sessionLostError(resumeTaskId);
+              }
+              if (session.logFile !== null) {
+                const verifyDeadlineMs = (yield* Clock.currentTimeMillis) + resumeVerifyTimeoutMs;
+                while (true) {
+                  const log = yield* fileSystem
+                    .readFileString(session.logFile)
+                    .pipe(Effect.orElseSucceed(() => ""));
+                  const status = parseAntigravityLogResumeStatus(log, resumeTaskId);
+                  if (status === "lost" || screenLost()) {
+                    yield* closeTerminalSession(terminals);
+                    return yield* sessionLostError(resumeTaskId);
+                  }
+                  if (status === "resumed" || !/Resuming conversation /iu.test(log)) break;
+                  if (turn.interrupted) {
+                    return yield* launchError("Antigravity remote launch was interrupted.");
+                  }
+                  if ((yield* Clock.currentTimeMillis) >= verifyDeadlineMs) break;
+                  yield* Effect.sleep(Duration.millis(250));
+                  yield* flushScreen(session.screen);
+                }
+              }
             }
             const parsedTaskId = parseAntigravityConversationId(session.outputTail);
             if (parsedTaskId !== null) {
@@ -1353,6 +1468,18 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
                 if (live.outputSequence !== lastSequence) {
                   lastSequence = live.outputSequence;
                   lastChangeAtMs = nowMs;
+                }
+                if (reattach && live.taskId !== null && live.logFile !== null) {
+                  const log = yield* fileSystem
+                    .readFileString(live.logFile)
+                    .pipe(Effect.orElseSucceed(() => ""));
+                  if (parseAntigravityLogResumeStatus(log, live.taskId) === "lost") {
+                    const lostTaskId = live.taskId;
+                    if (terminals !== undefined) {
+                      yield* closeTerminalSession(terminals);
+                    }
+                    return yield* sessionLostError(lostTaskId);
+                  }
                 }
                 yield* readLogTaskId(live);
                 sawBusy = sawBusy || live.sawBusyInTurn;
@@ -1655,7 +1782,7 @@ export const createAntigravityCloudAdapterV2 = Effect.fn("AntigravityCloudAdapte
               );
             }
             // Without a running agy the same keystrokes would reach the user's shell.
-            const running = yield* antigravityRunning(terminals, live);
+            const running = yield* antigravityLiveInTerminal(terminals, live);
             if (!running || active.interrupted || active.terminalEmitted) {
               return yield* protocolError("The Antigravity remote terminal is no longer active.");
             }

@@ -17,6 +17,7 @@ import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/s
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
 import { ProviderAuthenticationSection, SignInStatus } from "./ProviderAuthenticationSection";
+import { ProviderCloudGitHubRow } from "./ProviderCloudGitHubRow";
 import { ProviderSetupSection } from "./ProviderSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
@@ -102,6 +103,7 @@ export function ProviderWizardAuthenticationStep({
               }
             />
           )}
+          <ProviderCloudGitHubRow driver={provider?.driver} />
         </SettingsGroup>
       </WizardPanel>
       <WizardFooter>

@@ -97,6 +97,65 @@ export function providerCloudVendorLabel(driverKind: string | null | undefined):
   }
 }
 
+export interface ProviderCloudGitHubSetup {
+  readonly title: string;
+  readonly description: string;
+  readonly actionLabel: string;
+  readonly url: string;
+  readonly command?: string;
+}
+
+/**
+ * How a user gives a cloud-capable provider write access to GitHub repositories, shown next to
+ * the provider's account settings on every client.
+ */
+export function providerCloudGitHubSetup(
+  driverKind: string | null | undefined,
+  resolve: M,
+): ProviderCloudGitHubSetup | null {
+  switch (driverKind) {
+    case "claudeAgent":
+    case "claude-cloud":
+      return {
+        title: resolve(msg("Cloud GitHub access")),
+        description: resolve(
+          msg(
+            "Install the Claude GitHub app on your repositories so Claude Code cloud can push branches.",
+          ),
+        ),
+        actionLabel: resolve(msg("Connect GitHub")),
+        url: "https://github.com/apps/claude/installations/select_target",
+      };
+    case "codex":
+    case "codex-cloud":
+      return {
+        title: resolve(msg("Cloud GitHub access")),
+        description: resolve(
+          msg(
+            "Connect your GitHub repositories in ChatGPT Codex environments so Codex cloud can clone and push branches.",
+          ),
+        ),
+        actionLabel: resolve(msg("Connect GitHub")),
+        url: "https://chatgpt.com/codex/settings/environments",
+      };
+    case "antigravity":
+    case "antigravity-cloud":
+      return {
+        title: resolve(msg("Cloud GitHub access")),
+        description: resolve(
+          msg(
+            "Run agy --remote-agent, then /plugin to sign in to GitHub so Antigravity remote can clone private repos and push branches.",
+          ),
+        ),
+        actionLabel: resolve(msg("Remote agents guide")),
+        url: "https://antigravity.google/docs/remote-agents",
+        command: "agy --remote-agent",
+      };
+    default:
+      return null;
+  }
+}
+
 /** The host's new-pull-request page for a branch, from any common git remote URL shape. */
 export function pullRequestUrlForBranch(
   remoteUrl: string | null | undefined,

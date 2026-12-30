@@ -72,6 +72,7 @@ import {
 } from "./customModelSaves.logic";
 import { InlineCodeText } from "./InlineCodeText";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
+import { ProviderCloudGitHubRow } from "./ProviderCloudGitHubRow";
 import {
   ProviderSignInKeyRow,
   ProviderEnvironmentSection,
@@ -601,6 +602,7 @@ export function ProviderInstanceDetail({
       >
         {accountRows}
         {codexCliSwitch.switchBack}
+        <ProviderCloudGitHubRow driver={instance.driver} />
         {driverOption ? (
           <div {...inertWhenReadOnly} className={cn("empty:hidden", inertWhenReadOnly.className)}>
             <ProviderSettingsForm

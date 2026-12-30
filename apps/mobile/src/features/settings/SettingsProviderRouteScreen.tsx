@@ -31,11 +31,13 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { providerCloudGitHubSetup } from "@t3tools/client-runtime/state/provider-cloud";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { providerSecretSettings } from "@t3tools/client-runtime/provider-secret-forms";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Clipboard from "expo-clipboard";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Keyboard, type ScrollViewInstance, View } from "react-native";
@@ -52,6 +54,7 @@ import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { useEnvironments } from "../../state/environments";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { environmentSession } from "../../state/session";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { useReasonAlert } from "./components/ProblemRow";
@@ -240,6 +243,7 @@ function ProviderDetail(props: {
   } = useProviderInstanceEditor(environment, instanceId, projectIds);
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [copiedCloudCommand, setCopiedCloudCommand] = useState(false);
   const [sheet, setSheet] = useState<
     | { readonly kind: "secret"; readonly id: string }
     | { readonly kind: "variable"; readonly name: string | null }
@@ -356,6 +360,7 @@ function ProviderDetail(props: {
     .filter(Boolean)
     .join("\n");
   const color = normalizeProviderAccentColor(instance.accentColor);
+  const cloudGitHub = providerCloudGitHubSetup(row.driver, m);
 
   return (
     <>
@@ -425,6 +430,27 @@ function ProviderDetail(props: {
             {signInKey.row}
           </SettingsSection>
         )}
+        {cloudGitHub !== null ? (
+          <SettingsSection title={cloudGitHub.title} footer={cloudGitHub.description} separated>
+            <ListActionRow
+              icon="link"
+              label={cloudGitHub.actionLabel}
+              onPress={() => void tryOpenExternalUrl(cloudGitHub.url)}
+            />
+            {cloudGitHub.command ? (
+              <ListActionRow
+                icon="doc.on.doc"
+                label={copiedCloudCommand ? gt`Command copied` : gt`Copy command`}
+                detail={cloudGitHub.command}
+                onPress={() => {
+                  void Clipboard.setStringAsync(cloudGitHub.command!).then(() => {
+                    setCopiedCloudCommand(true);
+                  });
+                }}
+              />
+            ) : null}
+          </SettingsSection>
+        ) : null}
         <ProviderUsageAccess
           instance={instance}
           disabled={disabled}

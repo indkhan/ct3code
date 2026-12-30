@@ -28,6 +28,7 @@ import * as Exit from "effect/Exit";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -66,6 +67,7 @@ import {
   formatCloudBranchSummary,
   gatherCloudBranchSummary,
   isCloudReattachTurn,
+  isCloudSessionLostErrorMessage,
   makeCloudRunGit,
   needsCloudCheckout,
   noGitResult,
@@ -577,6 +579,12 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
         const parsed = parseClaudeCloudJsonResult(stdout);
         if (parsed.type !== "result" || !parsed.ok) {
           const detail = stderrTail.trim();
+          const combined = detail ? `${detail}\n${stdout}` : stdout;
+          if (isCloudSessionLostErrorMessage(combined)) {
+            return yield* new ProviderAdapter.ProviderCloudSessionLostError({
+              message: `Claude Code no longer has cloud session ${taskId}. Send a message to continue in a new one.`,
+            });
+          }
           return yield* launchError(
             detail
               ? `Claude cloud follow-up failed: ${detail}`
@@ -1218,20 +1226,33 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           );
         });
 
+        // Settles once a resumed session accepts the follow-up, so a lost session fails startTurn
+        // and the server can recover this turn in a fresh cloud session with full history.
+        const reopened = yield* Deferred.make<
+          void,
+          ProviderAdapter.ProviderAdapterTurnStartError
+        >();
+
         const runTurn = Effect.gen(function* () {
           const knownTaskId =
             turnInput.providerThread.nativeThreadRef?.nativeId ??
             ownCloudTaskId(turnInput.appThread, CLAUDE_CLOUD_DRIVER_KIND);
           let sessionId: string;
           if (reattach && knownTaskId !== undefined) {
+            yield* Deferred.succeed(reopened, undefined);
             sessionId = knownTaskId;
             yield* recordTask(sessionId);
           } else if (knownTaskId === undefined) {
+            yield* Deferred.succeed(reopened, undefined);
             sessionId = yield* spawnFirstTurn();
           } else {
             yield* awaitStopInCloud(turnInput.threadId);
-            if (turn.interrupted) return yield* finishTurn(turn, { status: "interrupted" });
+            if (turn.interrupted) {
+              yield* Deferred.succeed(reopened, undefined);
+              return yield* finishTurn(turn, { status: "interrupted" });
+            }
             sessionId = yield* spawnFollowUp(knownTaskId);
+            yield* Deferred.succeed(reopened, undefined);
             if (turn.interrupted) yield* stopTurn(turn, sessionId);
           }
           if (turn.interrupted) {
@@ -1254,19 +1275,38 @@ export const createClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.create
           }
         }).pipe(
           Effect.provideService(Scope.Scope, turnScope),
-          Effect.catchCause((cause) => {
-            const squashed = Cause.squash(cause);
-            return turn.interrupted
-              ? finishTurn(turn, { status: "interrupted" })
-              : finishTurn(turn, {
-                  status: "failed",
-                  message:
-                    squashed instanceof Error ? squashed.message : "Claude cloud failed to run.",
-                });
-          }),
+          Effect.catchCause(
+            Effect.fnUntraced(function* (cause) {
+              const squashed = Cause.squash(cause);
+              if (turn.interrupted) return yield* finishTurn(turn, { status: "interrupted" });
+              if (Predicate.isTagged(squashed, "ProviderCloudSessionLostError") && !reattach) {
+                const failedStart = yield* Deferred.fail(
+                  reopened,
+                  new ProviderAdapter.ProviderAdapterTurnStartError({
+                    driver: CLAUDE_CLOUD_DRIVER_KIND,
+                    threadId: turnInput.threadId,
+                    providerThreadId: turnInput.providerThread.id,
+                    runId: turnInput.runId,
+                    cause: squashed,
+                  }),
+                );
+                if (failedStart) {
+                  activeTurns.delete(providerTurn.id);
+                  return;
+                }
+              }
+              yield* finishTurn(turn, {
+                status: "failed",
+                message:
+                  squashed instanceof Error ? squashed.message : "Claude cloud failed to run.",
+              });
+            }),
+          ),
+          Effect.ensuring(Deferred.succeed(reopened, undefined)),
           Effect.ensuring(Scope.close(turnScope, Exit.void)),
         );
         yield* runTurn.pipe(Effect.forkIn(scope));
+        yield* Deferred.await(reopened);
       });
 
       yield* emit({

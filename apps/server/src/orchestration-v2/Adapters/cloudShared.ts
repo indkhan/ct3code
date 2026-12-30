@@ -438,6 +438,14 @@ export function needsCloudCheckout(
   return ownCloudTaskId(appThread, driver) === undefined;
 }
 
+const CLOUD_SESSION_LOST_PATTERN =
+  /\b(?:no conversation found|invalid session|(?:session|thread|conversation|task)\b[^\n]{0,60}\b(?:not found|does not exist|expired)|no such (?:session|thread|conversation|task))\b/iu;
+
+/** Whether a cloud CLI failure reports that the remote session or conversation no longer exists. */
+export function isCloudSessionLostErrorMessage(message: string): boolean {
+  return CLOUD_SESSION_LOST_PATTERN.test(message);
+}
+
 export interface CloudBranchSummary {
   readonly head?: string;
   readonly branch: string;

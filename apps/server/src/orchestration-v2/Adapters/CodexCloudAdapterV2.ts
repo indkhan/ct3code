@@ -47,6 +47,7 @@ import {
   formatCloudBranchSummary,
   gatherCloudBranchSummary,
   isCloudReattachTurn,
+  isCloudSessionLostErrorMessage,
   makeCloudRunGit,
   needsCloudCheckout,
   ownCloudTaskId,
@@ -703,9 +704,47 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
         });
 
         let sawReply = false;
+        // Settles once a resumed task accepts the follow-up, so a lost session fails startTurn
+        // and the server can recover this turn in a fresh cloud session with full history.
+        const reopened = yield* Deferred.make<
+          void,
+          ProviderAdapter.ProviderAdapterTurnStartError
+        >();
+        if (reattach || taskId === undefined) {
+          yield* Deferred.succeed(reopened, undefined);
+        }
+        const failIfLostSession = Effect.fnUntraced(function* (detail: string) {
+          if (
+            reattach ||
+            taskId === undefined ||
+            sawReply ||
+            !isCloudSessionLostErrorMessage(detail)
+          ) {
+            return false;
+          }
+          const failedStart = yield* Deferred.fail(
+            reopened,
+            new ProviderAdapter.ProviderAdapterTurnStartError({
+              driver: CODEX_CLOUD_DRIVER_KIND,
+              threadId: turnInput.threadId,
+              providerThreadId: turnInput.providerThread.id,
+              runId: turnInput.runId,
+              cause: new ProviderAdapter.ProviderCloudSessionLostError({
+                message: `Codex no longer has cloud session ${taskId}. Send a message to continue in a new one.`,
+              }),
+            }),
+          );
+          if (failedStart) {
+            turn.terminalEmitted = true;
+            activeTurns.delete(providerTurn.id);
+            return true;
+          }
+          return false;
+        });
         const handleEvent = Effect.fnUntraced(function* (event: CodexCloudExecEvent) {
           switch (event.type) {
             case "thread.started": {
+              yield* Deferred.succeed(reopened, undefined);
               const known = providerThreads.get(turnInput.providerThread.id);
               const updated: OrchestrationV2ProviderThread = {
                 ...(known ?? turnInput.providerThread),
@@ -718,6 +757,7 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
               return;
             }
             case "agent_message": {
+              yield* Deferred.succeed(reopened, undefined);
               sawReply = true;
               yield* emitAssistantItem(event.text, event.itemId, event.phase);
               // The opening prompt asks the agent to reply "env ok" once the env files are
@@ -730,11 +770,15 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
               }
               return;
             }
-            case "error":
+            case "error": {
+              const message = event.message ?? "Codex cloud reported an error.";
+              if (yield* failIfLostSession(message)) return;
+              yield* Deferred.succeed(reopened, undefined);
               return yield* finishTurn(turn, {
                 status: "failed",
-                message: event.message ?? "Codex cloud reported an error.",
+                message,
               });
+            }
             default:
               return;
           }
@@ -915,15 +959,19 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
           if (turn.interrupted) {
             yield* finishTurn(turn, { status: "interrupted" });
           } else if (failureMessage !== undefined) {
-            yield* finishTurn(turn, { status: "failed", message: failureMessage });
+            if (!(yield* failIfLostSession(failureMessage))) {
+              yield* finishTurn(turn, { status: "failed", message: failureMessage });
+            }
           } else if (!sawTurnCompleted) {
             const detail = stderrTail.trim();
-            yield* finishTurn(turn, {
-              status: "failed",
-              message: detail
-                ? `Codex cloud exited with code ${exitCode}: ${detail}`
-                : `Codex cloud exited with code ${exitCode} before completing the turn.`,
-            });
+            if (!(yield* failIfLostSession(detail))) {
+              yield* finishTurn(turn, {
+                status: "failed",
+                message: detail
+                  ? `Codex cloud exited with code ${exitCode}: ${detail}`
+                  : `Codex cloud exited with code ${exitCode} before completing the turn.`,
+              });
+            }
           } else {
             const branch = providerCloud?.branch;
             if (branch && turnBaseSha) {
@@ -958,11 +1006,13 @@ export const createCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.create")
                   message: "Codex cloud failed to run.",
                 }),
           ),
+          Effect.ensuring(Deferred.succeed(reopened, undefined)),
           Effect.ensuring(Scope.close(turnScope, Exit.void)),
         );
         yield* (reattach && taskId !== undefined ? runReattached : runTurn).pipe(
           Effect.forkIn(scope),
         );
+        yield* Deferred.await(reopened);
       });
 
       yield* emit({

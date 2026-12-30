@@ -25,11 +25,15 @@ import {
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as NodeOS from "node:os";
 import * as terminals from "../../terminal/Manager.ts";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -53,6 +57,7 @@ import {
   extractAntigravityCloudReply,
   parseAntigravityConversationId,
   parseAntigravityLogConversationId,
+  parseAntigravityLogResumeStatus,
   remoteRepoNameFromUrl,
   resolveAntigravityCloudEffort,
   signalAntigravityCloudTurnComplete,
@@ -114,6 +119,30 @@ describe("AntigravityCloudAdapterV2 helpers", () => {
       ),
     ).toBe("1526e0f6-01d3-4444-83ce-7ce461750588");
     expect(parseAntigravityLogConversationId("no id yet")).toBeNull();
+    expect(
+      parseAntigravityLogResumeStatus(
+        'Resuming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48\nWarming up the remote environment of conversation "" in project "p"',
+        "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+      ),
+    ).toBe("lost");
+    expect(
+      parseAntigravityLogResumeStatus(
+        "Resuming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48\nStreaming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48",
+        "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+      ),
+    ).toBe("resumed");
+    expect(
+      parseAntigravityLogResumeStatus(
+        "Resuming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48\nCreated conversation c731ad57-bfdd-42aa-9d8f-211abc1784a6",
+        "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+      ),
+    ).toBe("lost");
+    expect(
+      parseAntigravityLogResumeStatus(
+        "Resuming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48",
+        "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+      ),
+    ).toBe("pending");
   });
 
   it("quotes launch commands per shell", () => {
@@ -316,9 +345,15 @@ interface FakeTerminalSession {
 function makeFakeTerminalManager(options: {
   readonly conversationId?: string | null;
   readonly exitsAtLaunch?: boolean;
+  readonly altScreen?: boolean;
+  readonly onLaunch?: (input: {
+    readonly command: string;
+    readonly logFile: string | null;
+  }) => Effect.Effect<void>;
 }) {
   const sessions = new Map<string, FakeTerminalSession>();
   const listeners = new Set<(event: TerminalEvent) => Effect.Effect<void>>();
+  let closeCount = 0;
   const keyOf = (threadId: string, terminalId: string) => `${threadId}\u0000${terminalId}`;
   const writeWaiters: Array<{
     readonly predicate: (data: string) => boolean;
@@ -404,6 +439,13 @@ function makeFakeTerminalManager(options: {
         if (input.data.includes("--remote-agent")) {
           session.hasRunningSubprocess = true;
           session.label = "agy";
+          const logMatch = /--log-file=([^\s\r\n']+)/u.exec(input.data);
+          if (options.onLaunch) {
+            yield* options.onLaunch({
+              command: input.data,
+              logFile: logMatch?.[1] ?? null,
+            });
+          }
           const conversationLine = options.conversationId
             ? `Conversation ID: ${options.conversationId}\r\n`
             : "";
@@ -412,6 +454,7 @@ function makeFakeTerminalManager(options: {
             threadId: session.threadId,
             terminalId: session.terminalId,
             data:
+              (options.altScreen ? "\u001b[?1049h" : "") +
               "\u001b[36mremote · CLI Project (indkhan) · Gemini 4 Neon\u001b[0m\r\n" +
               conversationLine +
               "? for shortcuts\r\n",
@@ -426,6 +469,7 @@ function makeFakeTerminalManager(options: {
         const key = keyOf(input.threadId, input.terminalId ?? ANTIGRAVITY_CLOUD_TERMINAL_ID);
         const session = sessions.get(key);
         if (session === undefined) return;
+        closeCount += 1;
         session.status = "exited";
         session.hasRunningSubprocess = false;
         yield* emit({
@@ -453,6 +497,7 @@ function makeFakeTerminalManager(options: {
   return {
     service,
     sessions,
+    getCloseCount: () => closeCount,
     emitOutput: (threadId: string, data: string) =>
       emit({ type: "output", threadId, terminalId: ANTIGRAVITY_CLOUD_TERMINAL_ID, data }),
     sessionFor: (threadId: string) => sessions.get(keyOf(threadId, ANTIGRAVITY_CLOUD_TERMINAL_ID)),
@@ -991,4 +1036,152 @@ it.live("re-attaches after a restart without sending the prompt again", () =>
       ).toBe(true);
     }),
   ),
+);
+
+it.live(
+  "keeps reusing a live alt-screen TUI when the subprocess label flickers, and closes an orphaned agy before relaunching",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const spawns: Array<FakeSpawn> = [];
+        const fakeTerminals = makeFakeTerminalManager({
+          conversationId: "conv-abc12345",
+          altScreen: true,
+        });
+        const { session, terminal, twoCompleted, providerThread } = yield* openAdapter(
+          spawns,
+          fakeTerminals,
+          [lsRemote("aaa111")],
+        );
+        const now = yield* DateTime.now;
+        yield* session.startTurn(
+          turnInputFor("First prompt", 1, providerThread, makeAppThread(now)),
+        );
+        yield* fakeTerminals
+          .waitForWrite((data) => data.includes("First prompt"))
+          .pipe(Effect.timeout("10 seconds"));
+        expect(signalAntigravityCloudTurnComplete(String(threadId))).toBe(true);
+        yield* Deferred.await(terminal).pipe(Effect.timeout("10 seconds"));
+
+        // Simulate Windows TerminalManager picking a non-agy child label (e.g. conhost) while agy stays live.
+        const terminalSession = fakeTerminals.sessionFor(String(threadId));
+        if (terminalSession) terminalSession.label = "conhost";
+
+        const secondThread: OrchestrationV2ProviderThread = {
+          ...providerThread,
+          nativeThreadRef: {
+            driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+            nativeId: "conv-abc12345",
+            strength: "weak",
+          },
+          status: "idle",
+        };
+        const secondAppThread = makeAppThread(now, {
+          providerCloud: {
+            providerDriver: ProviderDriverKind.make("antigravity-cloud"),
+            branch: BRANCH,
+            remoteUrl: "https://github.com/indkhan/ct3code.git",
+            taskId: "conv-abc12345",
+            status: "completed",
+          },
+        });
+        yield* session.startTurn(turnInputFor("Second prompt", 2, secondThread, secondAppThread));
+        yield* fakeTerminals
+          .waitForWrite((data) => data.includes("Second prompt"))
+          .pipe(Effect.timeout("10 seconds"));
+        expect(
+          (terminalSession?.writes ?? []).filter((data) => data.includes("--remote-agent")),
+        ).toHaveLength(1);
+        expect(signalAntigravityCloudTurnComplete(String(threadId))).toBe(true);
+        yield* Deferred.await(twoCompleted).pipe(Effect.timeout("10 seconds"));
+
+        // A brand-new adapter session seeing an orphaned live agy in term-1 must close it before launching again.
+        if (terminalSession) {
+          terminalSession.hasRunningSubprocess = true;
+          terminalSession.label = "agy";
+        }
+        const reopened = yield* openAdapter([], fakeTerminals, [lsRemote("aaa111")]);
+        yield* reopened.session.startTurn(
+          turnInputFor("After reopen", 3, reopened.providerThread, makeAppThread(now)),
+        );
+        yield* fakeTerminals
+          .waitForWrite((data) => data.includes("After reopen"))
+          .pipe(Effect.timeout("10 seconds"));
+        expect(fakeTerminals.getCloseCount()).toBe(1);
+        expect(signalAntigravityCloudTurnComplete(String(threadId))).toBe(true);
+        yield* Deferred.await(reopened.terminal).pipe(Effect.timeout("10 seconds"));
+      }),
+    ),
+);
+
+it.live(
+  "fails with ProviderCloudSessionLostError when a resumed remote conversation silently falls back to empty",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fakeTerminals = makeFakeTerminalManager({
+          conversationId: null,
+          onLaunch: ({ logFile }) => {
+            if (!logFile) return Effect.void;
+            return fs
+              .writeFileString(
+                logFile,
+                [
+                  "I1230 18:34:57.598041 1 common.go:538] Resuming conversation c1701e76-c9bf-4e0f-9752-3d2486725f48",
+                  'I1230 18:35:12.033998 1056 server_cloud.go:679] Warming up the remote environment of conversation "" in project "932c43fc-4f64-4a99-9b3d-5b798e781d05"',
+                ].join("\n"),
+              )
+              .pipe(Effect.ignore);
+          },
+        });
+        const { session, providerThread } = yield* openAdapter(
+          [],
+          fakeTerminals,
+          [lsRemote("aaa111")],
+          { resumeVerifyTimeoutMs: 1_000 },
+        );
+        const now = yield* DateTime.now;
+        const resumedThread: OrchestrationV2ProviderThread = {
+          ...providerThread,
+          nativeThreadRef: {
+            driver: ANTIGRAVITY_CLOUD_DRIVER_KIND,
+            nativeId: "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+            strength: "weak",
+          },
+          status: "idle",
+        };
+        const appThread = makeAppThread(now, {
+          providerCloud: {
+            providerDriver: ProviderDriverKind.make("antigravity-cloud"),
+            branch: BRANCH,
+            remoteUrl: "https://github.com/indkhan/ct3code.git",
+            taskId: "c1701e76-c9bf-4e0f-9752-3d2486725f48",
+            status: "completed",
+          },
+        });
+        const exit = yield* Effect.exit(
+          session.startTurn(turnInputFor("Follow up on lost conv", 2, resumedThread, appThread)),
+        );
+        expect(Exit.isFailure(exit)).toBe(true);
+        if (Exit.isFailure(exit)) {
+          const err = Cause.squash(exit.cause) as {
+            readonly _tag?: string;
+            readonly cause?: { readonly _tag?: string };
+          };
+          expect(err?._tag).toBe("ProviderAdapterTurnStartError");
+          expect(err?.cause?._tag).toBe("ProviderCloudSessionLostError");
+        }
+        expect(fakeTerminals.getCloseCount()).toBe(1);
+        const writes = fakeTerminals.sessionFor(String(threadId))?.writes ?? [];
+        expect(writes.some((data) => data.includes("Follow up on lost conv"))).toBe(false);
+        const logPath = path.join(
+          NodeOS.tmpdir(),
+          "t3code-antigravity-cloud",
+          `${String(threadId).replaceAll(/[^\w-]+/gu, "_")}.log`,
+        );
+        expect(yield* fs.exists(logPath)).toBe(false);
+      }).pipe(Effect.provide(NodeServices.layer)),
+    ),
 );

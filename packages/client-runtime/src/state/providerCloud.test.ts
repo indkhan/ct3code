@@ -4,6 +4,7 @@ import {
   cloudDriverForLocalDriverKind,
   isCloudProviderDriverKind,
   isProviderCloudProvider,
+  providerCloudGitHubSetup,
   providerCloudShowsMarkDone,
   providerCloudVendorLabel,
   pullRequestUrlForBranch,
@@ -52,5 +53,22 @@ describe("providerCloud", () => {
     );
     expect(pullRequestUrlForBranch(null, "feat/x")).toBeNull();
     expect(pullRequestUrlForBranch("https://github.com/owner/repo", null)).toBeNull();
+  });
+
+  it("describes cloud GitHub setup for each cloud-capable provider", () => {
+    const resolve = ((entry: unknown) =>
+      typeof entry === "string"
+        ? entry
+        : String((entry as { readonly d?: string; readonly m?: string })?.d ?? entry)) as never;
+    const claude = providerCloudGitHubSetup("claudeAgent", resolve);
+    expect(claude?.url).toBe("https://github.com/apps/claude/installations/select_target");
+    expect(claude?.command).toBeUndefined();
+    const codex = providerCloudGitHubSetup("codex", resolve);
+    expect(codex?.url).toBe("https://chatgpt.com/codex/settings/environments");
+    const antigravity = providerCloudGitHubSetup("antigravity", resolve);
+    expect(antigravity?.url).toBe("https://antigravity.google/docs/remote-agents");
+    expect(antigravity?.command).toBe("agy --remote-agent");
+    expect(providerCloudGitHubSetup("pi", resolve)).toBeNull();
+    expect(providerCloudGitHubSetup(undefined, resolve)).toBeNull();
   });
 });

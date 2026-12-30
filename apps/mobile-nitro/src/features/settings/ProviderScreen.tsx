@@ -30,6 +30,7 @@ import {
   isProviderUpdateActive,
 } from "@t3tools/client-runtime/provider-update";
 import { providerPageStatus } from "@t3tools/client-runtime/provider-page-text";
+import { providerCloudGitHubSetup } from "@t3tools/client-runtime/state/provider-cloud";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProviderSecretSetting } from "@t3tools/client-runtime/provider-secret-forms";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -47,6 +48,7 @@ import {
 import { Platform } from "nitro-ui-core";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { copyText, openUrl } from "../../platform/native.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { environmentSession } from "../../state/server.ts";
@@ -209,6 +211,7 @@ function ProviderDetail(props: {
   const projectIds = selectedProjectIds(projectGroups, selectedProjectKey, environmentId);
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [copiedCloudCommand, setCopiedCloudCommand] = useState(false);
   const [scrollTo, setScrollTo] = useState<{ readonly key: ProviderTextId } | null>(null);
   const {
     row,
@@ -296,6 +299,7 @@ function ProviderDetail(props: {
       : null;
 
   const signInKey = providerSignInKeyRow({ description, disabled, onOpenSecret: openSecret });
+  const cloudGitHub = providerCloudGitHubSetup(row.driver, m);
 
   // One array, not components of several sections: the page spaces and scrolls to its own children.
   const sections: ReadonlyArray<ReactNode> = [
@@ -379,6 +383,31 @@ function ProviderDetail(props: {
     ) : signInKey === null ? null : (
       <ProviderSignInKeySection key="account" signInKey={signInKey} />
     ),
+    cloudGitHub !== null ? (
+      <GroupedSection
+        key="cloud-github"
+        title={cloudGitHub.title}
+        separated
+        footer={cloudGitHub.description}
+      >
+        <ActionRow
+          icon="link"
+          title={cloudGitHub.actionLabel}
+          onPress={() => void openUrl(cloudGitHub.url)}
+        />
+        {cloudGitHub.command ? (
+          <ActionRow
+            icon="doc.on.doc"
+            title={copiedCloudCommand ? m(msg("Command copied")) : m(msg("Copy command"))}
+            line={cloudGitHub.command}
+            onPress={() => {
+              copyText(cloudGitHub.command!);
+              setCopiedCloudCommand(true);
+            }}
+          />
+        ) : null}
+      </GroupedSection>
+    ) : null,
     <ProviderUsageAccess
       key="usage-access"
       instance={instance}
